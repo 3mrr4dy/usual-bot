@@ -100,7 +100,7 @@ describe('adding it to the message box', () => {
     await expect(addContextToDraft(gateway, contact, thread, chat, 'Context')).rejects.toThrow('editing a message')
     expect(composer.editText).toBe(editing)
     expect(gateway.drafts.text('atlas')).not.toContain('Context')
-    composer.reset()
+    composer.leave()
   })
 })
 

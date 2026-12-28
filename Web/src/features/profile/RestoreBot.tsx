@@ -5,13 +5,13 @@
  */
 import { useEffect, useId, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { describeError } from '@/gateway/errors'
 import { useModel } from '@/model/observable'
 import { botBackups, restoreBot } from '@/model/bots/backups'
 import { backupFileTypes, largestBackup, restoreNameProblem, suggestedBackupName } from '@/model/bots/botBackups'
 import { longestBotName, type NewBot } from '@/model/bots/editing'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
+import { BotFormActions, BotNameField, quietLink } from '@/features/profile/BotForm'
 import { newBotNote } from '@/features/profile/NewBot'
 
 /** New Bot's way to Restore, where the gateway can. `pick` gets the chosen file, `problem` what's wrong with it. */
@@ -36,12 +36,16 @@ export function RestoreEntry({ gateway, pick, problem, disabled = false }: { gat
     input.click()
   }
   return (
-    <div className="flex flex-col items-start gap-1">
-      <Button type="button" variant="outline" size="sm" onClick={choose} disabled={disabled}>
-        Restore from a Backup…
-      </Button>
-      <p className="text-[12px] text-secondary-ink">Makes a new Bot from a file saved with Back Up.</p>
-    </div>
+    <Button
+      type="button"
+      variant="link"
+      className={quietLink}
+      aria-description="Makes a new Bot from a file saved with Back Up"
+      onClick={choose}
+      disabled={disabled}
+    >
+      Restore from a Backup…
+    </Button>
   )
 }
 
@@ -53,13 +57,11 @@ export function restoredNote(name: string) {
 export function RestoreBotForm({
   gateway,
   backup,
-  showsTitle,
   back,
   onDone
 }: {
   gateway: GatewayModel
   backup: File
-  showsTitle: boolean
   back: () => void
   onDone: (contactId?: string) => void
 }) {
@@ -67,7 +69,7 @@ export function RestoreBotForm({
   const [restoring, setRestoring] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const [made, setMade] = useState<{ bot: NewBot; note: string } | null>(null)
-  const ids = { title: useId(), name: useId(), nameNote: useId() }
+  const id = useId()
   const unavailable = gateway.botEditingUnavailable
   // Once Restore is pressed the Bot being made is listed, so its own name would read as taken.
   const nameProblem = !restoring && !made ? restoreNameProblem(name, gateway.takenBotNames) : null
@@ -88,7 +90,6 @@ export function RestoreBotForm({
   }
   return (
     <form
-      aria-labelledby={showsTitle ? ids.title : undefined}
       className="flex flex-col gap-5"
       onSubmit={(event) => {
         event.preventDefault()
@@ -96,56 +97,27 @@ export function RestoreBotForm({
         else void restore()
       }}
     >
-      {showsTitle && (
-        <h2 id={ids.title} className="text-[17px] font-semibold text-ink">
-          Restore Bot
-        </h2>
-      )}
-      <fieldset disabled={restoring || made !== null} className="m-0 flex flex-col gap-2 border-0 p-0">
-        <label htmlFor={ids.name} className="sr-only">
-          Name
-        </label>
-        <Input
-          id={ids.name}
-          value={name}
-          placeholder="Bot name"
-          autoFocus
-          maxLength={longestBotName + 20}
-          aria-invalid={name !== '' && nameProblem !== null}
-          aria-describedby={ids.nameNote}
-          onChange={(event) => setName(event.target.value)}
-        />
-        <div id={ids.nameNote} className="flex flex-col gap-1.5 text-[12px] text-secondary-ink">
-          {name !== '' && nameProblem && <p className="text-danger">{nameProblem}</p>}
-          <p className="break-words">“{backup.name}” becomes a new Bot. No Bot that’s here changes.</p>
-        </div>
+      <fieldset disabled={restoring || made !== null} className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
+        <BotNameField id={id} name={name} problem={nameProblem} onName={setName} autoFocus />
+        <p className="px-1 text-[12.5px] leading-snug text-secondary-ink [overflow-wrap:anywhere]">“{backup.name}” becomes a new Bot. No Bot that’s here changes.</p>
       </fieldset>
       {made && (
-        <p className="text-[13.5px] whitespace-pre-wrap text-ink" role="status">
+        <p className="px-1 text-[13.5px] whitespace-pre-wrap text-ink" role="status">
           {made.note}
         </p>
       )}
       {problem && (
-        <p className="text-[13px] text-danger" role="alert">
+        <p className="px-1 text-[13px] text-danger" role="alert">
           {problem}
         </p>
       )}
-      {unavailable && !made && <p className="text-[13px] text-secondary-ink">{unavailable}</p>}
-      <div className="flex items-center justify-end gap-2">
-        {restoring && (
-          <span className="mr-auto text-[12.5px] text-secondary-ink" role="status">
-            Restoring…
-          </span>
-        )}
-        {!made && (
-          <Button type="button" variant="outline" size="sm" onClick={back} disabled={restoring}>
-            Back
-          </Button>
-        )}
-        <Button type="submit" size="sm" disabled={made ? false : !canRestore}>
-          {made ? 'Open Chat' : 'Restore'}
-        </Button>
-      </div>
+      {unavailable && !made && <p className="px-1 text-[13px] text-secondary-ink">{unavailable}</p>}
+      <BotFormActions
+        cancel={made ? null : { title: 'Back', perform: back }}
+        action={made ? 'Open Chat' : 'Restore'}
+        busy={restoring ? 'Restoring…' : null}
+        enabled={made !== null || canRestore}
+      />
     </form>
   )
 }

@@ -1,0 +1,162 @@
+/**
+ * Port of Bubbles.swift's `WorkingRow` and ReplyTimeLine.swift's `ReplyElapsed`: what a Bot is doing
+ * while you wait. One line from the moment you send until its words come: the same face stays in the
+ * same place while what's beside it changes, and the steps so far open under it.
+ */
+import { ChevronRight } from 'lucide-react'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { AgentAvatar } from '@/components/avatar/AgentAvatar'
+import type { Contact } from '@/model/contact'
+import { shownSeconds, spokenSeconds } from '@/model/chat/replyTime'
+import type { ToolStep } from '@/model/chat/transcriptItem'
+import { textDirection } from '@/lib/bidi'
+import { cn } from '@/lib/utils'
+import { StepList, useOpenedRun } from '@/features/thread/StepLines'
+import { thinkingWords, type WorkingWords } from '@/features/thread/transcriptRows'
+import '@/features/thread/activity.css'
+
+/** The Bot this conversation is with, for its working avatar; `null` in a room. */
+export const ChatContactContext = createContext<Contact | null>(null)
+
+/** What shows stays at least this long (ms), so a run of quick tools reads as a few changes, not a flicker. */
+const leastShown = 450
+/** "Thinking…" between two tools only shows once the Bot has thought this long (ms). */
+const leastThinking = 700
+
+/** Whether `next` is `shown` with more of it written, as a line of reasoning is while it comes in. */
+function goesOn(shown: WorkingWords, next: WorkingWords): boolean {
+  return shown.target === next.target && (next.text.startsWith(shown.text) || shown.text.startsWith(next.text))
+}
+
+/** `words`, changing at a pace you can read. Progress and more of the same line show at once. */
+export function useSteadyWords(words: WorkingWords): WorkingWords {
+  const [kept, setKept] = useState(words)
+  const shownAt = useRef(0)
+  const latest = useRef(words)
+  latest.current = words
+  const waits = !goesOn(kept, words)
+  useEffect(() => {
+    if (!waits) return setKept(latest.current)
+    const still = shownAt.current + leastShown - Date.now()
+    const timer = setTimeout(
+      () => {
+        shownAt.current = Date.now()
+        setKept(latest.current)
+      },
+      Math.max(still, words.text === thinkingWords ? leastThinking : 0)
+    )
+    return () => clearTimeout(timer)
+  }, [waits, words.text, words.target])
+  return waits ? kept : words
+}
+
+/** The words, each new ones coming in as the ones before go. */
+function Words({ words }: { words: WorkingWords }) {
+  const shown = useSteadyWords(words)
+  // Counts what it's doing, not its progress or a line still being written.
+  const [turn, setTurn] = useState({ words: shown, count: 0, before: null as WorkingWords | null })
+  if (turn.words !== shown) setTurn(goesOn(turn.words, shown) ? { ...turn, words: shown } : { words: shown, count: turn.count + 1, before: turn.words })
+  const { before, count } = turn
+  return (
+    <span className="relative flex min-w-0">
+      {before && (
+        <span key={`${count}-before`} aria-hidden="true" className="activity-words-out absolute inset-0 truncate">
+          <Phrase words={before} />
+        </span>
+      )}
+      <span key={count} role="status" aria-label={shown.spoken ?? shown.text} title={shown.text} className={cn('min-w-0 truncate', count > 0 && 'activity-words')}>
+        <Phrase words={shown} />
+      </span>
+    </span>
+  )
+}
+
+function Phrase({ words }: { words: WorkingWords }) {
+  return (
+    <>
+      <bdi dir={textDirection(words.text)}>{words.text}</bdi>
+      {words.target && (
+        <bdi dir={textDirection(words.target)} className="ml-1.5 text-secondary-ink">
+          {words.target}
+        </bdi>
+      )}
+      {words.progress && <span className="text-secondary-ink tabular-nums"> · {words.progress}</span>}
+    </>
+  )
+}
+
+/** What a Bot is doing beside its face with the working dot, and how long the reply has gone. `still`: nothing is known to be happening, as while the chat reconnects. */
+export function WorkingRow({ words, still = false }: { words: WorkingWords; still?: boolean }) {
+  const contact = useContext(ChatContactContext)
+  const elapsed = useReplyElapsed(words.since ?? null)
+  return (
+    <span className="working-row flex h-7 min-w-0 items-center gap-2 text-[13px] text-ink">
+      {contact && <AgentAvatar contact={{ ...contact, activity: still ? 'idle' : 'working' }} size={24} />}
+      <Words words={words} />
+      {elapsed && (
+        // Not part of the status: a screen reader would say every second.
+        <span role="timer" aria-label={elapsed.spoken} className="shrink-0 text-secondary-ink tabular-nums">
+          {elapsed.text}
+        </span>
+      )}
+    </span>
+  )
+}
+
+/** The waiting line of a chat's running turn. `steps`: the tools used since the Bot last said something, which open under it. */
+export function WorkingLine({ words, steps, agentName, still }: { words: WorkingWords; steps: readonly ToolStep[] | null; agentName: string; still: boolean }) {
+  const [opened, setOpened] = useOpenedRun(steps)
+  const open = opened && steps !== null
+  return (
+    <div data-open={open} className="activity-line flex w-full min-w-0 flex-col gap-1">
+      {/* The button lies over the line instead of holding it, so the face isn't drawn again when the first step gives it something to open. */}
+      <div className={cn('group/head relative -ms-1.5 flex w-fit max-w-[calc(100%+0.375rem)] min-w-0 items-center gap-2 rounded-lg px-1.5', steps && 'hover:bg-bubble')}>
+        <WorkingRow words={words} still={still} />
+        {steps && (
+          <>
+            <ChevronRight aria-hidden="true" className="activity-chevron size-3 shrink-0 text-secondary-ink opacity-70" />
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-label={`${agentName}’s steps so far, ${steps.length}`}
+              onClick={() => setOpened(!open)}
+              className="absolute inset-0 cursor-pointer rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:-inset-y-2"
+            />
+          </>
+        )}
+      </div>
+      {open && (
+        <div className="activity-rows flex min-w-0 flex-col py-0.5 ps-3.5">
+          <StepList steps={steps} />
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Seconds before the time shows: one starting at 0 reads as a stalled clock. */
+const firstShown = 5
+
+/** How long the running reply has gone, after the working words: "· 25s". */
+export function useReplyElapsed(since: number | null): { text: string; spoken: string } | null {
+  const [, tick] = useState(0)
+  useEffect(() => {
+    if (since === null) return
+    let timer: ReturnType<typeof setTimeout>
+    // On the reply's own seconds, so none is skipped or shown twice.
+    const next = () => {
+      timer = setTimeout(() => {
+        tick((count) => count + 1)
+        next()
+      }, 1000 - ((((Date.now() - since) % 1000) + 1000) % 1000) + 5)
+    }
+    next()
+    return () => clearTimeout(timer)
+  }, [since])
+  if (since === null) return null
+  const seconds = Math.floor((Date.now() - since) / 1000)
+  if (seconds < firstShown) return null
+  // A whole minute keeps its seconds, so the line doesn't shrink for one of them.
+  const whole = seconds % 60 === 0 && seconds < 3600 ? ' 0s' : ''
+  return { text: `· ${shownSeconds(seconds)}${whole}`, spoken: spokenSeconds(seconds) }
+}

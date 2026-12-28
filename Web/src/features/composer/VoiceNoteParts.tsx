@@ -3,30 +3,49 @@
  * how long and how loud, Stop). The note waiting in the box is `VoiceNoteChip`.
  */
 import { Square, X } from 'lucide-react'
-import { useEffect, useMemo } from 'react'
+import { useEffect } from 'react'
 import { announce } from '@/components/announce'
 import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { roundButton } from '@/features/composer/AttachmentChips'
-import { barHeight } from '@/features/voice/DictationButton'
+import { BoxButton } from '@/features/composer/boxButton'
+import { useEscape } from '@/features/composer/escape'
+import { LevelBars } from '@/features/voice/LevelBars'
 import { cn } from '@/lib/utils'
 import type { Attachment } from '@/model/chat/attachment'
 import { profileOf } from '@/model/contact'
+import { GatewayStore } from '@/model/gateway/store'
 import { useModel } from '@/model/observable'
 import { useGateway } from '@/model/react'
 import { voiceServices } from '@/model/voice/services'
 import { noteClock, VoiceNoteRecorder } from '@/model/voice/voiceNoteRecorder'
+
+/** Each conversation's recorder, with what was heard in the notes waiting in its box while you're in another. */
+const recorders = new Map<string, Map<string, VoiceNoteRecorder>>()
+GatewayStore.onWipe((gatewayId) => void recorders.delete(gatewayId))
+
+function recorderFor(gatewayId: string, conversation: string): VoiceNoteRecorder {
+  let ofGateway = recorders.get(gatewayId)
+  if (!ofGateway) recorders.set(gatewayId, (ofGateway = new Map()))
+  let recorder = ofGateway.get(conversation)
+  if (!recorder) ofGateway.set(conversation, (recorder = new VoiceNoteRecorder()))
+  return recorder
+}
 
 /**
  * The box's recorder: one per conversation, and a recording stops when the box moves on. Notes are
  * heard by `contactId`'s Bot's speech-to-text, as its dictation is.
  */
 export function useVoiceNoteRecorder(conversation: string, gatewayId: string, contactId: string | null): { recorder: VoiceNoteRecorder; start: (add: (files: Attachment[]) => void) => void } {
-  // A new recorder for each conversation, so a note's transcript stays with the box it was made in.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const recorder = useModel(useMemo(() => new VoiceNoteRecorder(), [conversation]))
+  const recorder = useModel(recorderFor(gatewayId, conversation))
   const gateway = useGateway(gatewayId)
-  useEffect(() => () => recorder.cancel(), [recorder])
+  useEffect(
+    () => () => {
+      recorder.cancel()
+      recorder.dismissProblem()
+      // Said already: coming back to the chat isn't news of it.
+      recorder.announcement = ''
+    },
+    [recorder]
+  )
   useEffect(() => {
     if (recorder.announcement) announce(recorder.announcement)
   }, [recorder.announcement])
@@ -37,50 +56,27 @@ export function useVoiceNoteRecorder(conversation: string, gatewayId: string, co
   return { recorder, start }
 }
 
-function BoxButton({ label, phone, size, disabled, onClick, children }: { label: string; phone: boolean; size: number; disabled?: boolean; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <button
-          type="button"
-          aria-label={label}
-          disabled={disabled}
-          onClick={onClick}
-          className={cn(roundButton, phone ? 'bg-ink/8 text-ink' : 'text-secondary-ink hover:bg-ink/8 hover:text-ink')}
-          style={{ width: size, height: size }}
-        >
-          {children}
-        </button>
-      </TooltipTrigger>
-      <TooltipContent side="top">{label}</TooltipContent>
-    </Tooltip>
-  )
-}
-
 /** The ✕ that starts the row while a voice note records: the recording goes. */
-export function VoiceNoteCancelButton({ recorder, phone, size, done }: { recorder: VoiceNoteRecorder; phone: boolean; size: number; done: () => void }) {
+export function VoiceNoteCancelButton({ recorder, size, done }: { recorder: VoiceNoteRecorder; size: number; done: () => void }) {
+  const discard = () => {
+    recorder.cancel()
+    announce('Voice note discarded')
+    done()
+  }
+  useEscape(discard)
   return (
-    <BoxButton
-      label="Discard voice note"
-      phone={phone}
-      size={size}
-      onClick={() => {
-        recorder.cancel()
-        announce('Voice note discarded')
-        done()
-      }}
-    >
+    <BoxButton label="Discard voice note" size={size} onClick={discard}>
       <X className="size-4" aria-hidden="true" />
     </BoxButton>
   )
 }
 
 /** Stops the recording and puts the note in the box, to send with Send. */
-export function VoiceNoteStopButton({ recorder, phone, size, done }: { recorder: VoiceNoteRecorder; phone: boolean; size: number; done: () => void }) {
+export function VoiceNoteStopButton({ recorder, size, done }: { recorder: VoiceNoteRecorder; size: number; done: () => void }) {
   return (
     <BoxButton
       label="Stop recording"
-      phone={phone}
+      filled
       size={size}
       disabled={recorder.phase !== 'recording'}
       onClick={() => {
@@ -95,9 +91,6 @@ export function VoiceNoteStopButton({ recorder, phone, size, done }: { recorder:
 
 /** How long the note is so far, and how loud, between the ✕ and Stop. */
 export function VoiceNoteLevels({ recorder }: { recorder: VoiceNoteRecorder }) {
-  const count = 40
-  const shown = recorder.levels.slice(-count)
-  const bars = [...new Array<number>(count - shown.length).fill(0), ...shown]
   const clock = noteClock(recorder.seconds)
   return (
     <div role="status" aria-label={`Recording a voice note, ${clock}`} className="flex min-w-0 flex-1 items-center gap-2 px-1">
@@ -105,11 +98,7 @@ export function VoiceNoteLevels({ recorder }: { recorder: VoiceNoteRecorder }) {
       <span className="text-[13px] text-ink tabular-nums" aria-hidden="true">
         {clock}
       </span>
-      <span className="flex h-7 min-w-0 flex-1 items-center justify-end gap-[2.5px] overflow-hidden opacity-80 motion-reduce:invisible" aria-hidden="true">
-        {bars.map((level, index) => (
-          <span key={index} className="w-[3px] shrink-0 rounded-full bg-ink" style={{ height: `${Math.max(3, 26 * barHeight(level))}px` }} />
-        ))}
-      </span>
+      <LevelBars levels={recorder.levels} height={26} className="motion-reduce:invisible" />
     </div>
   )
 }

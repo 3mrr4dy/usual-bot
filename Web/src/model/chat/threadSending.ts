@@ -58,6 +58,9 @@ function roleOf(item: TranscriptItem): 'user' | 'assistant' | null {
   return item.content.kind === 'user' || item.content.kind === 'assistant' ? item.content.kind : null
 }
 
+/** Where a file is on its way to the gateway. They go one after another. */
+export type UploadState = { kind: 'waiting' } | { kind: 'sending' } | { kind: 'sent' } | { kind: 'failed'; why: string }
+
 export class ThreadSending {
   /** Attachments go out only between turns, one message at a time, and after what waits in the outbox. */
   get canSendAttachments(): boolean {
@@ -148,13 +151,21 @@ export class ThreadSending {
     const link = this.context.link()
     if (sessionId === null || !link) return false
     this.isUploading = true
-    this.update()
+    const states = new Map<string, UploadState>(attachments.map((file) => [file.id, { kind: 'waiting' }]))
+    const mark = (file: Attachment, state: UploadState) => {
+      this.uploads = new Map(states.set(file.id, state))
+      this.update()
+    }
+    let failed: ReadonlyMap<string, UploadState> = new Map()
     try {
       const sent: AttachmentRef[] = []
       for (const attachment of attachments) {
+        mark(attachment, { kind: 'sending' })
         try {
           sent.push(await upload(attachment, sessionId, link))
+          mark(attachment, { kind: 'sent' })
         } catch (error) {
+          failed = new Map([[attachment.id, { kind: 'failed', why: describeError(error) }]])
           // Images already queued would ride along with the next message: take them back.
           for (const ref of sent) {
             if (ref.kind === 'image') await link.request('image.detach', { session_id: sessionId, path: ref.path }).catch(() => undefined)
@@ -181,6 +192,7 @@ export class ThreadSending {
       return true
     } finally {
       this.isUploading = false
+      this.uploads = failed
       this.update()
     }
   }

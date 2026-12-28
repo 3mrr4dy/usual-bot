@@ -1,26 +1,18 @@
 /**
  * Port of UsualUI/Thread/LiveCards.swift (`FoldedRow`, `ProgressLines`, `TodoLine`, `HelperLine`),
- * (the helpers' line is HelperRows.tsx's), TranscriptView.swift's `ActivityLine`, `StepRow`, `NoticeLine` and `CommandOutput`, Bubbles.swift's
- * `WorkingRow`, ReplyTimeLine.swift's `ReplyElapsed` and ResultLine.swift's `ReportPeek`: the quiet lines between messages.
+ * (the helpers' line is HelperRows.tsx's), TranscriptView.swift's `NoticeLine` and `CommandOutput`, and
+ * ResultLine.swift's `ReportPeek`: the quiet lines between messages. A run of tools is StepLines.tsx's,
+ * and what the Bot does now is WorkingLine.tsx's.
  */
 import { ChevronRight, Circle, CircleCheck, CircleDashed, ListChecks, type LucideIcon } from 'lucide-react'
-import { createContext, type ReactNode, useContext, useEffect, useState } from 'react'
-import { AgentAvatar } from '@/components/avatar/AgentAvatar'
-import type { Contact } from '@/model/contact'
+import { type ReactNode, useState } from 'react'
 import type { ChatThread } from '@/model/chat/ChatThread'
 import type { Helper, Todo } from '@/model/chat/liveActivity'
-import { shownSeconds, spokenSeconds } from '@/model/chat/replyTime'
-import type { ToolStep } from '@/model/chat/transcriptItem'
 import { textDirection } from '@/lib/bidi'
 import { cn } from '@/lib/utils'
-import { category, current, duration, activityLine, symbol as stepsSymbol, verb } from '@/features/thread/activitySummary'
-import type { WorkingWords } from '@/features/thread/transcriptRows'
 import { HelperLine } from '@/features/thread/HelperRows'
 import { MessageMarkdown } from '@/features/thread/MessageText'
 import '@/features/thread/activity.css'
-
-/** The Bot this conversation is with, for its working avatar; `null` in a room. */
-export const ChatContactContext = createContext<Contact | null>(null)
 
 /**
  * One quiet line that opens onto its rows: an icon, what happened and a chevron. Tool activity,
@@ -31,28 +23,29 @@ export function FoldedRow({
   icon: Icon,
   danger = false,
   opens = true,
-  openByDefault = false,
+  startsOpen = false,
+  onOpen,
   label,
   spoken,
   children
 }: {
-  /** What a screen reader says for the line, when `label` isn't plain words (the working row's status). */
+  /** What a screen reader says for the line, when `label` isn't plain words. */
   spoken?: string
-  /** Before the label; none when the label brings its own, as the working avatar does. */
-  icon?: LucideIcon
+  icon: LucideIcon
   danger?: boolean
   /** `false` for a line with nothing behind it: no chevron, and it doesn't open. */
   opens?: boolean
-  /** Open until you fold it, as a run of steps is while it runs. It folds once this turns `false`, unless you opened it yourself. */
-  openByDefault?: boolean
+  /** Open already, as you left it elsewhere, and told when you change that. */
+  startsOpen?: boolean
+  onOpen?: (open: boolean) => void
   label: ReactNode
   children?: ReactNode
 }) {
-  const [chosen, setChosen] = useState<boolean | null>(null)
-  const expanded = opens && (chosen ?? openByDefault)
+  const [open, setOpen] = useState(startsOpen)
+  const expanded = opens && open
   const line = (
     <span className="flex min-w-0 items-center gap-2 text-[13px] text-secondary-ink transition-colors group-hover/head:text-ink motion-reduce:transition-none">
-      {Icon && <Icon aria-hidden="true" className={cn('mt-[3px] size-3.5 shrink-0 self-start', danger && 'text-danger')} />}
+      <Icon aria-hidden="true" className={cn('mt-[3px] size-3.5 shrink-0 self-start', danger && 'text-danger')} />
       <span className="min-w-0 truncate">{label}</span>
       {opens && <ChevronRight aria-hidden="true" className="activity-chevron size-3 shrink-0 opacity-70" />}
     </span>
@@ -64,8 +57,11 @@ export function FoldedRow({
           type="button"
           aria-expanded={expanded}
           aria-label={spoken}
-          onClick={() => setChosen(!expanded)}
-          className="activity-head group/head -ms-1.5 flex w-fit max-w-[calc(100%+0.375rem)] cursor-pointer rounded-lg px-1.5 py-1 text-start outline-none hover:bg-bubble focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          onClick={() => {
+            setOpen(!expanded)
+            onOpen?.(!expanded)
+          }}
+          className="activity-head group/head relative -ms-1.5 flex w-fit max-w-[calc(100%+0.375rem)] cursor-pointer rounded-lg px-1.5 py-1 text-start outline-none hover:bg-bubble focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:before:absolute pointer-coarse:before:-inset-y-2 pointer-coarse:before:inset-x-0"
         >
           {line}
         </button>
@@ -140,126 +136,10 @@ export function ReportPeek({ text, style }: { text: string; style: 'code' | 'mar
   )
 }
 
-/** What a Bot is doing, in grey, beside its avatar with the working dot, and how long the reply has gone. */
-export function WorkingRow({ words }: { words: WorkingWords }) {
-  const contact = useContext(ChatContactContext)
-  const elapsed = useReplyElapsed(words.since ?? null)
-  return (
-    <span role="status" className="working-row flex min-h-7 min-w-0 items-center gap-2 ps-2">
-      {contact && <AgentAvatar contact={{ ...contact, activity: 'working' }} size={24} />}
-      <span aria-label={words.spoken ?? words.text} className="min-w-0 truncate text-[13px] text-ink">
-        {/* Keyed by what it's doing, not its progress, so a moving count doesn't flicker. */}
-        <span key={words.text.split(' · ')[0]} className="activity-words">
-          {words.text}
-        </span>
-      </span>
-      {elapsed && (
-        <span aria-label={elapsed.spoken} className="shrink-0 text-[13px] text-secondary-ink tabular-nums">
-          {elapsed.text}
-        </span>
-      )}
-    </span>
-  )
-}
-
-/** Seconds between updates of the running reply's time. */
-const pace = 5000
-
-/**
- * How long the running reply has gone, after the working words: "· 25s". It moves on every few
- * seconds, not every second. The first few go unsaid: a time starting at 0 reads as a stalled clock.
- */
-export function useReplyElapsed(since: number | null): { text: string; spoken: string } | null {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    if (since === null) return
-    setNow(Date.now())
-    const timer = setInterval(() => setNow(Date.now()), pace)
-    return () => clearInterval(timer)
-  }, [since])
-  if (since === null) return null
-  const seconds = (now - since) / 1000
-  return seconds >= pace / 1000 ? { text: `· ${shownSeconds(seconds)}`, spoken: spokenSeconds(seconds) } : null
-}
-
-/** While it runs, only the newest steps, so the line grows by a few rows at most; the earlier ones are a click away. */
-const liveSteps = 3
-
-/** One quiet line for a run of tool calls, or what's happening now; click to see each step. */
-export function ActivityLine({ steps, agentName, working }: { steps: readonly ToolStep[]; agentName: string; working: WorkingWords | null }) {
-  const [showsEarlier, setShowsEarlier] = useState(false)
-  const running = current(steps)
-  const now = running ? { text: running } : working
-  const failed = steps.some((step) => step.state === 'failed')
-  const earlier = now ? Math.max(0, steps.length - liveSteps) : 0
-  const shown = showsEarlier ? steps : steps.slice(earlier)
-  return (
-    <FoldedRow
-      icon={now ? undefined : stepsSymbol(steps)}
-      danger={failed}
-      openByDefault={now !== null}
-      label={now ? <WorkingRow words={now} /> : activityLine(steps, agentName)}
-      // A button's name skips the status inside it, so the working words are said here too.
-      spoken={now ? `${agentName}: ${now.spoken ?? now.text}` : undefined}
-    >
-      {earlier > 0 && (
-        <button type="button" aria-expanded={showsEarlier} onClick={() => setShowsEarlier(!showsEarlier)} className={cn(moreButton, 'px-2')}>
-          {showsEarlier ? 'Hide' : 'Show'} {earlier} earlier {earlier === 1 ? 'step' : 'steps'}
-        </button>
-      )}
-      {shown.map((step) => (
-        <StepRow key={step.id} step={step} />
-      ))}
-    </FoldedRow>
-  )
-}
-
-const moreButton =
-  'w-fit cursor-pointer rounded-md text-[12px] font-medium text-secondary-ink outline-none hover:text-ink focus-visible:ring-[3px] focus-visible:ring-ring/50'
-
-/** Longer than these, a step's text may not fit the lines it gets on a phone, so it can be opened. */
-const longContext = 80
-const longDetail = 60
-/** A detail this short ("1.2s", "48 lines") sits at the row's end; a longer one goes under what it's about. */
-const shortDetail = 16
-
-function StepRow({ step }: { step: ToolStep }) {
-  const [whole, setWhole] = useState(false)
-  const context = step.context || step.name
-  const detail = step.state === 'running' ? null : (step.summary ?? (step.duration !== undefined ? duration(step.duration) : null))
-  const beside = step.state === 'done' && detail !== null && detail.length <= shortDetail && !detail.includes('\n')
-  const long = (text: string, limit: number) => text.length > limit || text.includes('\n')
-  const opens = long(context, longContext) || (detail !== null && !beside && long(detail, longDetail))
-  const kind = category(step.name)
-  // What it searched for can be in any language; paths and commands always read left to right.
-  const direction = kind === 'search' || kind === 'web' ? textDirection(context) : 'ltr'
-  return (
-    <div data-state={step.state} className={cn('activity-step flex min-w-0 items-baseline gap-3 rounded-lg px-2 py-1 text-[12.5px]', step.state === 'running' && 'bg-bubble')}>
-      <span title={verb(step.name)} className="w-[52px] shrink-0 [overflow-wrap:anywhere] text-secondary-ink">{verb(step.name)}</span>
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span dir={direction} className={cn('font-mono break-words [overflow-wrap:anywhere]', whole ? 'whitespace-pre-wrap' : 'line-clamp-3', step.state === 'done' ? 'text-ink/80' : 'text-ink')}>
-          {context}
-        </span>
-        {detail && !beside && (
-          <span dir={textDirection(detail)} className={cn('text-[12px] [overflow-wrap:anywhere] text-secondary-ink', whole ? 'whitespace-pre-wrap' : 'line-clamp-2')}>
-            {detail}
-          </span>
-        )}
-        {opens && (
-          <button type="button" aria-expanded={whole} aria-label={`${whole ? 'Show less' : 'Show more'} of this ${verb(step.name)} step`} onClick={() => setWhole(!whole)} className={moreButton}>
-            {whole ? 'Show less' : 'Show more'}
-          </button>
-        )}
-      </div>
-      {step.state === 'running' && <span role="img" aria-label="Running" className="size-1.5 shrink-0 self-center rounded-full bg-new-line" />}
-      {step.state === 'failed' && <span className="shrink-0 font-medium text-danger">failed</span>}
-      {beside && <span className="shrink-0 text-secondary-ink tabular-nums">{detail}</span>}
-    </div>
-  )
-}
-
 /** A to-do list and helpers: the running turn's, or those a finished turn kept in its place. `thread`: the chat whose live ones these are, for the helpers' controls. */
 export function ProgressLines({ todos, helpers, thread = null }: { todos: readonly Todo[]; helpers: readonly Helper[]; thread?: ChatThread | null }) {
+  // Nothing at all, so the row it's in takes no room.
+  if (todos.length === 0 && helpers.length === 0) return null
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       {todos.length > 0 && <TodoLine todos={todos} />}

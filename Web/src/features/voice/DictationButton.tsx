@@ -5,7 +5,7 @@
  * The mic in the message box: press it to dictate and again to stop. While you talk a ✕ and a
  * waveform sit beside it; in the last 15 seconds a ring runs down around Stop; while the gateway
  * transcribes, a spinner takes its place. ⌃⌘M (Ctrl+Alt+M elsewhere; the browser keeps ⌘D) does
- * the same: press it, or hold it while you talk and let go to stop.
+ * the same: press it, or hold it while you talk and let go to stop. Escape is the ✕.
  *
  * With `text` and `onChange` the words go into the box as you speak, after what's there, and typing
  * stops dictation rather than be written over. With `onText` alone, the words arrive when you stop.
@@ -15,9 +15,11 @@ import { useEffect, useMemo, useRef } from 'react'
 import { announce } from '@/components/announce'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { BoxButton } from '@/features/composer/boxButton'
+import { useEscape } from '@/features/composer/escape'
 import { isAppleKeyboard, withShortcut } from '@/features/shell/keyboard'
 import { useShortcut } from '@/features/shell/useShortcuts'
+import { LevelBars } from '@/features/voice/LevelBars'
 import { cn } from '@/lib/utils'
 import { profileOf } from '@/model/contact'
 import { useModel } from '@/model/observable'
@@ -30,6 +32,8 @@ const holdMs = 400
 
 export function DictationButton(props: {
   gatewayId: string
+  /** The buttons' size, the box's own. */
+  size: number
   /** The words heard, once you stop (with `text` and `onChange`: the box's whole text). */
   onText: (text: string) => void
   disabled?: boolean
@@ -42,7 +46,7 @@ export function DictationButton(props: {
   /** Listening or transcribing: the box shouldn't send yet. */
   onActiveChange?: (active: boolean) => void
 }) {
-  const { gatewayId, onText, disabled, contactId, text, onChange, onActiveChange } = props
+  const { gatewayId, size, onText, disabled, contactId, text, onChange, onActiveChange } = props
   const gateway = useGateway(gatewayId)
   const dictation = useModel(useMemo(() => new Dictation(() => (gateway ? voiceServices(gateway).transcriber : null)), [gateway]))
   const live = text !== undefined && onChange !== undefined
@@ -135,31 +139,33 @@ export function DictationButton(props: {
   return (
     <Popover open={!!problem} onOpenChange={(open) => !open && dictation.dismissProblem()}>
       <PopoverAnchor asChild>
-        <div className="flex min-w-0 items-center gap-1.5" data-slot="dictation">
+        <div className={cn('flex min-w-0 items-center gap-2', dictation.isActive && 'flex-1')} data-slot="dictation">
           {dictation.isActive && (
             <>
-              <RoundButton label={transcribing ? 'Cancel transcription' : 'Cancel dictation'} onClick={() => dictation.cancel()}>
-                <X className="size-4" aria-hidden="true" />
-              </RoundButton>
-              <Waveform levels={dictation.levels} transcribing={transcribing} />
+              <CancelButton label={transcribing ? 'Cancel transcription' : 'Cancel dictation'} size={size} cancel={() => dictation.cancel()} />
+              <span role="img" aria-label={transcribing ? 'Transcribing' : 'Listening'} className={cn('flex min-w-0 flex-1 transition-opacity', transcribing ? 'opacity-30' : 'opacity-80')}>
+                <LevelBars levels={dictation.levels} height={size - 2} />
+              </span>
             </>
           )}
           {transcribing ? (
-            <span className="inline-flex size-9 items-center justify-center" role="status" aria-label="Transcribing">
+            <span className="inline-flex shrink-0 items-center justify-center" style={{ width: size, height: size }} role="status" aria-label="Transcribing">
               <LoaderCircle className="size-4 animate-spin text-secondary-ink" aria-hidden="true" />
             </span>
           ) : (
             <span className="relative inline-flex">
-              <RoundButton
+              <BoxButton
                 label={label}
                 tip={withShortcut(label, 'dictate')}
-                pressed={listening}
+                size={size}
+                filled={listening}
+                aria-pressed={listening}
                 disabled={(disabled || !gateway) && !listening}
                 onClick={() => (listening ? dictation.stop() : start())}
                 aria-keyshortcuts={isAppleKeyboard() ? 'Control+Meta+M' : 'Control+Alt+M'}
               >
                 {listening ? <Square className="size-3 fill-current" aria-hidden="true" /> : <Mic className="size-4" aria-hidden="true" />}
-              </RoundButton>
+              </BoxButton>
               {dictation.secondsLeft !== null && <CountdownRing fraction={dictation.secondsLeft / Dictation.countdown} />}
             </span>
           )}
@@ -177,33 +183,12 @@ export function DictationButton(props: {
   )
 }
 
-function RoundButton({
-  label,
-  tip,
-  pressed,
-  className,
-  children,
-  ...props
-}: React.ComponentProps<'button'> & { label: string; tip?: string; pressed?: boolean }) {
+function CancelButton({ label, size, cancel }: { label: string; size: number; cancel: () => void }) {
+  useEscape(cancel)
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <button
-          type="button"
-          aria-label={label}
-          aria-pressed={pressed}
-          className={cn(
-            'inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-floating text-ink shadow-float outline-none hover:bg-selection focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-default disabled:opacity-50',
-            pressed && 'bg-primary text-primary-foreground hover:bg-primary',
-            className
-          )}
-          {...props}
-        >
-          {children}
-        </button>
-      </TooltipTrigger>
-      <TooltipContent side="top">{tip ?? label}</TooltipContent>
-    </Tooltip>
+    <BoxButton label={label} size={size} onClick={cancel}>
+      <X className="size-4" aria-hidden="true" />
+    </BoxButton>
   )
 }
 
@@ -212,40 +197,8 @@ function CountdownRing({ fraction }: { fraction: number }) {
   const radius = 20
   const length = 2 * Math.PI * radius
   return (
-    <svg className="pointer-events-none absolute -inset-[3px] size-[42px] -rotate-90" viewBox="0 0 42 42" aria-hidden="true">
+    <svg className="pointer-events-none absolute -inset-[3px] -rotate-90" viewBox="0 0 42 42" aria-hidden="true">
       <circle cx="21" cy="21" r={radius} fill="none" stroke="currentColor" strokeOpacity={0.6} strokeWidth={2} strokeLinecap="round" strokeDasharray={length} strokeDashoffset={length * (1 - Math.max(0, Math.min(1, fraction)))} className="text-ink transition-[stroke-dashoffset] duration-250 ease-linear" />
     </svg>
-  )
-}
-
-/** Levels at or below this are room noise: a dot. */
-const quiet = 0.12
-/** Levels from this up fill the height. */
-const loud = 0.55
-
-/**
- * A bar's share of the height for a microphone level. Speech mostly sits low on that scale, so the
- * range between `quiet` and `loud` is stretched over the whole height, and the square root lifts
- * soft speech clear of the dots.
- */
-export function barHeight(level: number): number {
-  return Math.sqrt((Math.min(Math.max(level, quiet), loud) - quiet) / (loud - quiet))
-}
-
-/** How loud you are, newest on the right, quiet as a row of dots. It holds still and fades while the recording turns into words. */
-function Waveform({ levels, transcribing }: { levels: readonly number[]; transcribing: boolean }) {
-  const count = 28
-  const shown = levels.slice(-count)
-  const bars = [...new Array<number>(count - shown.length).fill(0), ...shown]
-  return (
-    <div
-      role="img"
-      aria-label={transcribing ? 'Transcribing' : 'Listening'}
-      className={cn('flex h-9 min-w-0 flex-1 items-center justify-end gap-[2.5px] overflow-hidden transition-opacity', transcribing ? 'opacity-30' : 'opacity-80')}
-    >
-      {bars.map((level, index) => (
-        <span key={index} className="w-[3px] shrink-0 rounded-full bg-ink" style={{ height: `${Math.max(3, 36 * barHeight(level))}px` }} />
-      ))}
-    </div>
   )
 }

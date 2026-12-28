@@ -39,6 +39,10 @@ const highlightLimit = 50_000
 
 const aliases: Record<string, string> = { sh: 'shellscript', shell: 'shellscript', bash: 'shellscript', zsh: 'shellscript', console: 'shellscript', py: 'python', js: 'javascript', ts: 'typescript', yml: 'yaml', md: 'markdown' }
 
+const names: Record<string, string> = { bash: 'Bash', c: 'C', cpp: 'C++', csharp: 'C#', css: 'CSS', go: 'Go', html: 'HTML', java: 'Java', javascript: 'JavaScript', js: 'JavaScript', json: 'JSON', jsx: 'JSX', kotlin: 'Kotlin', markdown: 'Markdown', md: 'Markdown', php: 'PHP', py: 'Python', python: 'Python', ruby: 'Ruby', rust: 'Rust', sh: 'Shell', shell: 'Shell', sql: 'SQL', swift: 'Swift', ts: 'TypeScript', tsx: 'TSX', typescript: 'TypeScript', xml: 'XML', yaml: 'YAML', yml: 'YAML', zsh: 'Shell' }
+/** What a fence's word is called; one we don't know stays as written. */
+const languageName = (language: string | null) => (language ? (names[language.toLowerCase()] ?? language) : 'Code')
+
 const barButton =
   'flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-1 font-medium outline-none hover:bg-selection hover:text-ink focus-visible:ring-[3px] focus-visible:ring-ring/50'
 
@@ -75,10 +79,11 @@ export function CodeBlock({ code, language, alternative }: { code: string; langu
   }
 
   return (
-    <figure dir="ltr" className="thread-code my-1 overflow-hidden rounded-[12px] border border-border bg-code-fill">
+    <figure dir="ltr" className="thread-code group/code my-1 overflow-hidden rounded-[12px] border border-border bg-code-fill">
       <figcaption className="flex h-8 items-center justify-between pr-1.5 pl-3 text-[12px] text-secondary-ink">
-        <span>{language || 'Code'}</span>
-        <span className="flex items-center gap-1">
+        <span>{languageName(language)}</span>
+        {/* Out of the way until you point at the code; always there for a finger. */}
+        <span className="flex items-center gap-1 transition-opacity duration-150 motion-reduce:transition-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/code:opacity-100 [@media(hover:hover)]:group-focus-within/code:opacity-100">
           {alternative && (
             <button type="button" onClick={alternative.action} className={barButton}>
               {alternative.title}

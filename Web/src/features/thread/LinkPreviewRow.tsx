@@ -20,6 +20,7 @@ import { demoTrackedStatus, spokenTracked, type TrackedLink, type TrackedLinkSta
 import { trackedLinks } from '@/model/chat/trackedLinkStore'
 import { textDirection } from '@/lib/bidi'
 import type { WebSource } from '@/model/chat/webSources'
+import './media.css'
 
 // Signing out forgets a gateway's answers, as it may be updated before the next sign-in.
 GatewayStore.onWipe((gatewayId) => trackedLinks.forget(gatewayId))
@@ -75,14 +76,14 @@ function LinkPreviewCard({ url }: { url: string }) {
       rel="noopener noreferrer"
       aria-label={`${title ?? site}, ${site}`}
       aria-description="Opens the page"
-      className="flex w-[380px] max-w-full min-w-0 items-center gap-2.5 rounded-[12px] border border-border bg-code-fill p-2 outline-none hover:bg-selection focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      className="media-card relative flex min-w-0 items-center gap-2.5 p-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
     >
-      <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-[8px] bg-border/50">
-        {preview?.icon ? <img src={preview.icon} alt="" className="size-full object-cover" /> : <Link2 className="size-4 text-secondary-ink" />}
+      <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-ink/6">
+        {preview?.icon ? <img src={preview.icon} alt="" className="size-full object-cover" /> : <Link2 className="size-5 text-secondary-ink" strokeWidth={1.75} />}
       </span>
-      <span className="flex min-w-0 flex-col gap-0.5">
-        <span dir={textDirection(title ?? site)} className="truncate text-[13px] font-medium text-ink">{title ?? site}</span>
-        <span dir="ltr" className="truncate text-[11.5px] text-secondary-ink">{title === null ? readableURL(url) : site}</span>
+      <span className="flex min-w-0 flex-1 flex-col pr-1">
+        <span dir={textDirection(title ?? site)} className="truncate text-[14px] leading-5 font-medium text-ink">{title ?? site}</span>
+        <span dir="ltr" className="truncate text-[12.5px] leading-[18px] text-secondary-ink">{title === null ? readableURL(url) : site}</span>
       </span>
     </a>
   )

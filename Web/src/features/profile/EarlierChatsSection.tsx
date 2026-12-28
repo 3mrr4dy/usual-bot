@@ -6,8 +6,7 @@
  * rows, as on the Mac.
  */
 import { MessagesSquare, Pin, SquarePen } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { ProfileSection } from '@/features/profile/ProfileParts'
+import { ProfileButton, ProfileSection } from '@/features/profile/ProfileParts'
 import { registerProfileSection } from '@/features/profile/extensions'
 import { sessionRow, type SessionRow } from '@/features/sessions/sessionList'
 import { showSessions } from '@/features/sessions/Sessions'
@@ -49,37 +48,19 @@ function EarlierChatsSection({ gateway, contact }: { gateway: GatewayModel; cont
   if (!offered && rows.length === 0) return null
   const reason = offered ? newChatUnavailable(gateway, offered, contact.name) : null
   return (
-    <ProfileSection
-      title="Sessions"
-      footer={reason ?? (offered ? 'A new chat starts without what was said. Earlier chats stay readable in All Sessions.' : undefined)}
-    >
+    <ProfileSection title="Sessions" footer={reason}>
       {offered && (
-        <Button
-          type="button"
-          variant="ghost"
-          className="h-11 justify-start gap-2.5 rounded-none px-3.5 font-normal"
-          disabled={reason !== null}
-          aria-description={reason ?? 'Starts over without the earlier conversation'}
-          onClick={() => askNewChat(shell, gateway, contact, offered)}
-        >
-          <SquarePen aria-hidden="true" className="size-4" />
+        <ProfileButton icon={SquarePen} disabled={reason !== null} aria-description={reason ?? 'Starts over without the earlier conversation'} onClick={() => askNewChat(shell, gateway, contact, offered)}>
           New Chat…
-        </Button>
+        </ProfileButton>
       )}
       {rows.map((row) => (
         <PreviewRow key={row.entry.id} row={row} open={() => showEarlierChat(shell, gateway, contact, row.entry)} />
       ))}
       {offered && (
-        <Button
-          type="button"
-          variant="ghost"
-          className="h-11 justify-start gap-2.5 rounded-none px-3.5 font-normal"
-          aria-description="Search, name, pin and archive this Bot’s chats"
-          onClick={() => showSessions(shell, gateway, contact, offered)}
-        >
-          <MessagesSquare aria-hidden="true" className="size-4" />
+        <ProfileButton icon={MessagesSquare} aria-description="Search, name, pin and archive this Bot’s chats" onClick={() => showSessions(shell, gateway, contact, offered)}>
           All Sessions…
-        </Button>
+        </ProfileButton>
       )}
     </ProfileSection>
   )

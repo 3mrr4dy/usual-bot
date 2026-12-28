@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { allExchanges } from '@/model/chat/botTalk'
 import type { Content, TranscriptItem } from '@/model/chat/transcriptItem'
-import { cardsIndex, isToolActivity, joins, newestPage, showingEarlier, transcriptRows, windowFirst, windowPage, windowStart, workingWords } from '@/features/thread/transcriptRows'
+import { cardsIndex, isToolActivity, joins, newestPage, showingEarlier, transcriptRows, windowFirst, windowPage, windowStart, workingWords, runTime } from '@/features/thread/transcriptRows'
 
 const item = (id: number, content: Content = { kind: 'assistant', text: String(id) }): TranscriptItem => ({ id, content, rowId: null, reactions: [], date: null })
 const items = (ids: number[]) => ids.map((id) => item(id))
@@ -143,5 +143,24 @@ describe('workingWords', () => {
     const reading = item(0, { kind: 'activity', steps: [{ id: '1', name: 'read_file', context: 'notes.md', state: 'running' }] })
     expect(workingWords(state({ items: [reading] }))).toEqual({ text: 'Reading…' })
     expect(workingWords(state({ thought: 'Check the logs next.' }))).toEqual({ text: 'Check the logs next.' })
+    expect(workingWords(state({ thought: '- **Check** the `logs` next' }))).toEqual({ text: 'Check the logs next' })
+  })
+
+  it('goes on naming the running tool, and what it works on, after you write another message', () => {
+    const reading = item(0, { kind: 'activity', steps: [{ id: '1', name: 'read_file', context: '/home/me/notes.md', state: 'running' }] })
+    const asked = item(1, { kind: 'user', text: 'And the logs?' } as Content)
+    expect(workingWords(state({ items: [reading, asked], thought: 'Hm' }), true)).toMatchObject({ text: 'Reading', target: 'notes.md' })
+  })
+})
+
+describe('runTime', () => {
+  const tools = (id: number) => item(id, { kind: 'activity', steps: [] })
+  const times = { 9: { seconds: 46, steps: [] } }
+
+  it('gives the reply’s time to the one run of tools it had, and to none of several', () => {
+    expect(runTime([tools(1), item(9)], 0, times)).toBe(46)
+    expect(runTime([tools(1), item(2), tools(3), item(9)], 0, times)).toBeUndefined()
+    // The next turn's time isn't this one's.
+    expect(runTime([tools(1), item(2, { kind: 'user', text: 'Hi' } as Content), item(9)], 0, times)).toBeUndefined()
   })
 })

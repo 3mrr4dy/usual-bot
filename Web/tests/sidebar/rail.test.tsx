@@ -42,7 +42,7 @@ async function show(startsRail: boolean, canLeaveRail = true) {
   const watch = { ...observable, isStale: false, update: null } as unknown as UpdateWatch
   const render = async (rail: boolean) => {
     const shell = { setPalette, toggleSidebar: () => void render(!rail), isPhone: false, isRail: rail } as unknown as ShellUI
-    const size = { width: rail ? 88 : 280, isRail: rail, canLeaveRail: rail && canLeaveRail, isDragging: false, drag() {}, settle() {} }
+    const size = { width: rail ? 87 : 280, isRail: rail, canLeaveRail: rail && canLeaveRail, drag() {}, settle() {} }
     root.render(
       <MemoryRouter>
         <AppProvider app={app}>
@@ -62,14 +62,25 @@ const footer = () => [...page.querySelectorAll('footer button')].map((item) => i
 
 it('stacks the rail’s buttons, Search among them', async () => {
   await show(true)
-  expect(footer()).toEqual(['Expand Sidebar', 'New Bot or Room', 'Search', 'Library', 'Plugins', 'Settings'])
+  expect(footer()).toEqual(['Expand Sidebar', 'New Bot or Room', 'Search', 'Apps', 'Gateway Work, Connected'])
   act(() => button('Search')!.click())
   expect(setPalette).toHaveBeenCalledWith(true)
 })
 
-it('gives Routines a place where the rail can’t expand', async () => {
+const open = (trigger: HTMLElement) => act(async () => void trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+const items = () => [...document.querySelectorAll('[role^="menuitem"]')].map((item) => item.textContent ?? '')
+
+it('keeps every page a button away in the rail, even one that can’t expand', async () => {
   await show(true, false)
-  expect(footer()).toEqual(['New Bot or Room', 'Search', 'Library', 'Plugins', 'Routines', 'Settings'])
+  expect(footer()).toEqual(['New Bot or Room', 'Search', 'Apps', 'Gateway Work, Connected'])
+  await open(button('Apps')!)
+  expect(items().map((text) => /^(Library|Routines|Plugins)/.exec(text)?.[0])).toEqual(['Library', 'Routines', 'Plugins'])
+})
+
+it('has Settings in the rail’s gateway menu', async () => {
+  await show(true)
+  await open(button('Gateway Work, Connected')!)
+  expect(items().some((text) => text.startsWith('Settings'))).toBe(true)
 })
 
 it('keeps the focus on the toggle, and one chat selected, across both', async () => {

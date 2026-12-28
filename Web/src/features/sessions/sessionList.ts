@@ -37,19 +37,47 @@ export function sessionRow(entry: SessionEntry, label: SessionLabel): SessionRow
   }
 }
 
-export function sessionMatches(row: SessionRow, query: string): boolean {
+/** What people type for a day, past the page's own language. */
+const dayWords: Array<{ days: number; words: string }> = [
+  { days: 0, words: 'today اليوم النهارده' },
+  { days: 1, words: 'yesterday أمس امبارح إمبارح' }
+]
+
+/** The words a chat's date answers to: "yesterday", its weekday within the week, its month and year, here and in Arabic. */
+function whenWords(time: number, now: Date, locale?: string): Set<string> {
+  if (!Number.isFinite(time) || time <= 0) return new Set()
+  const date = new Date(time)
+  const ago = daysAgo(date, now)
+  const said = dayWords.filter((day) => day.days === Math.max(0, ago)).map((day) => day.words)
+  for (const language of new Set([locale, 'en', 'ar'])) {
+    if (ago < 7) said.push(date.toLocaleDateString(language, { weekday: 'long' }))
+    said.push(date.toLocaleDateString(language, { month: 'long', year: 'numeric', numberingSystem: 'latn' }))
+  }
+  return new Set(searchWords(said.join(' ')))
+}
+
+/** A whole date word, or enough of one that it can't be meant as part of another ("yest", not "mar"). */
+const isWhen = (word: string, when: ReadonlySet<string>) => when.has(word) || (word.length > 3 && [...when].some((known) => known.startsWith(word)))
+
+export function sessionMatches(row: SessionRow, query: string, now = new Date(), locale?: string): boolean {
   const words = searchWords(query)
+  if (words.length === 0) return true
   const text = foldForSearch([row.title, row.entry.title, row.entry.preview].filter(Boolean).join('\n'))
-  return words.every((word) => text.includes(word))
+  const when = whenWords(row.entry.endedAt, now, locale)
+  return words.every((word) => text.includes(word) || isWhen(word, when))
 }
 
 /**
  * The current chat, then pinned ones, then the rest by when they were last used. Archived chats have
- * their own view, but a search finds them from either.
+ * their own view. A search is one list, newest first, and finds archived chats from either view.
  */
 export function sessionGroups(rows: readonly SessionRow[], options: { query: string; archivedOnly: boolean; now?: Date; locale?: string }): SessionGroup[] {
   const { query, archivedOnly, now = new Date(), locale } = options
-  const found = rows.filter((row) => sessionMatches(row, query)).sort((a, b) => b.entry.endedAt - a.entry.endedAt)
+  const found = rows.filter((row) => sessionMatches(row, query, now, locale)).sort((a, b) => b.entry.endedAt - a.entry.endedAt)
+  if (query.trim()) {
+    const shown = found.filter((row) => row.archived || !archivedOnly)
+    return shown.length ? [{ id: 'found', title: 'Chats', rows: shown }] : []
+  }
   const groups = new Map<string, SessionGroup>()
   const add = (id: string, title: string, row: SessionRow) => {
     const group = groups.get(id)
@@ -65,15 +93,30 @@ export function sessionGroups(rows: readonly SessionRow[], options: { query: str
     const [id, title] = period(row.entry.endedAt, now, locale)
     add(id, title, row)
   }
-  if (!archivedOnly && query.trim()) for (const row of found) if (row.archived) add('archived', 'Archived', row)
   return [...groups.values()]
+}
+
+/** When a chat ended, as short as it can be said beside its name: the time today, "Yesterday", a weekday, then the date. */
+export function shortWhen(time: number, now = new Date(), locale?: string): string | null {
+  if (!Number.isFinite(time) || time <= 0) return null
+  const date = new Date(time)
+  const ago = daysAgo(date, now)
+  if (ago <= 0) return date.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' })
+  if (ago === 1) return 'Yesterday'
+  if (ago < 7) return date.toLocaleDateString(locale, { weekday: 'long' })
+  return date.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: date.getFullYear() === now.getFullYear() ? undefined : 'numeric' })
+}
+
+/** Calendar days from `date` to `now`, whatever the hour. */
+function daysAgo(date: Date, now: Date): number {
+  const day = (value: Date) => Date.UTC(value.getFullYear(), value.getMonth(), value.getDate()) / 86_400_000
+  return day(now) - day(date)
 }
 
 function period(time: number, now: Date, locale?: string): [id: string, title: string] {
   if (!Number.isFinite(time) || time <= 0) return ['undated', 'No date']
   const date = new Date(time)
-  const day = (value: Date) => Date.UTC(value.getFullYear(), value.getMonth(), value.getDate()) / 86_400_000
-  const days = day(now) - day(date)
+  const days = daysAgo(date, now)
   if (days <= 0) return ['today', 'Today']
   if (days === 1) return ['yesterday', 'Yesterday']
   if (days < 7) return ['week', 'Previous 7 days']

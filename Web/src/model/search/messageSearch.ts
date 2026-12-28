@@ -64,11 +64,26 @@ interface Folded {
 
 const foldedCharacters = new Map<string, string>()
 
+/**
+ * Arabic is often typed without its exact letters: ى for ي, ه for ة, no hamza, Persian ی and ک, a
+ * stretched word, or either set of digits. NFKD has already dropped the vowel marks and the hamza
+ * on أ إ آ ؤ ئ. The apps' search doesn't do this yet.
+ */
+function foldArabic(text: string): string {
+  return text
+    .replace(/[\u0621\u0640]/g, '') // ء and tatweel
+    .replace(/[\u0649\u06cc]/g, '\u064a') // ى ی → ي
+    .replace(/\u0629/g, '\u0647') // ة → ه
+    .replace(/\u06a9/g, '\u0643') // ک → ك
+    .replace(/\u0671/g, '\u0627') // ٱ → ا
+    .replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (digit) => String(digit.charCodeAt(0) & 0xf))
+}
+
 function foldCharacter(character: string): string {
   let folded = foldedCharacters.get(character)
   if (folded === undefined) {
     // NFKD splits accents off and turns full-width forms into plain ones; the marks go.
-    folded = character.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '')
+    folded = foldArabic(character.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, ''))
     if (foldedCharacters.size < 4096) foldedCharacters.set(character, folded)
   }
   return folded
@@ -82,6 +97,8 @@ function foldMapped(text: string): Folded {
   for (const character of text) {
     const next = index + character.length
     const piece = foldCharacter(character)
+    // Marks after a letter belong to it, so a highlight doesn't cut them off.
+    if (piece === '' && ends.length && /[\p{M}\u0640]/u.test(character)) ends[ends.length - 1] = next
     for (let unit = 0; unit < piece.length; unit += 1) {
       starts.push(index)
       ends.push(next)
@@ -92,13 +109,13 @@ function foldMapped(text: string): Folded {
   return { text: folded, starts, ends }
 }
 
-/** `text` ignoring case, accents and width, for comparing. */
+/** `text` ignoring case, accents, width and how its Arabic is spelled, for comparing. */
 export function fold(text: string): string {
   return foldMapped(text).text
 }
 
-/** Every place `words` appear in `text`, ignoring case and accents, in order. */
-function rangesOf(words: readonly string[], text: string): TextRange[] {
+/** Every place `words` (folded) appear in `text` as written, in order. */
+export function rangesOf(words: readonly string[], text: string): TextRange[] {
   const mapped = foldMapped(text)
   const ranges: TextRange[] = []
   for (const word of words) {

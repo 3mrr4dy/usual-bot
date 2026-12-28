@@ -15,9 +15,9 @@ import { ChatArea, NoChat, panelSpecOf } from '@/features/shell/ChatArea'
 import { isAppleKeyboard } from '@/features/shell/keyboard'
 import { useIsPhone, useShellNavigation, useShellRoute } from '@/features/shell/navigation'
 import { ShellOverlays } from '@/features/shell/Overlays'
-import { PhoneStack } from '@/features/shell/PhoneStack'
 import { useRouteSync } from '@/features/shell/routeSync'
 import { parseRoute, routeContactId, routeGatewayId, routeHasPanel, type ShellRoute } from '@/features/shell/routes'
+import { ShellPages } from '@/features/shell/ShellPages'
 import { ShellProvider, useShellState } from '@/features/shell/ShellContext'
 import { ShortcutsSheet } from '@/features/shell/ShortcutsSheet'
 import { usePanelWidths } from '@/features/shell/SidePanel'
@@ -25,7 +25,7 @@ import { UpdateWatch } from '@/features/shell/updates'
 import { useOptionHeld, useShortcut, useShortcutListener, useTypingFocus } from '@/features/shell/useShortcuts'
 import { BotEditorHost } from '@/features/profile/BotEditing'
 import { openLibrary } from '@/features/library/LibraryView'
-import { NewBotDialog } from '@/features/profile/NewBotDialog'
+import { NewBotDialog } from '@/features/profile/NewBot'
 import { NotificationHost } from '@/features/notifications/NotificationHost'
 import { AppEntries } from '@/features/installed/AppEntries'
 import { PushToTalkHost } from '@/features/voice/PushToTalkPill'
@@ -81,7 +81,7 @@ function ShellFor({ app, gateway }: { app: AppModel; gateway: GatewayModel }) {
 
   const base = underneath(route, location.state)
   const onGateway = routeGatewayId(base) === gateway.id
-  const routines = onGateway && base.kind === 'routines' ? <AllRoutinesPage gateway={gateway} isPhone={isPhone} /> : null
+  const routines = onGateway && base.kind === 'routines'
   const contactId = onGateway ? routeContactId(base) : route.kind === 'settings' && !isPhone ? gateway.lastChat : null
   const spec = !isPhone && routeHasPanel(base) && contactId ? panelSpecOf(contactId) : null
   const panelWidth = spec ? panels.widthOf(spec) : 0
@@ -148,14 +148,13 @@ function ShellFor({ app, gateway }: { app: AppModel; gateway: GatewayModel }) {
   const chatOf = (id: string) => (
     <ChatArea gateway={gateway} contactId={id} panelWidth={panelWidth} setPanelWidth={(width) => spec && panels.setWidth(spec, width)} />
   )
-  const chat = contactId ? chatOf(contactId) : null
 
-  // The phone's pushed page, by gateway: one from another gateway has nothing to slide away.
+  // The open page, by gateway: on a phone, one from another gateway has nothing to slide away.
   const chatPrefix = `chat ${gateway.id} `
   const routinesKey = `routines ${gateway.id}`
-  const pushed = onGateway && contactId ? chatPrefix + contactId : routines ? routinesKey : null
+  const pushed = (onGateway || !isPhone) && contactId ? chatPrefix + contactId : routines ? routinesKey : null
   const pushedPage = (key: string) => {
-    if (key === routinesKey) return <AllRoutinesPage gateway={gateway} isPhone />
+    if (key === routinesKey) return <AllRoutinesPage gateway={gateway} isPhone={isPhone} />
     if (!key.startsWith(chatPrefix)) return null
     const id = key.slice(chatPrefix.length)
     // A Bot just deleted goes at once, not as a page that says it's gone.
@@ -164,19 +163,16 @@ function ShellFor({ app, gateway }: { app: AppModel; gateway: GatewayModel }) {
 
   return (
     <ShellProvider value={shell}>
-      {isPhone ? (
-        <PhoneStack
-          open={pushed}
-          list={<PhoneList gateway={gateway} watch={watch} selected={null} />}
-          render={pushedPage}
-          onBack={() => (pushed === routinesKey ? navigation.closeRoutines() : navigation.closeChat())}
-        />
-      ) : (
-        <div className="flex h-full w-full overflow-hidden bg-window">
-          <Sidebar app={app} gateway={gateway} watch={watch} size={size} selected={contactId} numbers={numbers} numberKey={numberKey} />
-          {chat ?? routines ?? <NoChat gateway={gateway} />}
-        </div>
-      )}
+      <ShellPages
+        isPhone={isPhone}
+        open={pushed}
+        list={() => <PhoneList gateway={gateway} watch={watch} selected={null} />}
+        sidebar={() => <Sidebar app={app} gateway={gateway} watch={watch} size={size} selected={contactId} numbers={numbers} numberKey={numberKey} />}
+        sidebarWidth={size.width}
+        render={pushedPage}
+        empty={<NoChat gateway={gateway} />}
+        onBack={() => (pushed === routinesKey ? navigation.closeRoutines() : navigation.closeChat())}
+      />
       <ShellOverlays route={route} gatewayId={gateway.id} />
       {/* The Go menu's numbers: the palette always shows which ⌥ number opens a chat. */}
       <CommandPalette app={app} gateway={gateway} numbers={chatNumbers} />

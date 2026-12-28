@@ -51,9 +51,9 @@ export function SectionHeader({
     </button>
   )
   return (
-    <div role="heading" aria-level={3} className="group relative">
+    <div role="heading" aria-level={3} data-place={`heading ${block.id}`} data-words="" className="group relative">
       {menu ? <ChatContextMenu entries={menu}>{button}</ChatContextMenu> : button}
-      {menu && !phone && <MoreButton label={`More for ${title}`} entries={menu} className={cn('absolute top-[3px] bg-window', isFolded ? 'right-14' : 'right-7')} />}
+      {menu && !phone && <MoreButton label={`More for ${title}`} entries={menu} className={cn('absolute top-[3px]', isFolded ? 'right-14' : 'right-7')} />}
     </div>
   )
 }
@@ -65,7 +65,7 @@ function Chevron({ folded, phone }: { folded: boolean; phone: boolean }) {
       aria-hidden="true"
       strokeWidth={phone ? 1.75 : 2.5}
       className={cn(
-        'shrink-0 text-secondary-ink transition-transform',
+        'shrink-0 text-secondary-ink motion-safe:transition-[rotate,opacity] motion-safe:duration-150',
         phone ? 'size-[15px] opacity-70' : 'size-[11px]',
         folded && '-rotate-90',
         !phone && !folded && 'opacity-0 group-hover/heading:opacity-100 group-focus-visible/heading:opacity-100'

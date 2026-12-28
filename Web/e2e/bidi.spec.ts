@@ -5,7 +5,7 @@ for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 860 })
     await page.goto('/g/demo-work/c/tutor')
     const main = page.getByRole('main', { name: 'Tutor' })
-    const box = main.getByRole('textbox', { name: 'Ask Tutor' })
+    const box = main.getByRole('textbox', { name: 'Message Tutor' })
     const first = 'API الجديد شغال على الموقع؟'
     const draft = first + '\nPlease check the logs.\n\n@coder راجع الملف'
     await box.fill(first)

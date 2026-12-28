@@ -7,9 +7,10 @@
  * how it ended, as it does when a Stop fails. The Simple view says only that the Bot works in the
  * background, for how long, and Stop: a command reads as code, and Hermes doesn't say what one is for.
  */
-import { ChevronDown, LoaderCircle, Square, WifiOff } from 'lucide-react'
+import { ChevronDown, LoaderCircle, Square, Terminal, WifiOff } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { PanelHeading } from '@/features/composer/ActivityPanel'
 import { registerAboveComposer } from '@/features/composer/accessories'
 import { useChatPreferences } from '@/features/settings/chatPreferences'
 import { type BackgroundProcess, processesPlainSummary, processRunTime, processTail, processTitle } from '@/model/chat/backgroundProcess'
@@ -24,6 +25,9 @@ export function ProcessesBar({ thread }: { thread: ChatThread }) {
   if (processes.length === 0) return null
   return (
     <section aria-label={advancedView ? 'Background commands' : processesPlainSummary} className="flex min-w-0 flex-col p-2 text-start">
+      <div className="px-2 pt-2 pb-2">
+        <PanelHeading icon={Terminal} title={processes.length === 1 ? 'Background command' : 'Background commands'} note={`${processes.length === 1 ? 'Running' : `${processes.length} running`}. You can keep chatting.`} />
+      </div>
       {advancedView ? (
         <ul className="flex flex-col gap-0.5">
           {processes.map((process) => (

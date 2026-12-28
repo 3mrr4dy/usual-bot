@@ -1,0 +1,35 @@
+/* The picture viewer's room: it darkens as the picture grows out of its tile (pictureFlight.ts). */
+.picture-room.ui-dialog[data-state='open'] {
+  animation: none;
+}
+.ui-backdrop:has(+ .picture-room) {
+  background: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .picture-dark,
+  .picture-tools {
+    animation: picture-room-in 200ms ease-out;
+    transition: opacity 150ms ease-out;
+  }
+  .picture-step {
+    animation: picture-step 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .picture-fade {
+    animation: picture-room-in 180ms ease-out;
+  }
+  .picture-note {
+    animation: picture-room-in 120ms ease-out;
+  }
+}
+@keyframes picture-room-in {
+  from {
+    opacity: 0;
+  }
+}
+/* The next one comes from the side it's on. */
+@keyframes picture-step {
+  from {
+    opacity: 0;
+    translate: calc(var(--from) * 28px) 0;
+  }
+}

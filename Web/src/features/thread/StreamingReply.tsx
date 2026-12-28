@@ -1,23 +1,25 @@
 /**
- * The reply being written, in the bubble the finished message will have. It alone listens for the
+ * The end of a running chat: the waiting line, and the reply being written, in the bubble the
+ * finished message will have. It alone listens for the
  * reply's words (`ChatThread.streaming`), so the rest of the conversation isn't built again for them.
  *
  * Unfinished words do nothing: links are words, pictures their description, code and tables have no
  * buttons, and files, widgets and diagrams wait for the finished message, which `ItemView` draws.
  */
-import { type ComponentProps, memo, useLayoutEffect, useMemo } from 'react'
+import { type ComponentProps, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createMathPlugin } from '@streamdown/math'
 import { defaultRehypePlugins, parseMarkdownIntoBlocks, Streamdown } from 'streamdown'
 import { useReducedMotion } from '@/features/shell/navigation'
-import { WorkingRow } from '@/features/thread/FoldedLines'
 import { AgentBubble } from '@/features/thread/ItemView'
 import { withMath } from '@/features/thread/mathText'
 import { rehypeDirection } from '@/features/thread/messageDirection'
-import { streamingMarkdown, useRevealed } from '@/features/thread/replyStream'
+import { streamingMarkdown, usePaused, useRevealed } from '@/features/thread/replyStream'
 import type { WorkingWords } from '@/features/thread/transcriptRows'
+import { WorkingLine, WorkingRow } from '@/features/thread/WorkingLine'
 import { textDirection } from '@/lib/bidi'
 import { cn } from '@/lib/utils'
 import type { ChatThread } from '@/model/chat/ChatThread'
+import type { ToolStep } from '@/model/chat/transcriptItem'
 import { useModel } from '@/model/observable'
 
 /** `CodeBlock` without its buttons and colours. */
@@ -40,8 +42,12 @@ const components = {
   code: Code,
   inlineCode: ({ children }: ComponentProps<'code'>) => <code dir="ltr">{children}</code>,
   table: ({ dir, children }: ComponentProps<'table'>) => (
-    <div dir={dir} className="thin-scroll max-w-full overflow-x-auto">
-      <table dir={dir}>{children}</table>
+    // As tall as the finished one, whose tools sit in a row under it (`ReplyTable`), so what follows stays where it is.
+    <div className="flex min-w-0 flex-col gap-1">
+      <div dir={dir} className="thin-scroll max-w-full overflow-x-auto">
+        <table dir={dir}>{children}</table>
+      </div>
+      <span aria-hidden="true" className="h-7" />
     </div>
   )
 }
@@ -84,27 +90,75 @@ export function StreamingMarkdown({ text }: { text: string }) {
   )
 }
 
-/** `working`: what shows until there are words to show; `null` for nothing. `onDrawn`: words of the reply are on screen. */
-export function StreamingReply({ thread, agentName, joinsAbove, working, onDrawn }: { thread: Pick<ChatThread, 'state' | 'streaming'>; agentName: string; joinsAbove: boolean; working: WorkingWords | null; onDrawn: () => void }) {
+/** How long the waiting line takes to go as the reply comes in its place (ms), as `.working-leaves` in activity.css. */
+const leaveTime = 160
+
+/**
+ * The end of a running chat: the waiting line, then the reply in its place as its words come, and
+ * the waiting line under it when they pause. `streams`: the turn is writing words. `working`: what
+ * it's doing, `null` while it waits for you. `steps`: the tools used since it last said something.
+ * `still`: the chat lost its gateway, so nothing more is coming for now. `onDrawn`: words of the
+ * reply are on screen.
+ */
+export function StreamingReply({
+  thread,
+  agentName,
+  joinsAbove,
+  streams,
+  working,
+  steps,
+  still,
+  onDrawn
+}: {
+  thread: Pick<ChatThread, 'state' | 'streaming'>
+  agentName: string
+  joinsAbove: boolean
+  streams: boolean
+  working: WorkingWords | null
+  steps: readonly ToolStep[] | null
+  still: boolean
+  onDrawn: () => void
+}) {
   useModel(thread.streaming)
-  const words = useRevealed(thread.state.draft, useReducedMotion())
+  const reduced = useReducedMotion()
+  const words = useRevealed(streams ? thread.state.draft : '', reduced)
   const text = useMemo(() => streamingMarkdown(words), [words])
   const shows = text.trim() !== ''
+  const paused = usePaused(words, shows)
   useLayoutEffect(() => {
     if (shows) onDrawn()
   }, [shows, onDrawn])
+  const waits = working !== null && (!shows || paused || still)
+  // The line that waited goes where it was while the reply comes in over it. One with steps doesn't: their finished line takes its place.
+  const [leaving, setLeaving] = useState<WorkingWords | null>(null)
+  const waited = useRef<WorkingWords | null>(null)
+  useLayoutEffect(() => {
+    const before = waited.current
+    if (shows) waited.current = null
+    // The first words clear what it was doing, before any of them show.
+    else if (!streams) waited.current = waits && steps === null ? working : null
+    if (shows && before && !reduced) setLeaving(before)
+  }, [shows, streams, waits, steps, working, reduced])
+  useEffect(() => {
+    if (!leaving) return
+    const timer = setTimeout(() => setLeaving(null), leaveTime)
+    return () => clearTimeout(timer)
+  }, [leaving])
   return (
-    // One element throughout, so it comes into the conversation once (`useArrivalMotion`).
-    <div className={cn('flex w-full min-w-0 flex-col items-start', shows && joinsAbove && '-mt-3')}>
-      {shows ? (
-        <article aria-label={`${agentName}, still writing`} aria-busy="true" className="flex max-w-full min-w-0 flex-col items-start">
+    <>
+      {shows && (
+        <article key="reply" aria-label={`${agentName}, still writing`} aria-busy="true" className={cn('flex w-full min-w-0 flex-col items-start', joinsAbove && '-mt-3')}>
           <AgentBubble joinsAbove={joinsAbove}>
             <StreamingMarkdown text={text} />
           </AgentBubble>
         </article>
-      ) : (
-        working && <WorkingRow words={working} />
       )}
-    </div>
+      {leaving && (
+        <div key="leaving" aria-hidden="true" className="working-leaves pointer-events-none absolute top-0">
+          <WorkingRow words={leaving} />
+        </div>
+      )}
+      {waits && <WorkingLine key="working" words={working} steps={shows ? null : steps} agentName={agentName} still={still} />}
+    </>
   )
 }

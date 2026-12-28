@@ -1,5 +1,6 @@
 import { Toaster as Sonner, type ToasterProps } from 'sonner'
 import { useResolvedAppearance } from '@/theme/appearance'
+import './surfaces.css'
 
 /**
  * Toasts sit at the top right, under the chat's bar, where the Mac's banners come in, in the app's
@@ -16,9 +17,8 @@ function Toaster(props: ToasterProps) {
       className="toaster group"
       style={
         {
-          '--normal-bg': 'var(--popover)',
-          '--normal-text': 'var(--popover-foreground)',
-          '--normal-border': 'var(--border)'
+          // The rest of its look is in surfaces.css, with everything else that floats.
+          '--width': '340px'
         } as React.CSSProperties
       }
       {...props}

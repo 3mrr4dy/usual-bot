@@ -1,203 +1,26 @@
 /**
- * Port of `AttachButton` and `AttachmentChips` in UsualUI/Thread/Attachments.swift.
- *
- * The + at the start of the message box: on a wide page it opens the file picker, or in a chat
- * offers Choose Files and Record Voice Note, as the Mac does, and Add What's on Screen where the
- * browser can share it (`screenSnapshot.ts`); on a phone it offers Photo Library,
- * Take Photo, Scan Document and Choose File, and in a chat Record Voice Note, as the iPhone app
- * does. Both offer Saved Prompts, all the + has where files can't go. Scan Document is the browser's camera, one photo (`scannedName`). Files
- * waiting in the box show as tiles above the text, each with a button to remove it; an image as its
- * thumbnail, a long paste as its first line (`PastedTextChip`), and a voice note with what was
- * heard in it (`VoiceNoteChip`). A picture's pencil marks it up before it goes (`MarkupDialog`).
+ * Port of `AttachmentChips` in UsualUI/Thread/Attachments.swift: files waiting in the message box, as
+ * tiles of one height above the text, each with a button to remove it. An image shows itself, and
+ * pressing it marks it up before it goes (`MarkupDialog`); a long paste its first line
+ * (`PastedTextChip`), a voice note what was heard in it (`VoiceNoteChip`), and anything else its name,
+ * kind and size. While they go up, each says how far along it is; one that couldn't says why.
  */
-import { AudioLines, Bookmark, Camera, MonitorUp, Pencil, ScanLine, File as FileIcon, FileText, FolderOpen, Image as ImageIcon, Images, Plus, X } from 'lucide-react'
+import { Check, CircleAlert, LoaderCircle, Pencil, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { shownDirection } from '@/features/composer/composerBidi'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { cn } from '@/lib/utils'
-import { attachmentsFrom, scannedName, tooLargeNote } from '@/features/composer/attachments'
+import { tooLargeNote } from '@/features/composer/attachments'
 import { MarkupDialog } from '@/features/composer/MarkupDialog'
 import { PastedTextChip } from '@/features/composer/PastedTextChip'
 import { VoiceNoteChip } from '@/features/composer/VoiceNoteChip'
-import { fileKind } from '@/features/files/fileKind'
+import { FileName } from '@/features/files/FileName'
+import { fileLook } from '@/features/files/fileLook'
+import { cn } from '@/lib/utils'
 import { type Attachment, attachmentKind } from '@/model/chat/attachment'
 import { Markup } from '@/model/chat/markup'
-import { isPasted, shownFileName } from '@/model/chat/pastedText'
+import { byteCount, isPasted, shownFileName } from '@/model/chat/pastedText'
+import type { UploadState } from '@/model/chat/threadSending'
 import { isVoiceNote } from '@/model/chat/voiceNote'
 import type { VoiceNoteRecorder } from '@/model/voice/voiceNoteRecorder'
-
-/** The message box's round icon button (`ComposerGlass` without the glass): a bare icon, or on a phone a grey disc. */
-export const roundButton =
-  'composer-press relative inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-default disabled:opacity-40'
-
-export function AttachButton({
-  phone,
-  size,
-  onAdd,
-  disabled,
-  onVoiceNote,
-  onScreen,
-  onSavedPrompts
-}: {
-  phone: boolean
-  size: number
-  /** `null` where files can't go, as in some rooms. */
-  onAdd: ((files: Attachment[]) => void) | null
-  disabled?: boolean
-  /** Record Voice Note, where a note can go: in a chat, with no call, dictation, edit or note already in the box. */
-  onVoiceNote?: (() => void) | null
-  /** Add What's on Screen, on a wide page where the browser shares the screen. */
-  onScreen?: (() => void) | null
-  /** Saved Prompts…, which opens a dialog. */
-  onSavedPrompts?: (() => void) | null
-}) {
-  const any = useRef<HTMLInputElement>(null)
-  const photos = useRef<HTMLInputElement>(null)
-  const camera = useRef<HTMLInputElement>(null)
-  const scan = useRef<HTMLInputElement>(null)
-  // What's on screen gives the box the keyboard once the picture is in, and Saved Prompts its dialog; the closing menu mustn't hand it back to +.
-  const leavesFocus = useRef(false)
-  const take = async (input: HTMLInputElement | null, scanned = false) => {
-    if (!input?.files?.length) return
-    const picked = await attachmentsFrom(Array.from(input.files))
-    input.value = ''
-    onAdd?.(scanned ? picked.map((file) => ({ ...file, name: scannedName(file.name) })) : picked)
-  }
-  const inputs = (
-    <>
-      <input ref={any} type="file" multiple hidden tabIndex={-1} aria-hidden="true" onChange={(event) => void take(event.currentTarget)} />
-      <input ref={photos} type="file" accept="image/*" multiple hidden tabIndex={-1} aria-hidden="true" onChange={(event) => void take(event.currentTarget)} />
-      <input ref={camera} type="file" accept="image/*" capture="environment" hidden tabIndex={-1} aria-hidden="true" onChange={(event) => void take(event.currentTarget)} />
-      <input ref={scan} type="file" accept="image/*" capture="environment" hidden tabIndex={-1} aria-hidden="true" onChange={(event) => void take(event.currentTarget, true)} />
-    </>
-  )
-  const keepFocusOut = (event: Event) => {
-    if (!leavesFocus.current) return
-    leavesFocus.current = false
-    event.preventDefault()
-  }
-  const savedPrompts = onSavedPrompts && (
-    <>
-      {onAdd && <DropdownMenuSeparator />}
-      <DropdownMenuItem
-        onSelect={() => {
-          leavesFocus.current = true
-          onSavedPrompts()
-        }}
-      >
-        <Bookmark aria-hidden="true" />
-        Saved Prompts…
-      </DropdownMenuItem>
-    </>
-  )
-  const look = cn(roundButton, phone ? 'bg-ink/8 text-ink' : 'composer-disc text-secondary-ink hover:text-ink')
-  if (phone) {
-    return (
-      <>
-        {inputs}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild disabled={disabled}>
-            <button type="button" aria-label="Attach" className={look} style={{ width: size, height: size }}>
-              <Plus className="size-[18px]" strokeWidth={2} aria-hidden="true" />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent side="top" align="start" onCloseAutoFocus={keepFocusOut}>
-            {onAdd && (
-              <>
-                <DropdownMenuItem onSelect={() => photos.current?.click()}>
-                  <Images aria-hidden="true" />
-                  Photo Library
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => camera.current?.click()}>
-                  <Camera aria-hidden="true" />
-                  Take Photo
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => scan.current?.click()}>
-                  <ScanLine aria-hidden="true" />
-                  Scan Document
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => any.current?.click()}>
-                  <FolderOpen aria-hidden="true" />
-                  Choose File
-                </DropdownMenuItem>
-              </>
-            )}
-            {onVoiceNote && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={onVoiceNote}>
-                  <AudioLines aria-hidden="true" />
-                  Record Voice Note
-                </DropdownMenuItem>
-              </>
-            )}
-            {savedPrompts}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </>
-    )
-  }
-  if (onVoiceNote || onScreen || onSavedPrompts) {
-    const tip = !onAdd ? 'Saved prompts' : onSavedPrompts ? 'Attach files, or add a saved prompt' : onVoiceNote && onScreen ? 'Attach files, a voice note, or what’s on screen' : onVoiceNote ? 'Attach files or record a voice note' : 'Attach files or what’s on screen'
-    return (
-      <>
-        {inputs}
-        <DropdownMenu>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <DropdownMenuTrigger asChild disabled={disabled}>
-                <button type="button" aria-label="Attach" className={look} style={{ width: size, height: size }}>
-                  <Plus className="size-5" strokeWidth={2} aria-hidden="true" />
-                </button>
-              </DropdownMenuTrigger>
-            </TooltipTrigger>
-            <TooltipContent side="top">{tip}</TooltipContent>
-          </Tooltip>
-          <DropdownMenuContent side="top" align="start" onCloseAutoFocus={keepFocusOut}>
-            {onAdd && (
-              <DropdownMenuItem onSelect={() => any.current?.click()}>
-                <FolderOpen aria-hidden="true" />
-                Choose Files…
-              </DropdownMenuItem>
-            )}
-            {onVoiceNote && (
-              <DropdownMenuItem onSelect={onVoiceNote}>
-                <AudioLines aria-hidden="true" />
-                Record Voice Note
-              </DropdownMenuItem>
-            )}
-            {onScreen && (
-              <DropdownMenuItem
-                onSelect={() => {
-                  leavesFocus.current = true
-                  onScreen()
-                }}
-              >
-                <MonitorUp aria-hidden="true" />
-                Add What’s on Screen…
-              </DropdownMenuItem>
-            )}
-            {savedPrompts}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </>
-    )
-  }
-  return (
-    <>
-      {inputs}
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <button type="button" aria-label="Attach Files" disabled={disabled} onClick={() => any.current?.click()} className={look} style={{ width: size, height: size }}>
-            <Plus className="size-5" strokeWidth={2} aria-hidden="true" />
-          </button>
-        </TooltipTrigger>
-        <TooltipContent side="top">Attach Files</TooltipContent>
-      </Tooltip>
-    </>
-  )
-}
 
 /** What a long paste's chip can do: change its text (empty removes it), or put it back in the message. */
 export interface PasteActions {
@@ -205,27 +28,39 @@ export interface PasteActions {
   putBack: (attachment: Attachment, text: string) => void
 }
 
-/** Attachments waiting in the message box, each with a button to remove it. */
 export function AttachmentChips({
   attachments,
   onRemove,
   pastes,
   voiceNotes,
+  uploads,
   onReplace
 }: {
   attachments: Attachment[]
   onRemove: (attachment: Attachment) => void
-  pastes?: PasteActions | null
+  pastes: PasteActions
   /** What the Bot's speech-to-text heard in a voice note waiting here. */
-  voiceNotes?: VoiceNoteRecorder | null
+  voiceNotes: VoiceNoteRecorder
+  /** How far each file has got, by its ID, while they go up and after one couldn't. */
+  uploads: ReadonlyMap<string, UploadState>
   /** Puts a marked-up picture in its original's place; pictures can be marked up with it. */
-  onReplace?: ((attachment: Attachment) => void) | null
+  onReplace: ((attachment: Attachment) => void) | null
 }) {
   /** The picture being marked up. */
   const [marking, setMarking] = useState<Attachment | null>(null)
   /** Marked-up pictures' originals and marks, by ID, to carry on from. */
   const [marked, setMarked] = useState<Record<string, { original: Attachment; markup: Markup }>>({})
   const before = marking ? marked[marking.id] : undefined
+  /** The box opens around the first ones; one that joins them pops in. */
+  const [first] = useState(() => new Set(attachments.map((file) => file.id)))
+  const list = useRef<HTMLUListElement>(null)
+  const count = attachments.length
+  const shownCount = useRef(count)
+  useEffect(() => {
+    // The one just added is in view, whichever way the page reads.
+    if (count > shownCount.current) list.current?.lastElementChild?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+    shownCount.current = count
+  }, [count])
   return (
     <>
       {marking && onReplace && (
@@ -241,78 +76,85 @@ export function AttachmentChips({
           }}
         />
       )}
-      <ul className="thin-scroll flex gap-2 overflow-x-auto px-1 pt-1" aria-label="Files to send">
-        {attachments.map((attachment) => (
-          <li key={attachment.id} className="relative shrink-0">
-            {pastes && isPasted(attachment.name) ? (
-              <PastedTextChip attachment={attachment} save={(text) => pastes.save(attachment, text)} putBack={(text) => pastes.putBack(attachment, text)} />
-            ) : isVoiceNote(attachment.name) ? (
-              <VoiceNoteChip attachment={attachment} recorder={voiceNotes ?? null} />
-            ) : (
-              <AttachmentTile attachment={attachment} />
-            )}
-            {onReplace && attachmentKind(attachment) === 'image' && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <button
-                    type="button"
-                    aria-label={`Mark Up ${attachment.name}`}
-                    aria-description="Draw on it and add numbered notes before it goes"
-                    onClick={() => setMarking(attachment)}
-                    className="composer-press absolute -right-1 -bottom-1 grid size-[18px] cursor-pointer place-items-center rounded-full bg-primary text-primary-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                  >
-                    <Pencil className="size-2.5" strokeWidth={3} aria-hidden="true" />
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent side="top">Mark up {attachment.name}</TooltipContent>
-              </Tooltip>
-            )}
-            <button
-              type="button"
-              aria-label={`Remove ${isVoiceNote(attachment.name) ? 'voice note' : shownFileName(attachment.name)}`}
-              onClick={() => onRemove(attachment)}
-              className="composer-press absolute -top-1 -right-1 grid size-[18px] cursor-pointer place-items-center rounded-full bg-primary text-primary-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-            >
-              <X className="size-2.5" strokeWidth={3} aria-hidden="true" />
-            </button>
-          </li>
-        ))}
+      <ul ref={list} className="composer-files" aria-label="Files to send">
+        {attachments.map((attachment) => {
+          const upload = uploads.get(attachment.id)
+          const going = upload?.kind === 'waiting' || upload?.kind === 'sending' || upload?.kind === 'sent'
+          return (
+            <li key={attachment.id} className={cn('group/file relative shrink-0', !first.has(attachment.id) && 'composer-pop')}>
+              {isPasted(attachment.name) ? (
+                <PastedTextChip attachment={attachment} save={(text) => pastes.save(attachment, text)} putBack={(text) => pastes.putBack(attachment, text)} />
+              ) : isVoiceNote(attachment.name) ? (
+                <VoiceNoteChip attachment={attachment} recorder={voiceNotes} />
+              ) : (
+                <AttachmentTile attachment={attachment} problem={upload?.kind === 'failed' ? upload.why : null} markUp={onReplace && !going ? () => setMarking(attachment) : null} />
+              )}
+              {going ? (
+                <UploadMark state={upload.kind} />
+              ) : (
+                <button
+                  type="button"
+                  aria-label={`Remove ${isVoiceNote(attachment.name) ? 'voice note' : shownFileName(attachment.name)}`}
+                  onClick={() => onRemove(attachment)}
+                  className="composer-press composer-remove"
+                >
+                  <X className="size-3" strokeWidth={2.5} aria-hidden="true" />
+                </button>
+              )}
+            </li>
+          )
+        })}
       </ul>
     </>
   )
 }
 
-/** One waiting file: an image as a thumbnail, anything else by name. A file the gateway would refuse says so. */
-function AttachmentTile({ attachment }: { attachment: Attachment }) {
+/** Over a file on its way: a dimmed tile that spins while it goes up, and is ticked once it's there. */
+function UploadMark({ state }: { state: 'waiting' | 'sending' | 'sent' }) {
+  return (
+    <span role="img" aria-label={state === 'sent' ? 'Uploaded' : state === 'sending' ? 'Uploading' : 'Waiting to upload'} className="composer-upload">
+      {state === 'sending' && <LoaderCircle className="size-5 animate-spin" aria-hidden="true" />}
+      {state === 'sent' && <Check className="size-5" strokeWidth={2.5} aria-hidden="true" />}
+    </span>
+  )
+}
+
+/** One waiting file: an image as a thumbnail, anything else by name. One that's too large, or couldn't go up, says so. */
+function AttachmentTile({ attachment, problem, markUp }: { attachment: Attachment; problem: string | null; markUp: (() => void) | null }) {
   const isImage = attachmentKind(attachment) === 'image'
   const [url, setUrl] = useState<string | null>(null)
-  const [failed, setFailed] = useState(false)
+  const [unreadable, setUnreadable] = useState(false)
   useEffect(() => {
     if (!isImage) return
     const made = URL.createObjectURL(attachment.data)
     setUrl(made)
     return () => URL.revokeObjectURL(made)
   }, [attachment.data, isImage])
-  const tooLarge = tooLargeNote(attachment)
-  if (isImage && url && !failed && !tooLarge) {
+  const wrong = tooLargeNote(attachment) ?? problem
+  if (isImage && !unreadable && !wrong) {
+    const picture = url && <img src={url} alt={markUp ? '' : `Image ${attachment.name}`} draggable={false} className="size-full object-cover" onError={() => setUnreadable(true)} />
+    if (!markUp) return <span className="composer-tile block w-16">{picture}</span>
     return (
-      <span className="block size-16 overflow-hidden rounded-[12px] bg-ink/8">
-        <img src={url} alt={`Image ${attachment.name}`} className="size-full object-cover" onError={() => setFailed(true)} />
-      </span>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button type="button" aria-label={`Mark Up ${attachment.name}`} aria-description="Draw on it and add numbered notes before it goes" onClick={markUp} className="composer-tile group/picture relative block w-16 cursor-pointer outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
+            {picture}
+            <span className="composer-pencil" aria-hidden="true">
+              <Pencil className="size-3" strokeWidth={2.25} />
+            </span>
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side="top">Mark up {attachment.name}</TooltipContent>
+      </Tooltip>
     )
   }
-  const kind = fileKind(attachment.name, attachment.data.type)
-  const Icon = isImage ? ImageIcon : kind === 'pdf' || kind === 'markdown' || kind === 'text' ? FileText : FileIcon
+  const { Icon, tone, word } = fileLook(attachment.name)
   return (
-    <span
-      className={cn('flex min-h-10 items-center gap-2 rounded-[12px] bg-ink/8 px-3', tooLarge && 'py-1.5')}
-      aria-label={`${isImage ? 'Image' : 'File'} ${attachment.name}${tooLarge ? `. ${tooLarge}` : ''}`}
-      role="img"
-    >
-      <Icon className="size-4 shrink-0 text-secondary-ink" aria-hidden="true" />
-      <span className="flex min-w-0 flex-col">
-        <span dir={shownDirection(attachment.name)} className="max-w-[180px] truncate text-[13px] text-ink">{attachment.name}</span>
-        {tooLarge && <span className="text-[11.5px] text-danger">{tooLarge}</span>}
+    <span className="composer-tile flex max-w-[240px] items-center gap-2.5 pr-7 pl-3" aria-label={`${isImage ? 'Image' : 'File'} ${attachment.name}${wrong ? `. ${wrong}` : ''}`} role="img">
+      {wrong ? <CircleAlert className="size-5 shrink-0 text-danger" aria-hidden="true" /> : <Icon className={cn('size-5 shrink-0', tone)} strokeWidth={1.75} aria-hidden="true" />}
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <FileName name={attachment.name} className="text-[13px] leading-[18px] text-ink" />
+        <span className={cn('text-[11.5px] leading-[15px]', wrong ? 'line-clamp-2 text-danger' : 'truncate text-secondary-ink')}>{wrong ?? `${word}, ${byteCount(attachment.data.size)}`}</span>
       </span>
     </span>
   )

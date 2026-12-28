@@ -1,19 +1,26 @@
 /*
- * What floats: menus, popovers, tooltips and dialogs. Outside Tailwind's layers on purpose, so the
- * `bg-floating shadow-float` most callers pass keeps working and still gets this edge and shadow.
+ * What floats, as one system: menus, selects, popovers, hover cards, tooltips, dialogs, sheets and
+ * toasts. Outside Tailwind's layers on purpose, so the `bg-floating shadow-float` most callers pass
+ * keeps working and still gets this edge and shadow.
  *
- * Motion only touches `opacity` and `scale`. `translate` stays free for centring a dialog, and
- * `transform` for Radix's positioning. No entrance keeps its last frame: a scaled menu would become
- * the containing block of its open submenu and clip it.
+ * Motion only touches `opacity`, `scale` and `translate`: `transform` is Radix's, for positioning.
  */
+:root {
+  /* A menu's rows sit 6 inside its edge, so their corners are 6 less than its own and stay parallel. */
+  --float-radius: 16px;
+  --float-pad: 6px;
+  --float-row-radius: calc(var(--float-radius) - var(--float-pad));
+  --float-ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
 .ui-surface {
   --ui-edge: rgb(0 0 0 / 0.08);
   --ui-shadow: 0 2px 6px rgb(0 0 0 / 0.05), 0 10px 30px rgb(0 0 0 / 0.12);
 }
 
-/* On #202020 the page's own fills would vanish, so what sits on the surface is one step lighter. */
+/* On #1f1f1f the page's own fills would vanish, so what sits on the surface is one step lighter. */
 .dark .ui-surface {
-  --floating: #202020;
+  --floating: #1f1f1f;
   --popover: var(--floating);
   --surface: #282828;
   --card: var(--surface);
@@ -21,10 +28,21 @@
   --secondary: var(--bubble);
   --muted: var(--bubble);
   --selection: #303030;
-  --accent: #353535;
-  --border: #323232;
-  --ui-edge: rgb(255 255 255 / 0.1);
+  --accent: #303030;
+  --border: #393939;
+  --ui-edge: #393939;
   --ui-shadow: 0 2px 6px rgb(0 0 0 / 0.24), 0 12px 32px rgb(0 0 0 / 0.4);
+}
+
+/* A dialog is a page of its own, so it has the page's colour and its cards are the lighter ones. The search sheet is a list like a menu, and keeps the menu's. */
+.dark .ui-dialog:not(.ui-palette) {
+  --floating: #141414;
+  --surface: #1f1f1f;
+  --bubble: #232323;
+  --selection: #262626;
+  --accent: #2a2a2a;
+  --border: #2a2a2a;
+  --ui-edge: #2a2a2a;
 }
 
 /* A full-screen room, such as the picture viewer, asks for no shadow and gets no edge either. */
@@ -42,14 +60,40 @@
   --ui-shadow: 0 4px 12px rgb(0 0 0 / 0.24), 0 24px 64px rgb(0 0 0 / 0.48);
 }
 
+/* Forced colours drop shadows, and the edge with them. */
+@media (forced-colors: active) {
+  .ui-surface {
+    border: 1px solid CanvasText;
+  }
+}
+
 .ui-backdrop {
-  background-color: color-mix(in srgb, var(--scrim) 65%, transparent);
+  background-color: rgb(0 0 0 / 0.36);
+}
+
+.dark .ui-backdrop {
+  background-color: rgb(0 0 0 / 0.7);
+}
+
+/* A menu grows out of the control it belongs to: from the corner it's hung on, a few pixels nearer to it. */
+.ui-pop[data-side='bottom'] {
+  --ui-from: 0 -4px;
+}
+.ui-pop[data-side='top'] {
+  --ui-from: 0 4px;
+}
+.ui-pop[data-side='right'] {
+  --ui-from: -4px 0;
+}
+.ui-pop[data-side='left'] {
+  --ui-from: 4px 0;
 }
 
 @keyframes ui-pop-in {
   from {
     opacity: 0;
     scale: 0.96;
+    translate: var(--ui-from, 0 0);
   }
 }
 
@@ -73,11 +117,11 @@
 }
 
 .ui-pop:is([data-state='open'], [data-state='delayed-open']) {
-  animation: ui-pop-in 130ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: ui-pop-in 150ms var(--float-ease);
 }
 
 .ui-dialog[data-state='open'] {
-  animation: ui-dialog-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: ui-dialog-in 180ms var(--float-ease);
 }
 
 .ui-backdrop[data-state='open'] {
@@ -87,18 +131,80 @@
 /* Leaving is a plain fade, and nothing on its way out catches a click meant for what's behind. */
 .ui-pop[data-state='closed'] {
   pointer-events: none;
-  animation: ui-fade-out 80ms ease-out forwards;
+  animation: ui-fade-out 90ms ease-out forwards;
+}
+
+/* A departing hint must release Escape before focus enters the next page. */
+.ui-pop[data-slot='tooltip-content'][data-state='closed'] {
+  animation: none;
 }
 
 .ui-dialog[data-state='closed'],
 .ui-backdrop[data-state='closed'] {
   pointer-events: none;
-  animation: ui-fade-out 110ms ease-out forwards;
+  animation: ui-fade-out 120ms ease-out forwards;
+}
+
+/* Radix opens a context menu to one side of the finger and only ever flips it: on a phone neither
+   side may be wide enough, and it ran off the screen. It moves back by what doesn't fit. */
+[data-slot='context-menu-content'][data-side='right'] {
+  translate: min(0px, var(--radix-context-menu-content-available-width) - 100%);
+}
+[data-slot='context-menu-content'][data-side='left'] {
+  translate: max(0px, 100% - var(--radix-context-menu-content-available-width));
 }
 
 /* A button that opens something doesn't shrink: the menu is placed against it as it's pressed. */
 @media (prefers-reduced-motion: no-preference) {
   .ui-press:active:not(:disabled, [aria-disabled='true'], [aria-haspopup], [data-variant='link']) {
     scale: 0.97;
+  }
+}
+
+/* Toasts are the same surface, in Sonner's own markup. */
+.toaster [data-sonner-toast][data-styled='true'] {
+  --normal-bg: var(--floating);
+  --normal-text: var(--ink);
+  --ui-edge: rgb(0 0 0 / 0.08);
+
+  gap: 10px;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: var(--float-radius);
+  box-shadow:
+    0 0 0 1px var(--ui-edge),
+    0 2px 6px rgb(0 0 0 / 0.08),
+    0 12px 32px rgb(0 0 0 / 0.16);
+  font-family: inherit;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.dark .toaster [data-sonner-toast][data-styled='true'] {
+  --normal-bg: #1f1f1f;
+  --ui-edge: #393939;
+}
+
+.toaster [data-sonner-toast] [data-title] {
+  font-weight: 500;
+}
+
+.toaster [data-sonner-toast] [data-description] {
+  color: var(--secondary-ink);
+}
+
+.toaster [data-sonner-toast] [data-button] {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 500;
+}
+
+@media (pointer: coarse) {
+  .toaster [data-sonner-toast] [data-button] {
+    height: 44px;
+    padding: 0 16px;
   }
 }

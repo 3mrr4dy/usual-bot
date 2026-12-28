@@ -1,21 +1,23 @@
 /**
  * The message box half of UsualUI/Room/RoomPane.swift: a room's box, with `@` suggesting its
- * members and `/` their skills (`RoomSkills`), the plan-limit strip of the fullest member above it,
+ * members and `/` their skills (`RoomSkills`), the plan limit of the fullest member in the row above it,
  * and Stop asking everyone to stop. Rooms take files where the gateway does (`takesFiles`), and
  * have no queue or call.
  */
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
-import { approvalPlaceholder } from '@/features/composer/approvalKeys'
+import { useLocation } from 'react-router'
+import { connectionChip, planLimitChip } from '@/features/composer/activityChips'
+import { ActivityRow } from '@/features/composer/ActivityRow'
 import { ChatDropZone } from '@/features/composer/ChatDropZone'
 import { useComposerState } from '@/features/composer/composerState'
-import { BarSlot } from '@/features/composer/ComposerBars'
-import { ConnectionNotice } from '@/features/composer/ConnectionNotice'
+import type { ComposerBar } from '@/features/composer/ComposerBars'
+import { ConnectionNotice, useConnectionNoticed } from '@/features/composer/ConnectionNotice'
 import { MessageBox } from '@/features/composer/MessageBox'
 import { pageSelection, selectionQuote } from '@/features/composer/selectionReply'
 import { roomSkillCommands, type Mention } from '@/features/composer/slash'
 import { useShell } from '@/features/shell/ShellContext'
 import { useShortcut } from '@/features/shell/useShortcuts'
-import { RoomPlanLimitNotice } from '@/features/usage/PlanLimits'
+import { PlanLimitNotice, useRoomPlanLimit } from '@/features/usage/PlanLimits'
 import { type Contact, profileOf } from '@/model/contact'
 import type { DraftEntry } from '@/model/drafts'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
@@ -86,7 +88,7 @@ function RoomBox({ gateway, room, draft, contact }: { gateway: GatewayModel; roo
   })
 
   const approval = room.approvals[0]
-  const placeholder = approval ? approvalPlaceholder : (room.settings?.routing ?? 'everyone') === 'everyone' ? 'Ask everyone, or @ one Bot' : 'Ask the room, or @ one Bot'
+  const placeholder = (room.settings?.routing ?? 'everyone') === 'everyone' ? 'Message everyone, or @ one Bot' : 'Message the room, or @ one Bot'
   const online = gateway.linkState.kind === 'online'
   const cantSend = room.canSend
     ? null
@@ -98,17 +100,22 @@ function RoomBox({ gateway, room, draft, contact }: { gateway: GatewayModel; roo
           ? 'The room is still loading. What you wrote stays here.'
           : 'The gateway’s room service isn’t running, so Bots won’t answer. What you wrote stays here.'
 
+  // The same row as a chat's (`Composer`): a room has only these two.
+  const location = useLocation()
+  const bars: ComposerBar[] = []
+  const connectionNoticed = useConnectionNoticed(gateway.linkState)
+  const limit = useRoomPlanLimit(gateway, members)
+  if (connectionNoticed) {
+    const retry = () => gateway.reconnect()
+    bars.push({ key: 'connection', kind: 'connection', chip: connectionChip(gateway.linkState, retry), node: <ConnectionNotice state={gateway.linkState} subject={contact.name} asOf={null} onRetry={retry} /> })
+  }
+  if (limit) bars.push({ key: 'planLimit', kind: 'planLimit', chip: planLimitChip(limit.warning, limit.text), node: <PlanLimitNotice {...limit} /> })
+
   const attaches = takesFiles(room)
   return (
     <>
       {attaches && <ChatDropZone enabled onDrop={(files) => composer.addAttachments(files)} />}
-      {/* Stacked on a phone too, as RoomPane.swift keeps them: a room has only these two. */}
-      <BarSlot>
-        <ConnectionNotice state={gateway.linkState} subject={contact.name} asOf={null} onRetry={() => gateway.reconnect()} />
-      </BarSlot>
-      <BarSlot>
-        <RoomPlanLimitNotice gateway={gateway} members={members} />
-      </BarSlot>
+      <ActivityRow key={contact.id} bars={bars} phone={shell.isPhone} place={location.pathname} />
       <MessageBox
         conversation={contact.id}
         gatewayId={gateway.id}

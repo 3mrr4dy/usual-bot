@@ -183,8 +183,10 @@ test('stays where you scrolled to as the chat’s history loads above', async ({
     await held
     await route.continue()
   })
-  await page.setViewportSize({ width: 1200, height: 420 })
+  // The three preview messages need enough scroll range before the full history is released.
+  await page.setViewportSize({ width: 1200, height: 330 })
   await open(page, false)
+  await expect.poll(() => top(page)).toBeGreaterThan(100)
   await scrollUp(page, 100)
   const before = await fromEnd(page)
   await watch(page)
@@ -198,14 +200,42 @@ test('keeps the row you were reading while the window narrows and widens', async
   await open(page)
   await scrollUp(page, 450)
   const before = await firstRow(page)
-  // Under 700 px the phone's page takes over, a conversation of its own.
-  for (const width of [1050, 900, 720, 900, 1200]) {
+  await log(page).evaluate((element) => Object.assign(element, { kept: true }))
+  // Under 700 px it's the phone's page, with the same conversation in it.
+  for (const width of [1050, 720, 690, 390, 720, 1200]) {
     await page.setViewportSize({ width, height: 620 })
     await page.waitForTimeout(500)
     const now = await firstRow(page)
     expect(now.id, `at ${width}`).toBe(before.id)
     expect(Math.abs(now.part - before.part), `at ${width}`).toBeLessThan(before.part < 0 ? 0.03 : 2)
   }
+  expect(await log(page).evaluate((element) => 'kept' in element)).toBe(true)
+})
+
+test('comes back to where you were reading in a chat, never showing one chat under another’s name', async ({ page }) => {
+  await open(page)
+  await scrollUp(page, 450)
+  const before = await firstRow(page)
+  await page.evaluate(() => {
+    const pairs: string[] = []
+    Object.assign(window, { pairs })
+    const look = () => {
+      const main = document.querySelector('main')
+      pairs.push(`${main?.querySelector('.chat-name')?.textContent} ${main?.querySelector('[role="log"]')?.getAttribute('aria-label')}`)
+      requestAnimationFrame(look)
+    }
+    look()
+  })
+  await page.getByRole('complementary', { name: 'Chats' }).getByRole('button', { name: /^Atlas\b/ }).first().click()
+  await expect(page.getByRole('main', { name: 'Atlas' }).getByRole('log')).toBeVisible()
+  await page.goBack()
+  await expect(log(page)).toBeVisible()
+  await page.waitForTimeout(400)
+  const now = await firstRow(page)
+  expect(now.id).toBe(before.id)
+  expect(Math.abs(now.part - before.part)).toBeLessThan(before.part < 0 ? 0.03 : 2)
+  const pairs = await page.evaluate(() => [...new Set((window as unknown as { pairs: string[] }).pairs)])
+  expect(pairs.sort()).toEqual(['Atlas Conversation with Atlas', 'Tutor Conversation with Tutor'])
 })
 
 test('keeps the row you were reading as the profile opens and closes', async ({ page }) => {

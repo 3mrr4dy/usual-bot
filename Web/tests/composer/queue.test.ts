@@ -3,7 +3,7 @@
  * messages waiting (src/features/composer/QueuedMessages.tsx, ComposerButtons.tsx).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { sendButtonKind, type SendState } from '@/features/composer/ComposerButtons'
+import { mainButtonKind, offersQueue, type SendState } from '@/features/composer/ComposerButtons'
 import { queuedLabel, queuedRowState } from '@/features/composer/QueuedMessages'
 import { makeDemoGateway } from '@/demo'
 
@@ -68,7 +68,7 @@ describe('the queue', () => {
   })
 })
 
-describe('sendButtonKind', () => {
+describe('the main button', () => {
   const idle: SendState = {
     isUploading: false,
     isRunning: false,
@@ -77,27 +77,29 @@ describe('sendButtonKind', () => {
     dictating: false,
     inCall: false,
     canCall: true,
-    canQueue: false,
-    canSubmit: false
+    canQueue: false
   }
 
   it('offers a call in an empty box, and Send once there are words', () => {
-    expect(sendButtonKind(idle)).toBe('call')
-    expect(sendButtonKind({ ...idle, canCall: false })).toBe('none')
-    expect(sendButtonKind({ ...idle, hasNothingToSay: false, canSubmit: true })).toBe('send')
+    expect(mainButtonKind(idle)).toBe('call')
+    // It never goes: with no call to offer, it's a greyed Send.
+    expect(mainButtonKind({ ...idle, canCall: false })).toBe('send')
+    expect(mainButtonKind({ ...idle, inCall: true })).toBe('send')
+    expect(mainButtonKind({ ...idle, hasNothingToSay: false })).toBe('send')
   })
 
-  it('stops a reply from an empty box, and queues or steers with words', () => {
+  it('stops a reply from an empty box, and offers Queue beside Send with words, in its place with files', () => {
     const running = { ...idle, isRunning: true, canQueue: true }
-    expect(sendButtonKind(running)).toBe('stop')
-    expect(sendButtonKind({ ...running, hasNothingToSay: false })).toBe('queueAndSend')
-    // Files can't steer: the queue is the way they go.
-    expect(sendButtonKind({ ...running, hasAttachments: true })).toBe('queue')
-    // A room has no queue: its words go straight in.
-    expect(sendButtonKind({ ...running, canQueue: false, hasNothingToSay: false })).toBe('send')
+    expect([mainButtonKind(running), offersQueue(running)]).toEqual(['stop', false])
+    const words = { ...running, hasNothingToSay: false }
+    expect([mainButtonKind(words), offersQueue(words)]).toEqual(['send', true])
+    const files = { ...words, hasAttachments: true }
+    expect([mainButtonKind(files), offersQueue(files)]).toEqual(['queue', false])
+    expect(offersQueue({ ...words, canQueue: false })).toBe(false)
+    expect(offersQueue({ ...words, dictating: true })).toBe(false)
   })
 
-  it('says files are going up while they do', () => {
-    expect(sendButtonKind({ ...idle, isUploading: true, hasAttachments: true })).toBe('uploading')
+  it('shows the upload in its place', () => {
+    expect(mainButtonKind({ ...idle, isUploading: true, hasAttachments: true })).toBe('uploading')
   })
 })

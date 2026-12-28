@@ -4,12 +4,13 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ChatHeader } from '@/features/shell/ChatHeader'
+import { quietLink } from '@/gateway/linkStatus'
 import type { Contact } from '@/model/contact'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
 
-const mocks = vi.hoisted(() => ({ exportChat: vi.fn(), openWindow: vi.fn(), copyLink: vi.fn(), openScreen: vi.fn(), setTerminalShown: vi.fn(), thread: { isCatchingUp: false, phase: 'ready' } }))
+const mocks = vi.hoisted(() => ({ exportChat: vi.fn(), openWindow: vi.fn(), copyLink: vi.fn(), openScreen: vi.fn(), setTerminalShown: vi.fn(), shell: { isPhone: false }, pins: [] as { excerpt: string }[], goToPin: vi.fn(), thread: { isCatchingUp: false, phase: 'ready' } }))
 vi.mock('@/components/avatar/AgentAvatar', () => ({ ContactAvatar: () => null }))
-vi.mock('@/features/shell/ShellContext', () => ({ useShell: () => ({ isPhone: false, terminalShown: false, setTerminalShown: mocks.setTerminalShown }) }))
+vi.mock('@/features/shell/ShellContext', () => ({ useShell: () => ({ ...mocks.shell, terminalShown: false, setTerminalShown: mocks.setTerminalShown }) }))
 vi.mock('@/features/shell/navigation', () => ({ useShellNavigation: () => ({ openScreen: mocks.openScreen, toggleDetails: vi.fn() }) }))
 vi.mock('@/features/shell/useShortcuts', () => ({ useShortcut: () => undefined }))
 vi.mock('@/features/shell/LinkNotes', () => ({ LinkNoteLine: () => null, useDelayedNote: () => null }))
@@ -19,9 +20,12 @@ vi.mock('@/features/shell/chatLinks', () => ({
     { kind: 'item', label: 'Copy Link', onSelect: mocks.copyLink }
   ]
 }))
-vi.mock('@/features/sessions/Sessions', () => ({ showSessions: vi.fn() }))
+vi.mock('@/features/sessions/Sessions', () => ({ showSessions: vi.fn(), useSessionsOpening: vi.fn() }))
 vi.mock('@/features/thread/ChatOutline', () => ({ showChatOutline: vi.fn() }))
-vi.mock('@/features/thread/chatFinder', () => ({ useLoadedFinder: () => ({}) }))
+vi.mock('@/features/thread/chatFinder', () => ({ useLoadedFinder: () => ({ goToPin: mocks.goToPin }) }))
+const keeps = vi.hoisted(() => ({ subscribe: () => () => {}, version: 0, getSnapshot: () => 0 }))
+vi.mock('@/model/chat/chatKeeps', () => ({ chatKeeps: () => ({ ...keeps, pins: () => mocks.pins, setPins: (_: string, next: { excerpt: string }[]) => (mocks.pins = next) }) }))
+vi.mock('@/model/observable', async (original) => ({ ...(await original<object>()), useModel: (model: unknown) => model }))
 vi.mock('@/features/thread/chatMore', () => ({ useChatMoreEntries: () => () => [] }))
 vi.mock('@/features/thread/ExportChatSheet', () => ({ askExportChat: mocks.exportChat }))
 vi.mock('@/features/thread/NewChat', () => ({ askNewChat: vi.fn() }))
@@ -29,7 +33,7 @@ vi.mock('@/features/screen/ScreenView', () => ({ useScreenButtons: () => ({ brow
 vi.mock('@/features/terminal/TerminalDrawer', () => ({ useTerminalButton: () => ({ working: false }) }))
 vi.mock('@/model/react', () => ({ useThread: (id: string | null) => (id ? mocks.thread : null) }))
 
-const gateway = { id: 'demo', isDemo: true, linkState: 'online' } as unknown as GatewayModel
+const gateway = { id: 'demo', isDemo: true, linkState: quietLink } as unknown as GatewayModel
 const contact = (kind: 'agent' | 'room') => ({ id: 'atlas', name: 'Atlas', kind, memberIds: [] }) as unknown as Contact
 
 describe('ChatHeader', () => {
@@ -58,14 +62,16 @@ describe('ChatHeader', () => {
     act(() => root.unmount())
     host.remove()
     vi.clearAllMocks()
+    mocks.shell.isPhone = false
+    mocks.pins = []
     vi.unstubAllGlobals()
   })
 
-  it('keeps every tool reachable by name, and marks the one in use so it stays in sight', () => {
+  it('keeps every tool reachable by name, and marks the one in use', () => {
     show('agent')
     for (const label of ['Sessions', 'Go To', 'Atlas’s Browser', 'Atlas’s Computer', 'Atlas’s Terminal', 'Share']) expect(button(label), label).not.toBeNull()
-    expect(button('Atlas’s Browser')!.hasAttribute('data-working')).toBe(true)
-    expect(button('Atlas’s Computer')!.hasAttribute('data-working')).toBe(false)
+    expect(button('Atlas’s Browser')!.getAttribute('aria-description')).toBe('In use')
+    expect(button('Atlas’s Computer')!.hasAttribute('aria-description')).toBe(false)
     act(() => button('Atlas’s Terminal')!.click())
     expect(mocks.setTerminalShown).toHaveBeenCalledWith(true)
   })
@@ -83,5 +89,28 @@ describe('ChatHeader', () => {
     expect(button('Atlas’s Terminal')).toBeNull()
     openShare()
     expect(items().map((item) => item.textContent)).toEqual(['Open in New Window', 'Copy Link'])
+  })
+
+  it('lists what’s pinned, newest first, shows one and unpins another', () => {
+    mocks.pins = [{ excerpt: 'First' }, { excerpt: 'Second' }]
+    show('agent')
+    act(() => button('2 Pinned Messages')!.click())
+    const rows = () => [...document.querySelectorAll('.pinned-row')]
+    expect(rows().map((row) => row.textContent)).toEqual(['Second', 'First'])
+    act(() => rows()[1].querySelector<HTMLButtonElement>('[aria-label="Unpin"]')!.click())
+    expect(mocks.pins).toEqual([{ excerpt: 'Second' }])
+    act(() => rows()[0].querySelector('button')!.click())
+    expect(mocks.goToPin).toHaveBeenCalledWith({ excerpt: 'Second' })
+    expect(rows()).toEqual([])
+  })
+
+  it('keeps a phone’s bar to Back, the name and one menu with the Bot’s tools in it', () => {
+    mocks.shell.isPhone = true
+    mocks.pins = [{ excerpt: 'First' }]
+    show('agent')
+    expect([...host.querySelectorAll('button')].map((one) => one.getAttribute('aria-label') ?? one.textContent)).toEqual(['Chats', 'Atlas', 'More'])
+    expect(button('More')!.getAttribute('aria-description')).toBe('Browser in use')
+    act(() => button('More')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+    expect(items().map((item) => item.textContent)).toEqual(['View Profile', 'Voice Call', 'BrowserIn use', 'Computer', 'Pinned Messages…'])
   })
 })

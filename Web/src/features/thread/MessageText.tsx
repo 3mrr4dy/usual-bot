@@ -3,8 +3,7 @@
  * MarkdownTable.swift and Links.swift: a message's words as they read.
  *
  * A reply's Markdown goes to Streamdown, drawn with the app's own pieces (no copy bars, the page's
- * colours); its files and widgets show between the words where the reply put them, and files named
- * in its words show under them. Your own messages are plain text with their links. In both, the
+ * colours); its files and widgets stand between the words (ReplyBody.tsx). Your own messages are plain text with their links. In both, the
  * dates, addresses, phone numbers and paths a finished message holds can be clicked (DetectedWords.tsx).
  */
 import 'katex/dist/katex.min.css'
@@ -16,15 +15,13 @@ import { CodeBlock } from '@/features/thread/CodeBlock'
 import { DetectedItemsContext, rehypeDetected } from '@/features/thread/detectedMarks'
 import { DetectedData, DetectedWords } from '@/features/thread/DetectedWords'
 import { DiagramBlock } from '@/features/thread/DiagramBlock'
-import { InlineWidget } from '@/features/thread/InlineWidget'
-import { MediaView } from '@/features/thread/Media'
-import { messageBlocks, namedFiles } from '@/features/thread/markdownBlocks'
+import { InlineMedia } from '@/features/thread/Media'
 import { withMath } from '@/features/thread/mathText'
 import { rehypeDirection } from '@/features/thread/messageDirection'
 import { ReplyTable } from '@/features/thread/ReplyTable'
 import { textDirection } from '@/lib/bidi'
 import { cn } from '@/lib/utils'
-import { type DetectedItem, detected, detectedParts } from '@/model/chat/detectedText'
+import { type DetectedItem, detectedParts } from '@/model/chat/detectedText'
 
 // Single dollars stay money: "$5 to $10" is a price far more often than maths in a chat. The
 // Mac's own rules for `$…$`, `\(…\)` and `\[…\]` rewrite those into `$$` first (`withMath`).
@@ -68,7 +65,7 @@ export function decodedPath(source: string): string {
 
 function Picture({ src, alt }: ComponentProps<'img'>) {
   const source = typeof src === 'string' ? src : ''
-  if (source.startsWith('/')) return <MediaView path={decodedPath(source)} />
+  if (source.startsWith('/')) return <InlineMedia path={decodedPath(source)} alt={alt} />
   const safe = safeLink(source)
   if (!safe) return <bdi>{alt}</bdi>
   return (
@@ -117,33 +114,6 @@ export interface WidgetPlace {
   item: number
   author: string | null
 }
-
-/**
- * A reply as its blocks: Markdown, then each file and widget where the reply put it, and the
- * images and documents its words name under them, each once.
- */
-export const MessageBody = memo(function MessageBody({ text, place, spokenTexts, detects = false, said = null }: { text: string; place: WidgetPlace | null; spokenTexts?: Record<string, string>; detects?: boolean; said?: number | null }) {
-  const blocks = messageBlocks(text)
-  // Not while it's still being written: the words change on every word that comes in.
-  const items = detects ? detected(text, said) : noItems
-  const shown = new Set(blocks.flatMap((block) => (block.kind === 'media' ? [block.path] : [])))
-  const parts: ReactNode[] = []
-  blocks.forEach((block, index) => {
-    if (block.kind === 'markdown') {
-      parts.push(<MessageMarkdown key={`m${index}`} text={block.text} items={items} />)
-      for (const path of namedFiles(block.text)) {
-        if (shown.has(path)) continue
-        shown.add(path)
-        parts.push(<MediaView key={`n${index}${path}`} path={path} />)
-      }
-    } else if (block.kind === 'media') {
-      parts.push(<MediaView key={`f${index}${block.path}`} path={block.path} voice={block.voice} transcript={spokenTexts?.[block.path]} />)
-    } else {
-      parts.push(<InlineWidget key={`w${index}${block.directive.file}`} directive={block.directive} place={place} />)
-    }
-  })
-  return <div className="flex min-w-0 flex-col gap-2">{parts.length > 0 ? parts : <Fragment />}</div>
-})
 
 /**
  * Port of Links.swift's `detect`: only what reads as an address, `https://…`, `www.…` or

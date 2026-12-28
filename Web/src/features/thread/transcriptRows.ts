@@ -8,9 +8,9 @@ import { parseHelperReport } from '@/model/chat/resultReports'
 import { deliveredSpeech, speechTranscripts } from '@/model/chat/spokenAudio'
 import { replySources, type WebSource } from '@/model/chat/webSources'
 import type { ThreadState } from '@/model/chat/threadState'
-import type { TranscriptItem } from '@/model/chat/transcriptItem'
+import type { ToolStep, TranscriptItem } from '@/model/chat/transcriptItem'
 import { widgetOpening } from '@/model/chat/widgetDirective'
-import { doing } from '@/features/thread/activitySummary'
+import { doing, stepTarget } from '@/features/thread/activitySummary'
 import { audioPaths, messageBlocks } from '@/features/thread/markdownBlocks'
 import { fileKind } from '@/features/files/fileKind'
 
@@ -37,8 +37,8 @@ function rangeOf(row: Row): [number, number] | null {
  */
 export function isToolActivity(item: TranscriptItem): boolean {
   const content = item.content
-  // Answered approvals go with the tools: what the Bot did on the way (Simple hides them).
-  if (content.kind === 'activity' || content.kind === 'progress' || content.kind === 'approvals') return true
+  // Not answered approvals: what you decided stays in both views (`AnsweredApprovalsLine` leaves the command out of the Simple one).
+  if (content.kind === 'activity' || content.kind === 'progress') return true
   if (content.kind === 'result') return parseHelperReport(content.detail) !== null
   return false
 }
@@ -98,6 +98,28 @@ export function shownItem(items: readonly TranscriptItem[], index: number): Tran
   return text === item.content.text ? item : { ...item, content: { kind: 'assistant', text } }
 }
 
+const beginsTurn = ({ content }: TranscriptItem) => content.kind === 'user' || content.kind === 'routine' || content.kind === 'botMessage'
+
+/** The one run of tools in the turn whose reply is at `index`; `null` with none, or with words between two. */
+export function turnRun(items: readonly TranscriptItem[], index: number): TranscriptItem | null {
+  let run: TranscriptItem | null = null
+  for (let at = index - 1; at >= 0 && !beginsTurn(items[at]); at--) {
+    if (items[at].content.kind !== 'activity') continue
+    if (run) return null
+    run = items[at]
+  }
+  return run
+}
+
+/** How long the reply took that the run of tools at `index` was all for (seconds). */
+export function runTime(items: readonly TranscriptItem[], index: number, times: ThreadState['replyTimes']): number | undefined {
+  for (let at = index + 1; at < items.length && !beginsTurn(items[at]); at++) {
+    const time = times[items[at].id]
+    if (time) return turnRun(items, at) === items[index] ? time.seconds : undefined
+  }
+  return undefined
+}
+
 const noSources: readonly WebSource[] = []
 const keptSources = new Map<string, readonly WebSource[]>()
 
@@ -132,36 +154,48 @@ export interface WorkingWords {
   spoken?: string
   /** When the reply began (ms), for how long it has gone (`useReplyElapsed`); absent when unknown. */
   since?: number | null
+  /** What it's working on, quieter after the words, and how far along it is ("60%"). */
+  target?: string
+  progress?: string
 }
 
 export const typingWords = 'Typing…'
+export const thinkingWords = 'Thinking…'
+export const reconnectingWords = 'Reconnecting…'
+
+/** A line of the Bot's reasoning as words: models write it with Markdown marks, and this line shows none. */
+const plainThought = (line: string) => line.replace(/^[\s>#]*(?:[-*+]\s+)?/, '').replace(/\*\*|__|`/g, '').trim()
 
 /**
  * What the turn is doing, for a chat that shows no reply being written: a wait or the Bot's
  * reasoning first, then the kind of tool running, then the face and verb Hermes picked for this
- * model call.
+ * model call. `showsTools` puts the tool first, with what it works on.
  */
-export function workingWords(state: Pick<ThreadState, 'draft' | 'live' | 'items'> & { replyClock?: ThreadState['replyClock'] }): WorkingWords {
-  const words = workingActivity(state)
+export function workingWords(state: Pick<ThreadState, 'draft' | 'live' | 'items'> & { replyClock?: ThreadState['replyClock'] }, showsTools = false): WorkingWords {
+  const words = workingActivity(state, showsTools)
   const since = state.replyClock?.began
   return since === undefined ? words : { ...words, since }
 }
 
-function workingActivity(state: Pick<ThreadState, 'draft' | 'live' | 'items'>): WorkingWords {
+/** The tool running now: a message you send meanwhile comes after its line. */
+function runningStep(items: readonly TranscriptItem[]): ToolStep | undefined {
+  const last = items.findLast((item) => item.content.kind !== 'user')
+  return last?.content.kind === 'activity' ? last.content.steps.findLast((step) => step.state === 'running') : undefined
+}
+
+function workingActivity(state: Pick<ThreadState, 'draft' | 'live' | 'items'>, showsTools: boolean): WorkingWords {
   if (state.draft !== '') return { text: typingWords }
-  const said = state.live.status ?? state.live.thought
+  const step = runningStep(state.items)
+  if (step && showsTools) return { text: doing(step.name), target: stepTarget(step), progress: step.progress }
+  const said = state.live.status ?? plainThought(state.live.thought ?? '')
   if (said) return { text: said }
-  const last = state.items[state.items.length - 1]
-  if (last?.content.kind === 'activity') {
-    const step = last.content.steps.findLast((item) => item.state === 'running')
-    if (step) return { text: `${doing(step.name)}…` }
-  }
+  if (step) return { text: `${doing(step.name)}…` }
   const mood = state.live.mood
   if (mood) {
     const verb = `${mood.verb}…`
     return { text: [mood.face, verb].filter(Boolean).join(' '), spoken: verb }
   }
-  return { text: 'Thinking…' }
+  return { text: thinkingWords }
 }
 
 /**

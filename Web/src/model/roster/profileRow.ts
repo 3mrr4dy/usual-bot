@@ -14,6 +14,8 @@ import { type PauseCopy, parsePauseCopy } from '@/model/bots/pauseCopy'
 export interface BotMeta {
   title?: string
   color?: string
+  /** Usual Bot's own key: the official app has its own names for shapes under `shape`. */
+  usualShape?: string
   hidden?: boolean
   pinned?: boolean
   /** `photo` for an uploaded or generated picture, `shape` for one of the app's drawn faces. */
@@ -97,6 +99,7 @@ function parseBotMeta(meta: JSONObject): BotMeta {
   return {
     title: str(meta.title),
     color: str(meta.color),
+    usualShape: str(meta.usualShape),
     hidden: bool(meta.hidden),
     pinned: bool(meta.pinned),
     imageKind: str(meta.imageKind),
@@ -132,6 +135,7 @@ export function contactFromProfile(row: ProfileRow): Contact {
     id: row.name,
     name: name ?? friendlyName(row.name),
     tint: row.bot?.color,
+    shape: row.bot?.usualShape,
     preview,
     lastActive: chat?.lastActive !== undefined && chat.lastActive > 0 ? chat.lastActive * 1000 : undefined,
     isPinned: row.bot?.pinned ?? false,

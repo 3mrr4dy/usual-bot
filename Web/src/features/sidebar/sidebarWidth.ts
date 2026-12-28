@@ -1,15 +1,15 @@
 /**
  * Port of the sidebar's widths in UsualUI/RootView.swift (`ContactsSplitView`): the list as wide as
- * you left it, from the rail's 88 px to 380 px, folding to the rail when the window leaves the chat
+ * you left it, from the rail's 87 px to 380 px, folding to the rail when the window leaves the chat
  * too little room. The width is this browser's own.
  */
 import { local } from '@/lib/storage'
 
 /** The rail: room around its avatars. */
-export const railWidth = 88
+export const railWidth = 87
 /** Narrower than this, the list's names and previews don't fit. */
 export const minListWidth = 220
-export const fullWidth = 280
+export const fullWidth = 250
 export const maxWidth = 380
 /** The chat keeps at least this much; a narrower window folds the list to the rail. */
 export const chatMinWidth = 360
@@ -60,19 +60,15 @@ export function isRail(width: number): boolean {
   return width < minListWidth
 }
 
-/** A drag in progress, kept between the rail and the widest list. */
-export function dragged(start: number, delta: number): number {
-  return Math.min(Math.max(start + delta, railWidth), maxWidth)
-}
-
 /**
- * Where a drag settles. Let go narrower than a list fits and it settles on the rail; pull the rail
- * out far enough and it opens to the full list.
+ * A drag in progress. Between the rail and the narrowest list there's no width that suits either, so
+ * the edge holds at the list's least and lets go halfway: it's always one or the other, and letting
+ * go of the pointer changes nothing.
  */
-export function settledWidth(released: number, start: number): number {
-  if (released >= minListWidth) return released
-  const fromRail = start < minListWidth
-  return fromRail && released > railWidth + 30 ? fullWidth : railWidth
+export function dragged(start: number, delta: number): number {
+  const wanted = start + delta
+  if (wanted >= minListWidth) return Math.min(wanted, maxWidth)
+  return wanted > (railWidth + minListWidth) / 2 ? minListWidth : railWidth
 }
 
 /** The width Expand Sidebar opens the list to: your own, or the usual one where the window has no room for yours. */

@@ -1,9 +1,9 @@
 /**
- * What floats above a chat's message box besides the box's own parts. The box owns the strips and
- * the queue; a feature that owns another (goals, side work) registers it here once, when its module
- * loads. Where each goes is `ComposerBars`'s table, by `kind`: stacked in a wide window, one strip
- * with "+N" on a phone. Give `shows`, so the strip counts only the bars that are there: one that
- * renders nothing still takes the strip's first place on a phone, with the rest behind "+N".
+ * What a chat's row above the message box shows besides the box's own parts. The box owns the
+ * connection, the plan limit and the queue; a feature that owns another (goals, side work) registers
+ * it here once, when its module loads: `render` is the panel its chip opens. What the chip says is
+ * `activityChips.ts`, and its place `ComposerBars`'s table, both by `kind`, so a new kind goes in
+ * both. Give `shows`, or its chip never leaves.
  */
 import type { ReactNode } from 'react'
 import type { ChatThread } from '@/model/chat/ChatThread'
@@ -21,14 +21,14 @@ export interface ComposerAccessory {
   id: string
   /** Its place among bars `ComposerBars` doesn't know, which go after the rest. */
   order: number
-  /** Whether it shows now. Without it the bar counts as shown, and an empty strip slot shows on a phone. */
+  /** Whether it shows now. Without it, it always does. */
   shows?: (props: ComposerAccessoryProps) => boolean
-  /** Its kind now, when that moves it: a side question waiting to be read ranks higher on a phone. */
+  /** Its kind now, when that moves it: a side question waiting to be read ranks higher. */
   kind?: (props: ComposerAccessoryProps) => string
-  /** Return `null` when there's nothing to show. Rendered as a component, so it may use hooks. */
+  /** The panel. Rendered as a component, so it may use hooks. */
   render: (props: ComposerAccessoryProps) => ReactNode
   /**
-   * Rendered whether the bar shows or not, outside the bars: for what `shows` depends on that only a
+   * Rendered whether it shows or not, outside the row: for what `shows` depends on that only a
    * view learns, such as whether the Bot's computer has a still to show.
    */
   watch?: (props: ComposerAccessoryProps) => ReactNode

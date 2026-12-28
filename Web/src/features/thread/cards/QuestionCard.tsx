@@ -3,16 +3,16 @@
  * suggestion or type your own answer.
  *
  * One question with one answer takes Grok's lighter card: a choice answers at once, ✕ skips, and
- * the message box below answers in your own words. Anything more keeps a form with Send.
+ * the message box below, which says so itself, answers in your own words. Anything more keeps a form with Send.
  */
-import { Check, MessageCircleQuestion, X } from 'lucide-react'
+import { Check, X } from 'lucide-react'
 import { useId, useState } from 'react'
 import { IconButton } from '@/components/IconButton'
-import { Textarea } from '@/components/ui/textarea'
 import type { ClarifyPrompt, ClarifyQuestion } from '@/model/chat/prompts'
 import { cn } from '@/lib/utils'
 import { textDirection } from '@/lib/bidi'
-import { CardActions, CardButton, CardStatus, CardSurface, moveThroughChoices } from '@/features/thread/cards/Card'
+import { CardActions, CardButton, CardHeader, CardNote, CardOffline, CardSurface, choiceLetter, moveThroughChoices } from '@/features/thread/cards/Card'
+import { useChosen } from '@/features/thread/cards/cardPlace'
 
 type Answers = Record<string, string[]>
 
@@ -30,11 +30,6 @@ export function questionAnswers(prompt: ClarifyPrompt, picked: Answers, typed: R
 /** Every question has an answer. */
 export function isComplete(prompt: ClarifyPrompt, answers: Answers): boolean {
   return prompt.questions.every((question) => (answers[question.id] ?? []).length > 0)
-}
-
-/** A, B, C… for a choice. Past Z, the number. */
-function letter(index: number): string {
-  return index < 26 ? String.fromCharCode(65 + index) : String(index + 1)
 }
 
 export function QuestionCard({
@@ -56,27 +51,37 @@ export function QuestionCard({
 }) {
   const [picked, setPicked] = useState<Answers>({})
   const [typed, setTyped] = useState<Record<string, string>>({})
+  const [pressed, setPressed] = useState<string | null>(null)
+  const chosenHere = useChosen(pressed)
   const question = prompt.questions[0]
 
   if (answersFromBox && question) {
     return (
-      <div className="flex flex-col gap-2">
-        <CardSurface label={`${agentName} has a question`}>
-          <div className="flex items-start gap-3">
-            <QuestionTitle question={question} />
-            <IconButton label="Skip the question" tip="Skip" icon={X} look="plain" size={28} className="-mt-1 -mr-1 ml-auto" disabled={disabled} onClick={onSkip} />
+      <CardSurface label={`${agentName} has a question`}>
+        <CardHeader
+          title={question.text}
+          trailing={<IconButton label="Skip the question" tip="Skip" icon={X} look="plain" size={28} className="-mt-0.5 -mb-1.5" disabled={disabled} onClick={onSkip} />}
+        />
+        {question.choices.length > 0 && (
+          <div className="flex flex-col px-1.5 pb-1.5" onKeyDown={moveThroughChoices}>
+            {question.choices.map((choice, index) => (
+              <Choice
+                key={choice}
+                index={index}
+                choice={choice}
+                picked={chosenHere === choice}
+                faded={chosenHere !== null && chosenHere !== choice}
+                disabled={disabled}
+                onClick={() => {
+                  setPressed(choice)
+                  onAnswer({ [question.id]: [choice] })
+                }}
+              />
+            ))}
           </div>
-          {question.choices.length > 0 && (
-            <div className="flex flex-col gap-2" onKeyDown={moveThroughChoices}>
-              {question.choices.map((choice, index) => (
-                <Choice key={choice} index={index} choice={choice} picked={false} disabled={disabled} onClick={() => onAnswer({ [question.id]: [choice] })} />
-              ))}
-            </div>
-          )}
-          {disabled && <CardStatus tone="waiting">Reconnecting to the gateway. You can answer once it’s back.</CardStatus>}
-        </CardSurface>
-        {!disabled && <p className="pl-4 text-[12.5px] text-secondary-ink">Or answer in the chat below</p>}
-      </div>
+        )}
+        {disabled && <CardOffline />}
+      </CardSurface>
     )
   }
 
@@ -96,92 +101,86 @@ export function QuestionCard({
 
   return (
     <CardSurface label={prompt.questions.length === 1 ? `${agentName} has a question` : `${agentName} has some questions`}>
-      <div className="flex flex-col gap-4">
-        {prompt.questions.map((item) => (
-          <QuestionForm
-            key={item.id}
-            question={item}
-            picked={chosen(item)}
-            typed={typed[item.id] ?? ''}
-            onToggle={(choice) => toggle(choice, item)}
-            onType={(text) => setTyped((value) => ({ ...value, [item.id]: text }))}
-          />
-        ))}
+      {prompt.questions.map((item) => (
+        <QuestionForm
+          key={item.id}
+          question={item}
+          picked={chosen(item)}
+          typed={typed[item.id] ?? ''}
+          onToggle={(choice) => toggle(choice, item)}
+          onType={(text) => setTyped((value) => ({ ...value, [item.id]: text }))}
+        />
+      ))}
+      <div className="card-part pt-2">
+        {disabled && <CardOffline />}
+        <CardActions>
+          <CardButton disabled={disabled} onClick={onSkip}>
+            Skip
+          </CardButton>
+          <CardButton tone="primary" disabled={disabled || !isComplete(prompt, answers)} onClick={() => onAnswer(answers)}>
+            Send
+          </CardButton>
+        </CardActions>
       </div>
-      {disabled && <CardStatus tone="waiting">Reconnecting to the gateway. You can answer once it’s back.</CardStatus>}
-      <CardActions>
-        <CardButton disabled={disabled} onClick={onSkip}>Skip</CardButton>
-        <CardButton prominent disabled={disabled || !isComplete(prompt, answers)} onClick={() => onAnswer(answers)}>
-          Send
-        </CardButton>
-      </CardActions>
     </CardSurface>
-  )
-}
-
-function QuestionTitle({ question }: { question: ClarifyQuestion }) {
-  return (
-    <h3 className="message-text flex min-w-0 items-start gap-2 text-[14px] font-semibold text-ink max-sm:text-[15px]">
-      <MessageCircleQuestion className="mt-0.5 size-4 shrink-0 text-needs-you-ink" aria-hidden="true" />
-      <span dir={textDirection(question.text)} className="min-w-0 flex-1 text-start">{question.text}</span>
-    </h3>
   )
 }
 
 function QuestionForm({ question, picked, typed, onToggle, onType }: { question: ClarifyQuestion; picked: string[]; typed: string; onToggle: (choice: string) => void; onType: (text: string) => void }) {
   const field = useId()
+  const hint = question.choices.length === 0 ? 'Your answer' : 'Or type your own answer'
   return (
     // A fieldset is as wide as its longest word unless told otherwise.
-    <fieldset className="flex min-w-0 flex-col gap-2">
+    <fieldset className="min-w-0 [&+&]:border-t [&+&]:border-ink/8">
       <legend className="contents">
-        <QuestionTitle question={question} />
+        <CardHeader title={question.text}>
+          {question.allowsMultiple && <CardNote>Pick any that fit.</CardNote>}
+        </CardHeader>
       </legend>
       {question.choices.length > 0 && (
-        <div className="flex flex-col gap-2" onKeyDown={moveThroughChoices}>
+        <div className="flex flex-col px-1.5 pb-1.5" onKeyDown={moveThroughChoices}>
           {question.choices.map((choice, index) => (
             <Choice key={choice} index={index} choice={choice} picked={picked.includes(choice)} multiple={question.allowsMultiple} onClick={() => onToggle(choice)} />
           ))}
         </div>
       )}
       <label htmlFor={field} className="sr-only">
-        {question.choices.length === 0 ? 'Your answer' : 'Or type your own answer'}
+        {hint}
       </label>
-      <Textarea
-        id={field}
-        rows={1}
-        dir={textDirection(typed)}
-        value={typed}
-        placeholder={question.choices.length === 0 ? 'Your answer' : 'Or type your own answer'}
-        className="max-h-28 min-h-10 resize-none rounded-[12px] bg-pane shadow-none dark:bg-pane"
-        onChange={(event) => onType(event.target.value)}
-      />
+      <div className="card-part card-row px-3.5 has-[:focus-visible]:after:absolute has-[:focus-visible]:after:inset-[3px] has-[:focus-visible]:after:rounded-[14px] has-[:focus-visible]:after:ring-2 has-[:focus-visible]:after:ring-ring after:pointer-events-none">
+        <textarea
+          id={field}
+          rows={1}
+          dir={textDirection(typed)}
+          value={typed}
+          placeholder={hint}
+          className="message-text block field-sizing-content max-h-28 min-h-10 w-full resize-none bg-transparent py-[9px] text-ink outline-none placeholder:text-secondary-ink"
+          onChange={(event) => onType(event.target.value)}
+        />
+      </div>
     </fieldset>
   )
 }
 
-/** A full-width bordered button per choice, its letter leading, as a list of options. Round, as a list marker: typing a letter mustn't answer. */
-function Choice({ index, choice, picked, multiple = false, disabled = false, onClick }: { index: number; choice: string; picked: boolean; multiple?: boolean; disabled?: boolean; onClick: () => void }) {
+/** A choice, as a row of the card with its letter leading. The letter presses it only while the focus is in the list: typed anywhere else it's text. */
+function Choice({ index, choice, picked, faded = false, multiple = false, disabled = false, onClick }: { index: number; choice: string; picked: boolean; /** Another was chosen. */ faded?: boolean; multiple?: boolean; disabled?: boolean; onClick: () => void }) {
   return (
     <button
       type="button"
       role={multiple ? 'checkbox' : undefined}
       aria-checked={multiple ? picked : undefined}
       aria-pressed={multiple ? undefined : picked}
+      aria-keyshortcuts={choiceLetter(index)}
       disabled={disabled}
       onClick={onClick}
-      className={cn(
-        'message-text flex min-h-10 w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-[12px] border border-border bg-pane px-3 py-2 text-left text-[14px] text-ink outline-none transition-colors duration-100 hover:bg-selection active:bg-accent disabled:pointer-events-none disabled:opacity-50 max-sm:text-[15px] pointer-coarse:min-h-11 focus-visible:ring-[3px] focus-visible:ring-ring/50',
-        picked && 'border-ink bg-selection'
-      )}
+      className={cn('card-row card-choice message-text flex min-h-10 w-full min-w-0 cursor-pointer items-start gap-2.5 px-2 py-2 text-left text-ink outline-none disabled:cursor-default disabled:opacity-50 pointer-coarse:min-h-11', faded && 'opacity-45')}
     >
-      <span
-        aria-hidden="true"
-        className={cn('flex size-6 shrink-0 items-center justify-center rounded-full border border-border text-[12px] font-semibold', picked ? 'border-primary bg-primary text-primary-foreground' : 'bg-pane text-secondary-ink')}
-      >
-        {letter(index)}
+      <span aria-hidden="true" className="flex h-[1.5em] shrink-0 items-center">
+        <span className={cn('flex size-6 items-center justify-center rounded-[6px] text-[12px] font-medium', picked ? 'card-primary' : 'bg-ink/8 text-secondary-ink')}>{picked ? <Check className="size-3.5" /> : choiceLetter(index)}</span>
       </span>
-      <span dir={textDirection(choice)} className="min-w-0 flex-1 text-start">{choice}</span>
-      {picked && <Check className="size-4 shrink-0 text-ink" aria-hidden="true" />}
+      <span dir={textDirection(choice)} className="min-w-0 flex-1 text-start">
+        {choice}
+      </span>
     </button>
   )
 }

@@ -101,6 +101,20 @@ export function useRevealed(target: string, still: boolean): string {
   return shown
 }
 
+/** A pause in the words this long (ms) says what the Bot is doing under them: writing a file for a tool can take a minute. */
+const pauseShown = 2500
+
+/** Whether nothing was added to `words` for a while. */
+export function usePaused(words: string, writing: boolean): boolean {
+  const [paused, setPaused] = useState<string | null>(null)
+  useEffect(() => {
+    if (!writing) return
+    const timer = setTimeout(() => setPaused(words), pauseShown)
+    return () => clearTimeout(timer)
+  }, [words, writing])
+  return writing && paused === words
+}
+
 /**
  * The finished message takes the place of the one being written without coming in again
  * (`useArrivalMotion` settles every new reply). It runs in a parent of the transcript, so after the

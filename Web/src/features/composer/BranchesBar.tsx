@@ -9,6 +9,7 @@
 import { Check, Copy, GitBranch, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { PanelHeading } from '@/features/composer/ActivityPanel'
 import { registerAboveComposer } from '@/features/composer/accessories'
 import { chatPreferences, useChatPreferences } from '@/features/settings/chatPreferences'
 import { branchWorkers, type ChatBranch, repoName } from '@/model/chat/threadBranches'
@@ -22,6 +23,9 @@ export function BranchesBar({ thread }: { thread: ChatThread }) {
   if (!advancedView || !thread.showsBranches) return null
   return (
     <section aria-label="Branches" className="min-w-0 p-2 text-start">
+      <div className="px-2 pt-2 pb-2">
+        <PanelHeading icon={GitBranch} title="Branches" note={`${thread.branches.length} in use by this chat and its helpers`} />
+      </div>
       <ul className="flex flex-col gap-0.5">
         {thread.branches.map((branch) => (
           <BranchRow key={branch.path} branch={branch} />

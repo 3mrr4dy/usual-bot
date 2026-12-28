@@ -18,7 +18,7 @@ export const avatarCharacters = [
  * Avatar colours for Bots whose profile doesn't set one. A Bot's colour is its own (the official
  * app lets you pick any), so these are data, not theme tokens.
  */
-export const agentColors = [0x6e7bff, 0x1fa971, 0xf2a30f, 0xf0565e, 0x8b5cf6, 0x0ea5e9] as const
+export const agentColors = [0x7580ff, 0x2ebd85, 0xffa724, 0xff6161, 0xa06bff, 0x24aef5] as const
 export const mainBotColor = 0xff6b2c
 
 /** 32-bit FNV-1a over the UTF-8 bytes. Swift's `hashValue` is randomised per launch, so it can't be used. */

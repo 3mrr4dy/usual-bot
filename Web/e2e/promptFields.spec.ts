@@ -12,7 +12,7 @@ async function openTutor(page: Page) {
   const main = page.getByRole('main', { name: 'Tutor' })
   const sent = main.getByRole('article', { name: /^You, / })
   await expect(sent.first()).toBeVisible()
-  return { main, sent, box: main.getByRole('textbox', { name: 'Ask Tutor' }), dialog: page.getByRole('dialog', { name: 'Saved Prompts' }) }
+  return { main, sent, box: main.getByRole('textbox', { name: 'Message Tutor' }), dialog: page.getByRole('dialog', { name: 'Saved Prompts' }) }
 }
 
 for (const [name, viewport] of [['wide page', { width: 1280, height: 800 }], ['phone', { width: 390, height: 844 }]] as const) {

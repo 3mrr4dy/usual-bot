@@ -78,7 +78,7 @@ describe('ComposerState', () => {
     expect(users[users.length - 1].content).toEqual({ kind: 'user', text: 'A better question' })
   })
 
-  it('keeps files and the edit only while its chat is on screen', () => {
+  it('keeps files with the draft when you leave the chat, and lets go of an edit', () => {
     const model = demo()
     const atlas = composerState(model.id, 'atlas')
     composerShown(model.id, 'atlas')
@@ -87,8 +87,11 @@ describe('ComposerState', () => {
     expect(atlas.attachments).toHaveLength(1)
     composerShown(model.id, 'atlas')
     expect(atlas.attachments).toHaveLength(1)
+    atlas.startEditing(model.drafts, model.thread('atlas').lastSent!)
     composerShown(model.id, 'forge')
-    expect(atlas.attachments).toEqual([])
+    expect(atlas.editing).toBeNull()
+    expect(atlas.attachments.map((file) => file.name)).toEqual(['notes.txt'])
+    atlas.sent(atlas.attachments)
   })
 
   it('takes out only the files that went', () => {

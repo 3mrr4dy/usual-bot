@@ -28,7 +28,10 @@ import { ReplyTimeLine } from '@/features/thread/ChatCardLines'
 import { ConnectCard } from '@/features/thread/cards/ConnectCard'
 import { QuestionCard } from '@/features/thread/cards/QuestionCard'
 import { SecretCard, VaultCard } from '@/features/thread/cards/SecretCards'
-import { ChatContactContext, NoticeLine, ProgressLines, WorkingRow } from '@/features/thread/FoldedLines'
+import { CardDeck, type CardSlot } from '@/features/thread/cards/CardDeck'
+import { NoticeLine, ProgressLines } from '@/features/thread/FoldedLines'
+import { ActivityLine, OpenedRunsContext } from '@/features/thread/StepLines'
+import { ChatContactContext } from '@/features/thread/WorkingLine'
 import { EmptyChatStart } from '@/features/thread/EmptyChatStart'
 import { WidgetContext, type WidgetChat } from '@/features/thread/InlineWidget'
 import { BotExchangeLine, ItemView } from '@/features/thread/ItemView'
@@ -51,7 +54,7 @@ import '@/features/profile/EarlierChatsSection'
 import { NewChatLine } from '@/features/thread/NewChat'
 import { useExportShortcut } from '@/features/thread/ExportChatSheet'
 import { bubbleJoins } from '@/features/thread/bubbleGroups'
-import { cardsIndex, isToolActivity, type Row, shownItem, sourcesOf, spokenTexts, transcriptRows, widgetSuccession, workingWords } from '@/features/thread/transcriptRows'
+import { cardsIndex, isToolActivity, reconnectingWords, type Row, shownItem, sourcesOf, spokenTexts, runTime, transcriptRows, turnRun, widgetSuccession, workingWords } from '@/features/thread/transcriptRows'
 
 /** Who a message is from and its words, for Reply's quote; `null` for lines that aren't messages. */
 function quoted(item: TranscriptItem, agentName: string): { author: string; text: string } | null {
@@ -107,12 +110,16 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
   const lastId = items.length === 0 ? -1 : items[items.length - 1].id
   const [cardsAfter, setCardsAfter] = useState<number | null>(() => (hasCards ? lastId : null))
   const load = thread.transcriptLoad
+  // The last card keeps its place until it has folded away (`CardDeck`).
+  const [holdsCards, setHoldsCards] = useState(hasCards)
+  if (hasCards && !holdsCards) setHoldsCards(true)
   useEffect(() => {
-    setCardsAfter(hasCards ? lastId : null)
+    if (hasCards) setCardsAfter(lastId)
+    else if (!holdsCards) setCardsAfter(null)
     // A message you send while one waits, and the answer, come after it like any other message.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hasCards, load])
-  const cardsAt = cardsIndex(items, hasCards ? cardsAfter : null)
+  }, [hasCards, holdsCards, load])
+  const cardsAt = cardsIndex(items, hasCards || holdsCards ? cardsAfter : null)
 
   // A card may be out of sight, or the screen reader elsewhere in the chat.
   const waitingKey = Object.values(waiting).join(',')
@@ -131,17 +138,29 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
   const runsForABot = running && thread.turnIsForABot
   // A card with nothing after it is what the Bot waits for, so it isn't thinking. Once you write
   // after the card, the Bot is working on that.
-  const working = running && (!hasCards || cardsAt < items.length) ? workingWords(thread.state) : null
-  // The reply being written shows in its bubble, which says enough: nothing else says "Typing…".
+  const works = running && !runsForABot && (!hasCards || cardsAt < items.length)
+  /** Between the gateway going and coming back, what the turn does is unknown. */
+  const lost = !gateway.isDemo && !gateway.linkState.isOnline
+  const { live: doing, replyClock } = thread.state
+  // The reply being written shows in its bubble, which says enough: this is for when its words pause.
+  const now = works ? workingWords({ draft: '', live: doing, items, replyClock }, showsTools) : null
+  const working = now && lost ? { text: reconnectingWords, since: now.since } : now
   const streams = running && !runsForABot && thread.state.showsWords
   const lastShown = streams ? items.findLast((item) => showsTools || !isToolActivity(item)) : undefined
   const content = useRef<HTMLDivElement>(null)
   const drawn = useRef(false)
+  /** Its first words are on screen: a few that may still turn out to be a file's name don't show at once. */
+  const [speaks, setSpeaks] = useState(false)
+  if (speaks && !streams) setSpeaks(false)
   const onDrawn = useCallback(() => {
     drawn.current = true
+    setSpeaks(true)
   }, [])
   useSealedInPlace({ content, drawn, load, items, streams })
-  const lastIsActivity = items[items.length - 1]?.content.kind === 'activity'
+  // The tools used since the Bot last said something open under the waiting line; once it speaks, they're a line of their own there.
+  const newest = items[items.length - 1]
+  const currentRun = working && !speaks && showsTools && newest?.content.kind === 'activity' ? newest.content.steps : null
+  const [openedRuns] = useState(() => new Set<string>())
 
   // MARK: What the rows share.
 
@@ -165,18 +184,17 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
   const live = runsForABot ? null : (
     <>
       {/* First, where the finished message will be. */}
-      {streams && <StreamingReply thread={thread} agentName={agentName} joinsAbove={lastShown?.content.kind === 'assistant'} working={working} onDrawn={onDrawn} />}
+      {running && <StreamingReply thread={thread} agentName={agentName} joinsAbove={lastShown?.content.kind === 'assistant'} streams={streams} working={working} steps={currentRun} still={lost} onDrawn={onDrawn} />}
       {showsTools && <ProgressLines todos={thread.state.live.countedTodos} helpers={thread.state.live.helpers} thread={thread} />}
-      {/* With tools hidden, the activity line that would say what's happening isn't shown. */}
-      {working && !streams && (!lastIsActivity || !showsTools) && <WorkingRow words={working} />}
     </>
   )
 
-  const cards = (
-    <>
-      {thread.vaultPrompts.map((prompt) => (
+  const slots: CardSlot[] = [
+    ...thread.vaultPrompts.map((prompt) => ({
+      id: prompt.id,
+      isPrivate: true,
+      card: (
         <VaultCard
-          key={prompt.id}
           prompt={prompt}
           agentName={agentName}
           isUnencrypted={thread.isLinkUnencrypted}
@@ -184,22 +202,24 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
           onAnswer={(secret, identifier, allows) => thread.answerVault(prompt, secret, identifier, allows)}
           onSkip={() => thread.skipVault(prompt)}
         />
-      ))}
-      {thread.connection && <ConnectCard thread={thread} card={thread.connection} agentName={agentName} />}
-      {thread.approvals.map((approval, index) => (
+      )
+    })),
+    ...(thread.connection ? [{ id: thread.connection.request.id, card: <ConnectCard thread={thread} card={thread.connection} agentName={agentName} /> }] : []),
+    ...thread.approvals.map((approval) => ({
+      id: approval.id,
+      card: (
         <ApprovalCard
-          key={approval.id}
           approval={approval}
           agentName={agentName}
-          // The oldest takes the message box's keys, while you aren't rewriting a message.
-          showsKeys={index === 0 && composer.editing === null}
           disabled={!thread.answersGo}
           onAnswer={(choice) => thread.answerApproval(approval, choice)}
         />
-      ))}
-      {thread.questions.map((prompt) => (
+      )
+    })),
+    ...thread.questions.map((prompt) => ({
+      id: prompt.id,
+      card: (
         <QuestionCard
-          key={prompt.id}
           prompt={prompt}
           agentName={agentName}
           answersFromBox={thread.questionTheBoxAnswers?.id === prompt.id}
@@ -207,12 +227,15 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
           onAnswer={(answers) => thread.answerQuestion(prompt, answers)}
           onSkip={() => thread.skipQuestion(prompt)}
         />
-      ))}
-      {thread.secrets.map((prompt) => (
-        <SecretCard key={prompt.id} prompt={prompt} agentName={agentName} isUnencrypted={thread.isLinkUnencrypted} disabled={!thread.answersGo} onAnswer={(value) => thread.answerSecret(prompt, value)} onSkip={() => thread.skipSecret(prompt)} />
-      ))}
-    </>
-  )
+      )
+    })),
+    ...thread.secrets.map((prompt) => ({
+      id: prompt.id,
+      isPrivate: true,
+      card: <SecretCard prompt={prompt} agentName={agentName} isUnencrypted={thread.isLinkUnencrypted} disabled={!thread.answersGo} onAnswer={(value) => thread.answerSecret(prompt, value)} onSkip={() => thread.skipSecret(prompt)} />
+    }))
+  ]
+  const cards = <CardDeck cards={slots} onEmpty={() => setHoldsCards(false)} />
 
   /** What you wrote offline, at the end of the chat (`OutboxBubbles`). */
   const outbox = thread.outbox
@@ -247,6 +270,20 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
         const failure = thread.state.failure
         // How long the reply took and in how many steps: what the Bot did on the way, so it goes with tool activity when Simple hides that.
         const time = showsTools ? thread.state.replyTimes[item.id] : undefined
+        // A reply that used its tools in one go has one line for them, with its time.
+        const run = time && turnRun(items, row.index)
+        if (item.content.kind === 'activity') {
+          return (
+            <>
+              {date && <DateLabel text={date} />}
+              {!(isLast && currentRun) && (
+                <div className={cn('transition-opacity duration-150', editing !== null && item.id > editing && 'opacity-40')}>
+                  <ActivityLine steps={item.content.steps} agentName={agentName} took={runTime(items, row.index, thread.state.replyTimes) ?? (running && row.index >= thread.state.turnStartIndex ? 0 : undefined)} />
+                </div>
+              )}
+            </>
+          )
+        }
         return (
           <>
             {date && <DateLabel text={date} />}
@@ -255,8 +292,8 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
               <TurnFailureCard gateway={gateway} thread={thread} failure={failure} contact={contact} />
             ) : (
               <div className={cn('transition-opacity duration-150', editing !== null && item.id > editing && 'opacity-40')}>
-                <ItemView item={shown} scope={contact.id} agentName={agentName} joinsAbove={joined.above} joinsBelow={joined.below} spokenTexts={spokenTexts(shown, items, row.index)} sources={sourcesOf(items, row.index)} writing={running && isLast} working={isLast && !streams ? working : null} />
-                {time && <ReplyTimeLine time={time} />}
+                <ItemView item={shown} scope={contact.id} agentName={agentName} joinsAbove={joined.above} joinsBelow={joined.below} spokenTexts={spokenTexts(shown, items, row.index)} sources={sourcesOf(items, row.index)} writing={running && isLast} />
+                {time && !run && <ReplyTimeLine time={time} />}
               </div>
             )}
           </>
@@ -266,7 +303,9 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
   }
 
   const arrival = [items.length, running ? 1 : 0, waitingKey, thread.state.live.todos.length > 0 ? 1 : 0, thread.state.live.helpers.length > 0 ? 1 : 0, outbox.length].join('|')
-  const sent = useMemo(() => items.filter((item) => item.content.kind === 'user').length, [items])
+  const written = useMemo(() => items.filter((item) => item.content.kind === 'user').length, [items])
+  // One waiting offline counts from the start, as in a room: writing it brings the end into view, and its going doesn't.
+  const sent = written + outbox.length
   const received = useMemo(() => receivedCount(items), [items])
 
   const header = (
@@ -282,6 +321,7 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
       <MediaContext.Provider value={media}>
         <WidgetContext.Provider value={widgets}>
           <ChatContactContext.Provider value={contact}>
+            <OpenedRunsContext.Provider value={openedRuns}>
             <BotDirectoryContext.Provider value={directory}>
               <WaitingAsksContext.Provider value={waitingAsks}>
                 {/* Your bubbles take the colour of this Bot's Send button (`.bot-chat` in styles.css). */}
@@ -289,6 +329,7 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
                   <Transcript
                     items={items}
                     load={load}
+                    placeKey={`${gateway.id}/${contact.id}`}
                     rows={(start) => [...transcriptRows(items, cardsAt, start, exchanges, showsTools), ...(outbox.length > 0 ? [{ kind: 'outbox', id: -3 } as const] : [])]}
                     renderRow={renderRow}
                     datedItems={datedItems}
@@ -310,6 +351,7 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
                 {pictures.viewer}
               </WaitingAsksContext.Provider>
             </BotDirectoryContext.Provider>
+            </OpenedRunsContext.Provider>
           </ChatContactContext.Provider>
         </WidgetContext.Provider>
       </MediaContext.Provider>

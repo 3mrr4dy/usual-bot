@@ -18,8 +18,10 @@ import { cn } from '@/lib/utils'
 import { useArrivalMotion } from '@/features/thread/arrivalMotion'
 import { dateLabels } from '@/features/thread/dateLabels'
 import { foundAnnouncement } from '@/features/thread/announcements'
+import { useOutUnderName } from '@/features/shell/underName'
 import { FindMarkBar } from '@/features/thread/ChatFindBars'
 import { NewMessagesPill, useNewBelow } from '@/features/thread/NewMessagesPill'
+import { keepPlace, keptPlace } from '@/features/thread/keptPlaces'
 import { useReadingPlace } from '@/features/thread/readingPlace'
 import { type Row, newestPage, showingEarlier, windowStart } from '@/features/thread/transcriptRows'
 
@@ -27,6 +29,8 @@ export interface TranscriptProps {
   items: readonly TranscriptItem[]
   /** A reloaded transcript numbers its items afresh, so it starts over at the newest message. */
   load: number
+  /** Names the chat, to come back to where you were reading in it (`keptPlaces`). */
+  placeKey: string
   /** The rows to show from `start`: `transcriptRows` with the conversation's cards and exchanges. */
   rows: (start: number) => Row[]
   /** One row's view. `dates` are the labels above the items that get one. */
@@ -52,7 +56,7 @@ export interface TranscriptProps {
 /** What the newest item says: its ID is another one in each copy of the transcript. */
 const endOf = (items: readonly TranscriptItem[]) => JSON.stringify(items[items.length - 1]?.content ?? null)
 
-export function Transcript({ items, load, rows, renderRow, datedItems, newLine, target, onJumped, arrival, sent, received = 0, header, label }: TranscriptProps) {
+export function Transcript({ items, load, placeKey, rows, renderRow, datedItems, newLine, target, onJumped, arrival, sent, received = 0, header, label }: TranscriptProps) {
   const reduced = useReducedMotion()
   /** Whether the end glides as the column grows (`useReadingPlace`). */
   const glides = useRef(false)
@@ -68,7 +72,7 @@ export function Transcript({ items, load, rows, renderRow, datedItems, newLine, 
   const [firstId, setFirstId] = useState<number | null>(() => newestPage(items))
   const [highlighted, setHighlighted] = useState<number | null>(null)
   /** The message a jump went to, kept in what's built after the jump is let go. */
-  const [kept, setKept] = useState<number | null>(null)
+  const [kept, setKept] = useState<number | null>(() => (target === null ? (keptPlace(placeKey, load, items)?.item ?? null) : null))
   const [hasNew, setHasNew] = useState(false)
   const keep = useRef<{ height: number; top: number } | null>(null)
   const topSentinel = useRef<HTMLDivElement>(null)
@@ -79,10 +83,20 @@ export function Transcript({ items, load, rows, renderRow, datedItems, newLine, 
   // is the same chat with more above, so reading further up you stay as far from its end.
   const empty = items.length === 0
   const endBefore = useRef<string | null>(null)
+  const openedAt = useRef(load)
   const { place: readingPlace, contentRef } = useReadingPlace(stick, { load, reduced, glides, onGrowthBelow: () => setHasNew(true) })
   useLayoutEffect(() => {
     const first = newestPage(items)
     const scroller = stick.scrollRef.current
+    // Opened again where you were reading: the message is among those built (`kept`).
+    const place = load === openedAt.current && kept !== null ? keptPlace(placeKey, load, items) : null
+    const row = place && scroller?.querySelector(`[data-row-id="${place.item}"]`)
+    if (place && row && scroller) {
+      stick.stopScroll()
+      scroller.scrollTop += row.getBoundingClientRect().top - scroller.getBoundingClientRect().top - place.offset
+      if (place.moved) setHasNew(true)
+      return
+    }
     const reads = !stick.state.isAtBottom && !empty && endBefore.current === endOf(items)
     setFirstId(first)
     setKept(null)
@@ -97,6 +111,9 @@ export function Transcript({ items, load, rows, renderRow, datedItems, newLine, 
   useLayoutEffect(() => {
     endBefore.current = endOf(items)
   }, [items])
+  const leaving = useRef(() => {})
+  leaving.current = () => keepPlace(placeKey, load, items, stick.state.isAtBottom ? null : stick.scrollRef.current)
+  useLayoutEffect(() => () => leaving.current(), [])
 
   // The conversation follows its end as the space under the header changes too: the message box
   // grows with what floats above it (the goal, the queue), which would otherwise hide the newest lines.
@@ -115,12 +132,12 @@ export function Transcript({ items, load, rows, renderRow, datedItems, newLine, 
     return () => observer.disconnect()
   }, [stick.scrollRef, stickState])
 
-  // Your message brings the end back into view; the ones in earlier history that loads don't.
+  // Your message brings the end back into view (`useArrivalMotion` moves the conversation there); the ones in earlier history that loads don't.
   const sentBefore = useRef({ sent, load })
   useEffect(() => {
-    if (sent > sentBefore.current.sent && load === sentBefore.current.load) void stick.scrollToBottom(reduced ? 'instant' : 'smooth')
+    if (sent > sentBefore.current.sent && load === sentBefore.current.load) void stick.scrollToBottom('instant')
     sentBefore.current = { sent, load }
-  }, [sent, load, stick, reduced])
+  }, [sent, load, stick])
 
   // Something arrived while you read further up: the way back gets a dot.
   const arrivalBefore = useRef(arrival)
@@ -187,6 +204,25 @@ export function Transcript({ items, load, rows, renderRow, datedItems, newLine, 
     const timer = setTimeout(() => setHighlighted(null), 2500)
     return () => clearTimeout(timer)
   }, [highlighted])
+  // Long messages and pictures above it take their height just after they're built: it stays in the middle until then, unless you scroll.
+  useEffect(() => {
+    const scroller = stick.scrollRef.current
+    const content = stick.contentRef.current
+    if (highlighted === null || !scroller || !content) return
+    const observer = new ResizeObserver(() => scroller.querySelector(`[data-row-id="${highlighted}"]`)?.scrollIntoView({ block: 'center', behavior: 'instant' }))
+    observer.observe(content)
+    const stop = new AbortController()
+    const settle = () => {
+      observer.disconnect()
+      stop.abort()
+    }
+    for (const event of ['wheel', 'touchmove', 'pointerdown', 'keydown']) scroller.addEventListener(event, settle, { passive: true, signal: stop.signal })
+    const timer = setTimeout(settle, 800)
+    return () => {
+      clearTimeout(timer)
+      settle()
+    }
+  }, [highlighted, stick.scrollRef, stick.contentRef])
 
   const shown = rows(start)
   useArrivalMotion({
@@ -200,10 +236,10 @@ export function Transcript({ items, load, rows, renderRow, datedItems, newLine, 
     glideToEnd: () => void stick.scrollToBottom('smooth')
   })
   return (
-    // On a wide page it reaches up behind the chat's name (`--chat-header-overlap`, chatHeader.css) and starts below it. `isolate` keeps a row's own layers under the bar.
+    // It reaches up behind the chat's name (`--chat-header-overlap`, chatHeader.css) and starts below it. `isolate` keeps a row's own layers under the bar.
     <div className="relative isolate top-[calc(-1*var(--chat-header-overlap,0px))] h-[calc(100%+var(--chat-header-overlap,0px))] min-h-0">
-      <div ref={stick.scrollRef} role="log" aria-label={label} aria-live="off" tabIndex={-1} className="thin-scroll h-full overflow-x-hidden overflow-y-auto scroll-pt-(--chat-header-overlap,0px) outline-none [overflow-anchor:none]">
-        <div ref={contentRef} className="mx-auto flex w-full max-w-(--column-max) flex-col gap-4 px-4 pt-[calc(16px+var(--chat-header-overlap,0px))] pb-6 max-[699.98px]:px-3">
+      <div ref={stick.scrollRef} role="log" aria-label={label} aria-live="off" tabIndex={-1} className="thin-scroll h-full overflow-x-hidden overflow-y-auto scroll-pt-[calc(var(--chat-header-overlap,0px)+var(--chat-bars,0px))] outline-none [overflow-anchor:none]">
+        <div ref={contentRef} className="mx-auto flex w-full max-w-(--column-max) flex-col gap-4 px-4 pt-[calc(16px+var(--chat-header-overlap,0px)+var(--chat-bars,0px))] pb-6 max-[699.98px]:px-3">
           <div ref={topSentinel} aria-hidden="true" className="h-px" />
           {start === 0 && header}
           {shown.map((row) => {
@@ -220,7 +256,7 @@ export function Transcript({ items, load, rows, renderRow, datedItems, newLine, 
           })}
         </div>
       </div>
-      <div aria-hidden="true" className="edge-scrim-top pointer-events-none absolute inset-x-0 top-0 h-[calc(16px+var(--chat-header-overlap,0px))]" />
+      <div aria-hidden="true" className="edge-scrim-top pointer-events-none absolute inset-x-0 top-0 h-[calc(16px+var(--chat-header-overlap,0px)+var(--chat-bars,0px))]" />
       {/* Above the fade behind the bars and the message box. */}
       {offersWayBack && newBelow.count > 0 && (
         <div className="pointer-events-none absolute inset-x-0 bottom-7 flex justify-center">
@@ -253,23 +289,19 @@ export function Transcript({ items, load, rows, renderRow, datedItems, newLine, 
   )
 }
 
-/** The NEW line above the first reply you hadn't read when you opened the chat or room. */
+/** A quiet label above the first reply you hadn't read when you opened the chat or room. */
 export function NewMessagesLine() {
   return (
-    <div role="heading" aria-level={3} aria-label="New messages" className="flex items-center gap-3 pt-2">
-      <span className="h-px flex-1 bg-new-line/60" />
-      <span aria-hidden="true" className="text-[12px] font-semibold tracking-[0.6px] text-new-line uppercase">
-        New
-      </span>
-      <span className="h-px flex-1 bg-new-line/60" />
-    </div>
+    <h3 className="pt-2 pb-1 text-center text-[12px] font-normal text-secondary-ink">
+      New messages
+    </h3>
   )
 }
 
 /** A date between messages. */
 export function DateLabel({ text }: { text: string }) {
   return (
-    <h3 className="w-full pt-2 text-center text-[12px] font-normal text-secondary-ink">
+    <h3 ref={useOutUnderName()} data-date-label="" className="w-full pt-2 pb-3 text-center text-[12px] font-normal text-secondary-ink">
       {text}
     </h3>
   )

@@ -102,7 +102,7 @@ describe('on the page', () => {
     thread.state.beginTurn()
     say('First words')
     const drawn = vi.fn()
-    act(() => root.render(<StreamingReply thread={thread} agentName="Scout" joinsAbove={false} working={{ text: 'Typing…' }} onDrawn={drawn} />))
+    act(() => root.render(<StreamingReply thread={thread} agentName="Scout" joinsAbove={false} streams working={{ text: 'Thinking…' }} steps={null} still={false} onDrawn={drawn} />))
     expect(page.textContent).toBe('First words')
     const bubble = page.querySelector('.bubble-incoming')
 
@@ -117,6 +117,39 @@ describe('on the page', () => {
     expect(page.textContent).toBe('First words and then quite a few more words arrive together')
     expect(page.querySelector('.bubble-incoming')).toBe(bubble)
     expect(drawn).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps one line from sending to the last tool, then the reply takes its place', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const thread = { state: new ThreadState(), streaming: new StreamSignal() }
+    const draw = (props: Partial<Parameters<typeof StreamingReply>[0]>) =>
+      act(() =>
+        root.render(<StreamingReply thread={thread} agentName="Scout" joinsAbove={false} streams={false} working={{ text: 'Thinking…' }} steps={null} still={false} onDrawn={() => undefined} {...props} />)
+      )
+    const wait = (time: number) => act(() => vi.advanceTimersByTime(time))
+    const said = () => page.querySelector('[role=status]')?.textContent
+    const steps = [{ id: 'a', name: 'terminal', context: 'npm test', state: 'running' as const }]
+
+    draw({})
+    const line = page.querySelector('.working-row')
+    draw({ working: { text: 'Running a command', target: 'npm test' }, steps })
+    wait(500)
+    expect(said()).toBe('Running a commandnpm test')
+    // A gap between two tools doesn't flash another word.
+    draw({ steps })
+    wait(300)
+    draw({ working: { text: 'Reading', target: 'notes.md' }, steps })
+    wait(500)
+    expect(said()).toBe('Readingnotes.md')
+    expect(page.querySelector('.working-row')).toBe(line)
+
+    thread.state.beginTurn()
+    thread.state.apply({ type: 'message.delta', session_id: 's', payload: { text: 'All good.' } } as never)
+    draw({ streams: true, steps })
+    for (let turn = 0; turn < 20; turn++) frame()
+    expect(page.querySelector('.bubble-incoming')?.textContent).toBe('All good.')
+    expect(page.querySelector('[role=status]')).toBeNull()
+    vi.useRealTimers()
   })
 
   it('leaves only the message that replaces a drawn reply still', () => {

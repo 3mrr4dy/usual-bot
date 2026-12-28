@@ -3,14 +3,14 @@
  * `sidebarFooter`, `sidebarToolbar`, `resizeEdge`, `newButton`, `pluginsButton`).
  *
  * The chats on the left of a wide page: Sidebar toggle, Search, Filter and New at the top; the list; then
- * the update notes, the gateway's status, Library, Plugins, Routines and Settings at the foot. Drag its edge to resize
- * it; narrower than a list fits, it's the rail of avatars, with its buttons stacked at the foot.
+ * the update notes, the gateway in use, Apps and Settings at the foot. Drag its edge to resize it;
+ * narrower than a list fits, it's the rail of avatars, with its buttons stacked at the foot and
+ * Settings in the gateway's menu.
  */
-import { PanelLeft, Plus, Puzzle, Search, Settings, UserPlus, Users } from 'lucide-react'
-import { type PointerEvent as ReactPointerEvent, useLayoutEffect, useRef } from 'react'
+import { PanelLeft, Plus, Search, Settings } from 'lucide-react'
+import { type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, useLayoutEffect, useRef, useState } from 'react'
 import { IconButton } from '@/components/IconButton'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { emptyListText, offersTryAgain } from '@/gateway/linkStatus'
 import { withShortcut } from '@/features/shell/keyboard'
@@ -18,12 +18,14 @@ import { useShellNavigation } from '@/features/shell/navigation'
 import { useShell } from '@/features/shell/ShellContext'
 import { UpdateNotices } from '@/features/shell/UpdateBanner'
 import type { UpdateWatch } from '@/features/shell/updates'
+import { AppsMenu } from '@/features/sidebar/AppsMenu'
 import { ContactList } from '@/features/sidebar/ContactList'
-import { LibraryButton } from '@/features/library/LibraryView'
 import { GatewayStatusButton } from '@/features/sidebar/GatewayStatusButton'
 import { FilterButton } from '@/features/sidebar/SidebarFilter'
-import { RoutinesButton } from '@/features/routines/RoutinesButton'
-import { dragged, settledWidth } from '@/features/sidebar/sidebarWidth'
+import { useScrollEdges } from '@/features/sidebar/scrollEdges'
+import { playMode, takeMode } from '@/features/sidebar/sidebarMotion'
+import { dragged, maxWidth, railWidth } from '@/features/sidebar/sidebarWidth'
+import { Snapshot } from '@/features/sidebar/Snapshot'
 import { useWorthDoingCount, WorthDoingMark } from '@/features/settings/gateway/WorthDoingRow'
 import type { AppModel } from '@/model/AppModel'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
@@ -31,13 +33,16 @@ import { useUnreadOnly } from '@/model/sidebar/unread'
 import { cn } from '@/lib/utils'
 import './sidebar.css'
 
+/** Out of sight until the sidebar is pointed at or has the focus; always there on a touch screen, or with its menu open. */
+const onPointing =
+  'pointer-fine:opacity-0 group-hover/sidebar:opacity-100 group-focus-within/sidebar:opacity-100 aria-expanded:opacity-100 motion-safe:transition-opacity motion-safe:duration-150'
+
 export interface SidebarWidthControl {
   /** The width the sidebar shows at. */
   width: number
   isRail: boolean
   /** The window leaves room for the full list beside the chat, so Expand Sidebar can do something. */
   canLeaveRail: boolean
-  isDragging: boolean
   drag(width: number | null): void
   settle(width: number): void
 }
@@ -66,6 +71,7 @@ export function Sidebar({
   const contacts = gateway.sidebarContacts
   const filtering = useUnreadOnly().on
   const aside = useRef<HTMLElement>(null)
+  const edges = useScrollEdges()
   // Collapse and Expand are two buttons in two places: the keyboard's focus goes from one to the other.
   const refocus = useRef(false)
   const toggle = () => {
@@ -78,44 +84,28 @@ export function Sidebar({
     aside.current?.querySelector<HTMLElement>('[data-sidebar-toggle]')?.focus({ preventScroll: true })
   }, [isRail])
 
-  const settings = (
-    <IconButton
-      look="plain"
-      label="Settings"
-      tip={withShortcut('Settings', 'settings')}
-      icon={Settings}
-      onClick={() => navigation.openSettings()}
-      badge={<WorthDoingMark count={worthDoing} className="absolute top-1 right-1" />}
-      aria-description={worthDoing > 0 ? `${worthDoing} ${worthDoing === 1 ? 'thing' : 'things'} worth doing in Settings › Gateway` : undefined}
-    />
-  )
-
   return (
     <aside
       ref={aside}
       aria-label="Chats"
       data-mode={isRail ? 'rail' : 'list'}
-      className={cn(
-        'sidebar-shell relative h-full shrink-0 border-e border-border bg-window',
-        !size.isDragging && 'motion-safe:transition-[width] motion-safe:duration-300 motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)]'
-      )}
+      className="sidebar-shell group/sidebar relative h-full shrink-0 border-e border-border bg-window"
       style={{ width: size.width }}
     >
+      <Snapshot stamp={isRail ? 'rail' : 'list'} take={() => takeMode(aside.current)} play={(before) => playMode(aside.current, before)} />
       <div className="h-full overflow-clip">
-        {/* Its final width from the start, less the border. */}
-        <div className="sidebar-contents flex h-full flex-col" style={{ width: size.width - 1 }}>
-          {isRail ? (
-            <div className="h-2 shrink-0" />
-          ) : (
-            <div className="flex h-[54px] shrink-0 items-center justify-end gap-0.5 px-2.5">
-              <IconButton look="plain" size={32} label="Collapse Sidebar" tip={withShortcut('Collapse Sidebar', 'toggleSidebar')} icon={PanelLeft} onClick={toggle} data-sidebar-toggle="" />
-              <IconButton look="plain" size={32} label="Search" tip={withShortcut('Search', 'search')} icon={Search} onClick={() => shell.setPalette(true)} />
-              <FilterButton gateway={gateway} />
-              <NewButton gateway={gateway} />
+        {/* Its final width from the start, less the border: the moving edge uncovers it and nothing reflows on the way. */}
+        <div className="flex h-full flex-col" style={{ width: size.width - 1 }}>
+          {!isRail && (
+            <div data-words="" className="flex h-[58px] shrink-0 items-center gap-2 px-3">
+              <IconButton look="plain" label="Collapse Sidebar" tip={withShortcut('Collapse Sidebar', 'toggleSidebar')} icon={PanelLeft} onClick={toggle} data-sidebar-toggle="" className={onPointing} />
+              <FilterButton gateway={gateway} size={36} className={cn('me-auto', !filtering && onPointing)} />
+              <IconButton label="Search" tip={withShortcut('Search', 'search')} icon={Search} onClick={() => shell.setPalette(true)} />
+              <NewButton look="round" size={36} />
             </div>
           )}
 
-          <nav aria-label="Chat list" className="thin-scroll min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
+          <nav ref={edges} aria-label="Chat list" className="thin-scroll scroll-edges min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
             {contacts.length ? (
               <ContactList
                 gateway={gateway}
@@ -139,28 +129,32 @@ export function Sidebar({
 
           {isRail ? (
             // In a short window the buttons scroll too, so the chats keep half of it.
-            <footer className="thin-scroll flex max-h-1/2 shrink-0 flex-col items-center gap-1 overflow-x-hidden overflow-y-auto py-2 *:shrink-0">
-              {size.canLeaveRail && <IconButton look="plain" label="Expand Sidebar" tip={withShortcut('Expand Sidebar', 'toggleSidebar')} icon={PanelLeft} onClick={toggle} data-sidebar-toggle="" />}
-              <NewButton gateway={gateway} size={36} rail />
-              <IconButton look="plain" label="Search" tip={withShortcut('Search', 'search')} icon={Search} onClick={() => shell.setPalette(true)} />
+            <footer data-words="" className="thin-scroll flex max-h-1/2 shrink-0 flex-col items-center gap-1 overflow-x-hidden overflow-y-auto pt-2 pb-3.5 *:shrink-0">
+              {size.canLeaveRail && <IconButton look="plain" label="Expand Sidebar" tip={withShortcut('Expand Sidebar', 'toggleSidebar')} tipSide="right" icon={PanelLeft} onClick={toggle} data-sidebar-toggle="" />}
+              <NewButton size={36} rail />
+              <IconButton look="plain" label="Search" tip={withShortcut('Search', 'search')} tipSide="right" icon={Search} onClick={() => shell.setPalette(true)} />
               {/* The rail has no Unread Only bar, so a filter that's on shows here, with its way out. */}
               {filtering && <FilterButton gateway={gateway} size={36} />}
-              <LibraryButton gateway={gateway} look="plain" />
-              <PluginsButton gateway={gateway} onClick={() => navigation.openSettings('plugins')} />
-              {/* Expand Sidebar leads to Routines; without it, it's here. */}
-              {!size.canLeaveRail && <RoutinesButton gateway={gateway} look="plain" />}
+              <AppsMenu gateway={gateway} side="right" />
               <UpdateNotices watch={watch} compact />
-              {settings}
+              <GatewayStatusButton app={app} gateway={gateway} rail worthDoing={worthDoing} />
             </footer>
           ) : (
-            <footer className="flex shrink-0 flex-col gap-2 px-2.5 pt-2 pb-[9px]">
+            <footer data-words="" className="flex shrink-0 flex-col gap-2 px-2.5 pt-2 pb-2.5">
               <UpdateNotices watch={watch} />
               <div className="flex items-center gap-1">
                 <GatewayStatusButton app={app} gateway={gateway} />
-                <LibraryButton gateway={gateway} look="plain" />
-                <PluginsButton gateway={gateway} onClick={() => navigation.openSettings('plugins')} />
-                <RoutinesButton gateway={gateway} look="plain" />
-                {settings}
+                <AppsMenu gateway={gateway} />
+                <IconButton
+                  look="plain"
+                  label="Settings"
+                  tip={worthDoing > 0 ? `Settings: ${worthDoingWords(worthDoing)}` : withShortcut('Settings', 'settings')}
+                  tipSide="top"
+                  icon={Settings}
+                  onClick={() => navigation.openSettings()}
+                  badge={<WorthDoingMark count={worthDoing} className="absolute top-[7px] right-[7px] size-1.5" />}
+                  aria-description={worthDoing > 0 ? `${worthDoingWords(worthDoing)} in Settings › Gateway` : undefined}
+                />
               </div>
             </footer>
           )}
@@ -172,57 +166,29 @@ export function Sidebar({
   )
 }
 
-/** The +: New Bot and New Room. A room seats two Bots or more. */
-export function NewButton({ gateway, look = 'plain', size = 32, rail = false }: { gateway: GatewayModel; look?: 'plain' | 'round'; size?: number; rail?: boolean }) {
-  const shell = useShell()
-  const bots = gateway.contacts.filter((contact) => contact.kind === 'agent').length + gateway.hiddenBots.length
-  return (
-    <DropdownMenu>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              aria-label="New Bot or Room"
-              className={cn(
-                'inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full text-ink outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
-                look === 'round' ? 'bg-floating shadow-float hover:bg-selection' : 'text-secondary-ink hover:bg-selection hover:text-ink'
-              )}
-              style={{ width: size, height: size }}
-            >
-              <Plus className="size-[18px]" strokeWidth={1.75} aria-hidden="true" />
-            </button>
-          </DropdownMenuTrigger>
-        </TooltipTrigger>
-        <TooltipContent side={rail ? 'right' : 'bottom'}>New Bot or Room</TooltipContent>
-      </Tooltip>
-      <DropdownMenuContent side={rail ? 'right' : 'bottom'} align="end" className="min-w-44 bg-floating shadow-float">
-        <DropdownMenuItem onSelect={shell.newBot}>
-          <UserPlus aria-hidden="true" />
-          New Bot…
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={shell.newRoom} disabled={bots < 2}>
-          <Users aria-hidden="true" />
-          New Room…
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
+const worthDoingWords = (count: number) => `${count} ${count === 1 ? 'thing' : 'things'} worth doing`
 
-/** Plugins: the Usual Bot plugin, and a Bot's browser and computer. A dot when the gateway's plugin can be updated. */
-function PluginsButton({ gateway, onClick }: { gateway: GatewayModel; onClick: () => void }) {
-  const needsUpdate = gateway.plugin.needsUpdate
+/** The +: opens New Bot at once, which has a way to New Room. */
+export function NewButton({ look = 'plain', size = 32, rail = false }: { look?: 'plain' | 'round'; size?: number; rail?: boolean }) {
+  const shell = useShell()
   return (
-    <IconButton
-      look="plain"
-      label="Plugins"
-      tip={needsUpdate ? 'Plugins: an update to the Usual Bot plugin is available' : 'Plugins: the Usual Bot plugin, and a Bot’s browser and computer'}
-      icon={Puzzle}
-      onClick={onClick}
-      aria-description={needsUpdate ? 'Update available' : undefined}
-      badge={needsUpdate ? <span aria-hidden="true" className="absolute right-[7px] bottom-[7px] size-2 rounded-full bg-needs-you-ink" /> : undefined}
-    />
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-label="New Bot or Room"
+          onClick={shell.newBot}
+          className={cn(
+            'inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full text-ink outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
+            look === 'round' ? 'bg-floating shadow-float hover:bg-selection' : 'text-secondary-ink hover:bg-selection hover:text-ink'
+          )}
+          style={{ width: size, height: size }}
+        >
+          <Plus className="size-[18px]" strokeWidth={1.75} aria-hidden="true" />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side={rail ? 'right' : 'bottom'}>New Bot or Room</TooltipContent>
+    </Tooltip>
   )
 }
 
@@ -242,32 +208,61 @@ export function EmptyList({ gateway, large = false }: { gateway: GatewayModel; l
   )
 }
 
-/** The sidebar's edge: drag it to resize. Let go narrower than a list fits and it settles on the rail. */
+/** How far an arrow key moves the edge. */
+const keyStep = 20
+
+/** The sidebar's edge: drag it, or move it with the arrow keys. Narrower than a list fits it's the rail; a double click goes between the two. */
 function ResizeEdge({ size }: { size: SidebarWidthControl }) {
+  const shell = useShell()
   const start = useRef<{ x: number; width: number; outward: 1 | -1 } | null>(null)
-  const current = useRef(size.width)
+  /** Where a drag has got to; `null` until it moves, so a click on the edge changes nothing. */
+  const current = useRef<number | null>(null)
+  const [held, setHeld] = useState(false)
+  // Right to left, the sidebar is on the right and its edge goes left to widen it.
+  const outward = (element: Element) => (getComputedStyle(element).direction === 'rtl' ? -1 : 1)
   const move = (event: ReactPointerEvent) => {
     if (!start.current) return
-    current.current = dragged(start.current.width, (event.clientX - start.current.x) * start.current.outward)
+    const by = (event.clientX - start.current.x) * start.current.outward
+    if (current.current === null && Math.abs(by) < 3) return
+    current.current = dragged(start.current.width, by)
     size.drag(current.current)
   }
   const end = () => {
     if (!start.current) return
-    const from = start.current.width
     start.current = null
+    setHeld(false)
     size.drag(null)
-    size.settle(settledWidth(current.current, from))
+    if (current.current !== null) size.settle(current.current)
+  }
+  const step = (event: ReactKeyboardEvent) => {
+    const by = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
+    if (!by || event.altKey || event.metaKey || event.ctrlKey) return
+    event.preventDefault()
+    const wider = by * outward(event.currentTarget) > 0
+    // One step crosses the gap between the rail and the narrowest list.
+    size.settle(size.isRail ? (wider ? dragged(size.width, 100) : railWidth) : wider ? dragged(size.width, keyStep) : size.width - keyStep)
   }
   return (
     <div
-      aria-hidden="true"
-      className="absolute top-0 -end-1 bottom-0 z-10 w-2 cursor-col-resize touch-none"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Sidebar width"
+      aria-valuemin={railWidth}
+      aria-valuemax={maxWidth}
+      aria-valuenow={Math.round(size.width)}
+      tabIndex={0}
+      className={cn(
+        'absolute top-0 -end-1 bottom-0 z-10 w-2 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0 after:end-[3px] after:w-[2px] after:bg-ink/25 after:opacity-0 after:transition-opacity after:duration-150 hover:after:opacity-100 hover:after:delay-150 focus-visible:after:bg-ring focus-visible:after:opacity-100',
+        held && 'after:opacity-100'
+      )}
+      onKeyDown={step}
+      onDoubleClick={shell.toggleSidebar}
       onPointerDown={(event) => {
         if (event.button !== 0) return
         event.currentTarget.setPointerCapture(event.pointerId)
-        // Right to left, the sidebar is on the right and its edge is dragged left to widen it.
-        start.current = { x: event.clientX, width: size.width, outward: getComputedStyle(event.currentTarget).direction === 'rtl' ? -1 : 1 }
-        current.current = size.width
+        start.current = { x: event.clientX, width: size.width, outward: outward(event.currentTarget) }
+        current.current = null
+        setHeld(true)
       }}
       onPointerMove={move}
       onPointerUp={end}

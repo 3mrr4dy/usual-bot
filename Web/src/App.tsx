@@ -54,7 +54,7 @@ export function App() {
   }, [])
 
   return (
-    <TooltipProvider delayDuration={500}>
+    <TooltipProvider>
       {app ? (
         <AppProvider app={app}>
           <Screen app={app} />

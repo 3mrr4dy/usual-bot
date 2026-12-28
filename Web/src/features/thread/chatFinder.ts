@@ -35,8 +35,6 @@ export class ChatFinder extends Observable {
   backLabel = ''
   /** A line saying a jump couldn't happen, for a moment. */
   notice: string | null = null
-  /** Which pin the pinned bar shows, from 0 (the one pinned last). */
-  pinShown = 0
 
   /** The chat's items as they are now; the conversation sets it. */
   items: () => readonly TranscriptItem[] = () => []
@@ -200,17 +198,6 @@ export class ChatFinder extends Observable {
     const item = pinItemId(pin, this.items())
     if (item === null) return this.say('That pinned message isn’t loaded here.')
     this.go(item)
-  }
-
-  showNextPin(count: number) {
-    this.pinShown = count === 0 ? 0 : (this.pinShown + 1) % count
-    this.changed()
-  }
-
-  resetPinShown() {
-    if (this.pinShown === 0) return
-    this.pinShown = 0
-    this.changed()
   }
 
   /** Says `text` for a few seconds, and to screen readers. */

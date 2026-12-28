@@ -1,11 +1,11 @@
 /**
  * Port of the shared parts of UsualUI/Profile/ProfilePanel.swift (`ProfileForm`,
  * `ProfileSectionHeader`, `ProfileLoading`, `ProfileFailure`): a profile page is a column of
- * grouped cards, each under a small grey title with the page's main action (New Routine, New App)
- * as a bare icon at its end.
+ * grouped cards, their rows with no lines between them, each under a small grey title with the
+ * page's main action (New Routine, New App) as a bare icon at its end.
  */
-import { LoaderCircle, type LucideIcon } from 'lucide-react'
-import { type ReactNode, useId, useState } from 'react'
+import { ChevronRight, LoaderCircle, type LucideIcon } from 'lucide-react'
+import { type ComponentProps, type ReactNode, useId, useState } from 'react'
 import '@/components/ui/sheets.css'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
@@ -25,7 +25,7 @@ export function ProfileSection({
   children,
   plain = false
 }: {
-  title?: string
+  title?: ReactNode
   /** The page's main action, as a bare icon: `SectionAction`. */
   action?: ReactNode
   footer?: ReactNode
@@ -37,7 +37,7 @@ export function ProfileSection({
   return (
     <section aria-labelledby={title ? id : undefined} className="flex flex-col gap-1.5">
       {(title || action) && (
-        <div className="flex min-h-7 items-center gap-2 px-1">
+        <div className="flex min-h-6 items-center gap-2 px-3.5">
           {title && (
             <h3 id={id} className="min-w-0 flex-1 text-[13px] leading-snug font-normal text-secondary-ink">
               {title}
@@ -47,9 +47,9 @@ export function ProfileSection({
         </div>
       )}
       {children !== undefined && children !== null && children !== false && (
-        <div className={cn(plain ? '' : 'flex flex-col divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface')}>{children}</div>
+        <div className={cn(plain ? '' : 'flex flex-col overflow-hidden rounded-xl border border-border bg-surface py-1')}>{children}</div>
       )}
-      {footer && <div className="px-1 text-[12px] leading-snug text-secondary-ink">{footer}</div>}
+      {footer && <div className="px-3.5 text-[12px] leading-snug text-secondary-ink">{footer}</div>}
     </section>
   )
 }
@@ -68,9 +68,37 @@ export function SectionAction({ label, icon: Icon, onClick, disabled }: { label:
   )
 }
 
+/** A row that does something or opens a page: its name first, what's there at the end. */
+export function ProfileButton({
+  icon: Icon,
+  children,
+  value,
+  opens = false,
+  destructive = false,
+  className,
+  ...props
+}: Omit<ComponentProps<'button'>, 'value'> & { icon?: LucideIcon; value?: ReactNode; /** It opens a page, so a chevron ends it. */ opens?: boolean; destructive?: boolean }) {
+  return (
+    <button
+      type="button"
+      className={cn(
+        'flex min-h-10 w-full cursor-pointer items-center gap-3 px-3.5 py-2 text-left text-[14px] text-ink outline-none transition-colors duration-100 hover:bg-selection focus-visible:bg-selection focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset active:bg-selection disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent pointer-coarse:min-h-11',
+        destructive && 'text-danger',
+        className
+      )}
+      {...props}
+    >
+      {Icon && <Icon className={cn('size-[17px] shrink-0', !destructive && 'text-secondary-ink')} strokeWidth={1.75} aria-hidden="true" />}
+      <span className="min-w-0 flex-1 truncate">{children}</span>
+      {value !== undefined && value !== null && <span className="max-w-[55%] truncate text-secondary-ink">{value}</span>}
+      {opens && <ChevronRight className="-ml-1 size-3.5 shrink-0 text-secondary-ink" aria-hidden="true" />}
+    </button>
+  )
+}
+
 /** One row inside a section's card. */
 export function ProfileRow({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn('flex min-h-11 items-center gap-3 px-3.5 py-2.5 text-[14px] text-ink', className)}>{children}</div>
+  return <div className={cn('flex min-h-10 items-center gap-3 px-3.5 py-2 text-[14px] text-ink pointer-coarse:min-h-11', className)}>{children}</div>
 }
 
 /** Words in a card, such as "No routines yet." */
@@ -80,6 +108,15 @@ export function ProfileNote({ children, tone = 'secondary' }: { children: ReactN
       className={cn('px-3.5 py-2.5 text-[13.5px] leading-snug', tone === 'danger' ? 'text-danger' : tone === 'ink' ? 'text-ink' : 'text-secondary-ink')}
       role={tone === 'danger' ? 'alert' : undefined}
     >
+      {children}
+    </p>
+  )
+}
+
+/** A line under a field: what's wrong with it, or a word about it. */
+export function FieldNote({ children, id, tone = 'secondary' }: { children: ReactNode; id?: string; tone?: 'secondary' | 'danger' }) {
+  return (
+    <p id={id} role={tone === 'danger' ? 'alert' : undefined} className={cn('px-3.5 text-[12.5px] leading-snug [overflow-wrap:anywhere]', tone === 'danger' ? 'text-danger' : 'text-secondary-ink')}>
       {children}
     </p>
   )

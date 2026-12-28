@@ -1,24 +1,22 @@
 /**
  * Port of UsualUI/Screen/ComputerAskCard.swift and UsualUI/Thread/AllowedInChat.swift: two things
- * that sit above a chat's message box. Registered with the composer when this module loads, at
+ * the row above a chat's message box opens. Registered with the composer when this module loads, at
  * Composer.swift's places on the Mac: the computer card first of all (-10), the allowed line last (60).
  */
-import { Monitor, ShieldCheck, X } from 'lucide-react'
+import { LoaderCircle, Monitor, ShieldCheck } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { type ComposerAccessoryProps, registerAboveComposer } from '@/features/composer/accessories'
 import { chatPreferences, useChatPreferences } from '@/features/settings/chatPreferences'
-import { useShell } from '@/features/shell/ShellContext'
 import { useShellNavigation } from '@/features/shell/navigation'
 import { useModel } from '@/model/observable'
 import { useApp } from '@/model/react'
 import { mediaHub } from '@/model/screen/mediaHub'
 import { screenStill } from '@/model/screen/screenStill'
 import { ScreenStillPicture } from '@/features/screen/ComputerStill'
-import { CardButton } from '@/features/thread/cards/Card'
+import { CardActions, CardButton, CardHeader, CardNote, CardStatus } from '@/features/thread/cards/Card'
 
 /**
- * Over the message box when the Bot's newest reply asks you to do a step on its computer (sign in, a
+ * Opens over the message box when the Bot's newest reply asks you to do a step on its computer (sign in, a
  * code, a payment): the Bot's own sentence, and what to do. Hermes sends no event for this
  * (`computerAsk.ts`), and nothing on the gateway waits for the card. Like the Mac's, it shows a
  * still of the screen, so a gateway without `display.thumbnail` shows no card.
@@ -50,7 +48,6 @@ function ComputerReadiness({ gateway, contact, thread }: ComposerAccessoryProps)
 
 function ComputerAskCard({ gateway, contact, thread }: ComposerAccessoryProps) {
   const navigation = useShellNavigation()
-  const { isPhone } = useShell()
   const { screen, still } = useComputer({ gateway, contact })
   const [isFinishing, setIsFinishing] = useState(false)
   const online = gateway.linkState.isOnline || gateway.isDemo
@@ -73,76 +70,74 @@ function ComputerAskCard({ gateway, contact, thread }: ComposerAccessoryProps) {
   }
 
   return (
-    <section aria-label={`${agentName} needs you at its computer`} className="flex flex-col gap-2.5 rounded-[20px] bg-floating p-3 shadow-float">
-      <div className="flex min-w-0 items-start gap-3">
-        {still && (
-          <button
-            type="button"
-            tabIndex={-1}
-            aria-hidden="true"
-            onClick={() => navigation.openScreen('computer')}
-            className="w-[116px] shrink-0 cursor-pointer rounded-xl"
-          >
-            <ScreenStillPicture still={still} height={72} />
-          </button>
+    // The panel it opens in is its surface.
+    <section aria-label={`${agentName} needs you at its computer`} className="flex flex-col">
+      <CardHeader icon={Monitor} title={`${agentName} needs you at its computer`}>
+        <CardNote>{ask.why}</CardNote>
+        {screen?.problem && (
+          <p role="alert" className="text-[13px] leading-5 text-danger">
+            {screen.problem}
+          </p>
         )}
-        <div className="flex min-w-0 flex-col gap-1">
-          <h3 className="flex items-center gap-2 text-[13.5px] font-medium text-ink">
-            <Monitor className="size-4 shrink-0 text-needs-you-ink" aria-hidden="true" />
-            {agentName} needs you at its computer
-          </h3>
-          <p className="line-clamp-3 text-[13px] text-secondary-ink">{ask.why}</p>
-          {screen?.problem && <p className="text-[12px] text-danger">{screen.problem}</p>}
-        </div>
-      </div>
-      <div className={isPhone ? 'flex flex-col gap-2' : 'flex flex-wrap justify-end gap-2'}>
-        <CardButton fill={isPhone} onClick={() => thread.skipComputerAsk()} aria-description={`Puts this away. Nothing is sent to ${agentName}.`}>
-          Skip
-        </CardButton>
+      </CardHeader>
+      {still && (
+        <button type="button" tabIndex={-1} aria-hidden="true" onClick={() => navigation.openScreen('computer')} className="mx-3.5 mb-3 w-fit cursor-pointer rounded-xl transition-opacity duration-100 hover:opacity-90">
+          <ScreenStillPicture still={still} height={132} />
+        </button>
+      )}
+      <CardActions
+        divided
+        start={
+          <CardButton onClick={() => thread.skipComputerAsk()} aria-description={`Puts this away. Nothing is sent to ${agentName}.`}>
+            Skip
+          </CardButton>
+        }
+      >
         {/* Says what it does: it sends a message, which starts a reply. */}
         <CardButton
-          fill={isPhone}
+          tone="soft"
           disabled={isFinishing || (!thread.canSend && !thread.isDemo) || !online}
           onClick={() => void finish()}
           aria-description="Hands the computer back if you have it, and sends “I’m done on your computer. Please carry on.”"
         >
+          {isFinishing && <LoaderCircle className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />}
           Tell {agentName} to Carry On
         </CardButton>
-        <CardButton prominent fill={isPhone} onClick={() => navigation.openScreen('computer')} aria-description={`Shows ${agentName}’s screen live, where you can take over`}>
+        <CardButton tone="primary" onClick={() => navigation.openScreen('computer')} aria-description={`Shows ${agentName}’s screen live, where you can take over`}>
           Open Screen
         </CardButton>
-      </div>
+      </CardActions>
+      {!online && <CardStatus tone="waiting">Reconnecting to the gateway. You can answer once it’s back.</CardStatus>}
     </section>
   )
 }
 
 /**
- * A line above the message box after “Allow in this chat”: what you allowed, so a wider allow isn't
- * forgotten once its card has gone. Clicking it opens What You've Allowed. There's no Turn off: Hermes
- * has no call to take a session approval back, so ✕ only hides the line, and that page can bring it back.
+ * What “Allow in this chat” let through, so a wider allow isn't forgotten once its card has gone.
+ * See All opens What You've Allowed. There's no Turn off: Hermes has no call to take a session
+ * approval back, so Hide only puts this away, and that page can bring it back.
  */
 export function AllowedInChat({ commands, hide, open }: { commands: readonly string[]; hide: () => void; open: () => void }) {
-  const listed = new Intl.ListFormat(undefined, { type: 'conjunction' }).format(commands.map((command) => `“${command}”`))
   return (
-    <div className="flex items-center gap-2 rounded-[18px] bg-floating py-1.5 pr-2 pl-3.5 shadow-float">
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <button type="button" onClick={open} className="flex min-w-0 flex-1 cursor-pointer items-baseline gap-2 rounded-md py-0.5 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
-            <ShieldCheck className="size-3.5 shrink-0 translate-y-0.5 text-secondary-ink" aria-hidden="true" />
-            <span className="line-clamp-2 min-w-0 text-[12.5px] [overflow-wrap:anywhere] text-ink">Allowed in this chat: {listed} and commands like it</span>
-          </button>
-        </TooltipTrigger>
-        <TooltipContent>Shows what you’ve allowed. Hermes keeps this until the chat starts over.</TooltipContent>
-      </Tooltip>
-      <button
-        type="button"
-        onClick={hide}
-        aria-label="Hide"
-        aria-description="Hides this line. What you allowed stays allowed, and listed."
-        className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-secondary-ink outline-none hover:bg-ink/8 hover:text-ink focus-visible:ring-[3px] focus-visible:ring-ring/50"
-      >
-        <X className="size-3.5" aria-hidden="true" />
-      </button>
+    <div className="flex flex-col">
+      <CardHeader icon={ShieldCheck} tinted={false} title="Allowed in this chat">
+        <CardNote>Commands like these run without asking until the chat starts over.</CardNote>
+      </CardHeader>
+      <ul>
+        {commands.map((command) => (
+          <li key={command} dir="ltr" className="card-part px-3.5 py-2 text-left font-mono text-[12.5px] leading-5 [overflow-wrap:anywhere] text-ink select-text">
+            {command}
+          </li>
+        ))}
+      </ul>
+      <CardActions divided>
+        <CardButton onClick={hide} aria-description="Hides this. What you allowed stays allowed, and listed.">
+          Hide
+        </CardButton>
+        <CardButton tone="soft" onClick={open}>
+          See All You’ve Allowed
+        </CardButton>
+      </CardActions>
     </div>
   )
 }

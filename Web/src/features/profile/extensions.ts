@@ -32,6 +32,8 @@ export interface ProfilePageExtension {
 
 export interface ProfileSectionExtension {
   id: string
+  /** Behind the profile's gear rather than on its first page. */
+  inSettings?: boolean
   /** Under the Bot's name and description, above the page rows. `open` opens a page of the profile. */
   render: (props: ProfilePageProps & { layout: 'panel' | 'page'; open?: (page: string) => void }) => ReactNode
 }

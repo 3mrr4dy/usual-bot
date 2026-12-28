@@ -16,28 +16,30 @@ import {
   ListFilter,
   MailOpen,
   Moon,
-  Search,
   PanelLeft,
   Plus,
+  Search,
   Server,
   Settings,
   Sun,
   UserPlus,
+  X,
   type LucideIcon
 } from 'lucide-react'
 import { useState } from 'react'
 import { ContactAvatar } from '@/components/avatar/AgentAvatar'
 import { Command, CommandGroup, CommandItem, CommandList, CommandShortcut } from '@/components/ui/command'
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { formatCombo, isAppleKeyboard, type ShortcutId, shortcutLabels, shortcuts } from '@/features/shell/keyboard'
 import { openLibrary } from '@/features/library/LibraryView'
 import { useShellNavigation, useShellRoute } from '@/features/shell/navigation'
 import { routeContactId } from '@/features/shell/routes'
 import { useShell } from '@/features/shell/ShellContext'
+import { Highlight } from '@/features/search/Highlight'
 import { SearchResults } from '@/features/search/SearchResults'
-import { contactMatches } from '@/features/sidebar/chatOrder'
 import { EarlierSessions } from '@/features/sidebar/EarlierSessions'
 import { findEarlierSessions } from '@/features/sidebar/EarlierSessionsSearch'
+import { useTools } from '@/features/shell/ChatTools'
 import { useLoadedFinder } from '@/features/thread/chatFinder'
 import { paletteChatActions } from '@/features/thread/chatMore'
 import { showEarlierChat } from '@/features/thread/NewChat'
@@ -51,6 +53,7 @@ import { useModel } from '@/model/observable'
 import { useThread } from '@/model/react'
 import { markAllRead, unreadOnly } from '@/model/sidebar/unread'
 import { appearance, type Appearance, setAppearance } from '@/theme/appearance'
+import { foldForSearch, searchWords } from '@/lib/arabicSearch'
 import { textDirection } from '@/lib/bidi'
 
 interface Action {
@@ -62,15 +65,27 @@ interface Action {
   run: () => void
 }
 
-/** The chats a palette search lists: newest first, by name or last message. */
+/** The chats a palette search lists: those with every word in their name or last message. Names first, then the newest. */
 export function paletteChats(contacts: Contact[], query: string): Contact[] {
-  return contacts.filter((contact) => contactMatches(contact, query)).sort((a, b) => (b.lastActive ?? 0) - (a.lastActive ?? 0))
+  const words = searchWords(query)
+  const rank = (contact: Contact) => {
+    const name = foldForSearch(contact.name)
+    return words.length && name.startsWith(words[0]) ? 0 : words.some((word) => name.includes(word)) ? 1 : 2
+  }
+  return contacts
+    .filter((contact) => holds(words, `${contact.name}\n${contact.preview ?? ''}`))
+    .sort((a, b) => rank(a) - rank(b) || (b.lastActive ?? 0) - (a.lastActive ?? 0))
 }
 
-/** Actions whose title has the search in it; all of them with none. */
+/** Actions whose title has every word of the search in it; all of them with none. */
 export function matchingActions<T extends { title: string }>(actions: T[], query: string): T[] {
-  const term = query.trim().toLocaleLowerCase()
-  return term ? actions.filter((action) => action.title.toLocaleLowerCase().includes(term)) : actions
+  const words = searchWords(query)
+  return actions.filter((action) => holds(words, action.title))
+}
+
+function holds(words: string[], text: string): boolean {
+  const folded = foldForSearch(text)
+  return words.every((word) => folded.includes(word))
 }
 
 export function CommandPalette({ app, gateway, numbers }: { app: AppModel; gateway: GatewayModel; numbers: Map<string, number> }) {
@@ -80,11 +95,12 @@ export function CommandPalette({ app, gateway, numbers }: { app: AppModel; gatew
       <DialogContent
         showCloseButton={false}
         aria-describedby={undefined}
-        className="top-[88px] w-[574px] max-w-[calc(100%-2rem)] translate-y-0 gap-0 overflow-hidden rounded-[20px] border-0 bg-floating p-0 shadow-float sm:max-w-[574px]"
+        // As long as its list, down to 16 from the window's edge; a phone's sheet is placed by sheets.css.
+        className="ui-palette top-4 flex max-h-[calc(100dvh-2rem)] w-[560px] translate-y-0 flex-col gap-0 overflow-hidden bg-floating p-0 sm:max-w-[560px]"
       >
         <DialogTitle className="sr-only">Search</DialogTitle>
         <DialogDescription className="sr-only">Search chats, messages and actions</DialogDescription>
-        {shell.palette && <PaletteBody app={app} gateway={gateway} numbers={numbers} close={() => shell.setPalette(false)} />}
+        <PaletteBody app={app} gateway={gateway} numbers={numbers} close={() => shell.setPalette(false)} />
       </DialogContent>
     </Dialog>
   )
@@ -98,6 +114,7 @@ function PaletteBody({ app, gateway, numbers, close }: { app: AppModel; gateway:
   const apple = isAppleKeyboard()
   const openId = routeContactId(route)
   const open = openId ? gateway.contact(openId) : null
+  const tools = useTools(gateway, open)
   const thread = useThread(open?.kind === 'agent' ? open.id : null)
   const finder = useLoadedFinder(open?.id ?? null)
   useModel(chatKeeps(gateway))
@@ -145,22 +162,23 @@ function PaletteBody({ app, gateway, numbers, close }: { app: AppModel; gateway:
     ...paletteChatActions(shell, gateway, open, thread, finder, {
       wide: !shell.isPhone, findKeys: keys('findInChat'), exportKeys: keys('exportChat'),
       sessionKeys: keys('sessions'), outlineKeys: keys('chatOutline'), newChatKeys: keys('newChat')
-    })
+    }),
+    ...tools.map((tool) => ({ id: `tool-${tool.title}`, title: tool.isOn ? tool.title : tool.label, icon: tool.icon, run: tool.open }))
   ]
 
   const chats = paletteChats(contacts, query)
   const shownActions = matchingActions(actions, query)
   const earlier = findEarlierSessions(gateway, byId.values(), query)
-  const term = query.trim()
+  const words = searchWords(query)
   const run = (action: () => void) => {
     close()
     action()
   }
 
   return (
-    <Command shouldFilter={false} loop className="rounded-none bg-transparent">
-      <div className="flex h-[52px] items-center gap-2.5 border-b border-border px-[18px]">
-        <Search className="size-4 shrink-0 text-secondary-ink" aria-hidden="true" />
+    <Command shouldFilter={false} loop label="Search" className="h-auto min-h-0 flex-1 bg-transparent">
+      <div className="flex h-[52px] shrink-0 items-center gap-3 px-[21px] max-sm:mt-2 max-sm:pe-2.5">
+        <Search className="size-[17px] shrink-0 text-secondary-ink" strokeWidth={1.75} aria-hidden="true" />
         <CommandPrimitive.Input
           autoFocus
           value={query}
@@ -169,33 +187,38 @@ function PaletteBody({ app, gateway, numbers, close }: { app: AppModel; gateway:
           placeholder="Search chats, messages and actions"
           className="h-full min-w-0 flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-secondary-ink"
         />
+        {/* A phone has no Esc, and its keyboard covers what's behind. */}
+        <DialogClose aria-label="Close" className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-secondary-ink outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:hidden">
+          <X className="size-[18px]" strokeWidth={1.75} aria-hidden="true" />
+        </DialogClose>
       </div>
-      <CommandList className="max-h-[400px] p-2">
+      {/* A long list fades out at the panel's end instead of cutting a row in two; the last row clears the fade. */}
+      <CommandList className="max-h-none min-h-0 flex-1 scroll-pb-5 mask-b-from-[calc(100%-20px)] px-2 pb-5">
         {chats.length > 0 && (
-          <CommandGroup heading={term ? 'Chats' : undefined} className="p-0">
+          <CommandGroup heading={words.length ? 'Chats' : 'Recent'} className="p-0">
             {chats.map((contact) => (
-              <CommandItem key={contact.id} value={`chat:${contact.id}`} onSelect={() => run(() => navigation.openContact(contact.id))} className="h-[50px] gap-3 rounded-[12px] px-2.5">
-                <ContactAvatar contact={contact} members={membersOf(contact)} size={32} showsStatus={false} />
-                <Row title={contact.name} detail={contact.preview} />
-                {numbers.has(contact.id) && <CommandShortcut>{formatCombo({ key: String(numbers.get(contact.id)), alt: true }, apple)}</CommandShortcut>}
+              <CommandItem key={contact.id} value={`chat:${contact.id}`} onSelect={() => run(() => navigation.openContact(contact.id))} className={paletteRow}>
+                <ContactAvatar contact={contact} members={membersOf(contact)} size={30} showsStatus={false} />
+                <Row title={contact.name} detail={contact.preview} words={words} />
+                {numbers.has(contact.id) && <CommandShortcut className="pointer-coarse:hidden">{formatCombo({ key: String(numbers.get(contact.id)), alt: true }, apple)}</CommandShortcut>}
               </CommandItem>
             ))}
           </CommandGroup>
         )}
         {shownActions.length > 0 && (
-          <CommandGroup heading={term ? 'Actions' : undefined} className="p-0">
+          <CommandGroup heading="Actions" className="p-0">
             {shownActions.map((action) => (
-              <CommandItem key={action.id} value={action.id} onSelect={() => run(action.run)} className="h-[50px] gap-3 rounded-[12px] px-2.5">
-                <span className="grid size-8 shrink-0 place-items-center text-secondary-ink">
+              <CommandItem key={action.id} value={action.id} onSelect={() => run(action.run)} className={paletteRow}>
+                <span className="grid size-[30px] shrink-0 place-items-center text-secondary-ink">
                   <action.icon className="size-[17px]" strokeWidth={1.75} aria-hidden="true" />
                 </span>
-                <Row title={action.title} detail={action.detail} />
-                {action.keys && <CommandShortcut className="tracking-normal">{action.keys}</CommandShortcut>}
+                <Row title={action.title} detail={action.detail} words={words} />
+                {action.keys && <CommandShortcut className="pointer-coarse:hidden">{action.keys}</CommandShortcut>}
               </CommandItem>
             ))}
           </CommandGroup>
         )}
-        <EarlierSessions results={earlier} onOpen={({ contact, chat }) => run(() => showEarlierChat(shell, gateway, contact, chat))} />
+        <EarlierSessions results={earlier} words={words} onOpen={({ contact, chat }) => run(() => showEarlierChat(shell, gateway, contact, chat))} />
         {/* It also says when nothing matches at all, as only it knows whether messages do. */}
         <SearchResults gatewayId={gateway.id} query={query} variant="palette" onOpen={close} nothingElse={!chats.length && !shownActions.length && !earlier.hits.length} />
       </CommandList>
@@ -203,11 +226,14 @@ function PaletteBody({ app, gateway, numbers, close }: { app: AppModel; gateway:
   )
 }
 
-function Row({ title, detail }: { title: string; detail?: string }) {
+/** One height for every kind of result. */
+const paletteRow = 'h-12 gap-3 px-2.5'
+
+function Row({ title, detail, words }: { title: string; detail?: string; words: string[] }) {
   return (
-    <span className="flex min-w-0 flex-1 flex-col gap-px text-left">
-      <span dir={textDirection(title)} className="truncate text-[14px] font-medium text-ink">{title}</span>
-      {detail && <span dir={textDirection(detail)} className="truncate text-[12.5px] text-secondary-ink">{detail}</span>}
+    <span className="flex min-w-0 flex-1 flex-col text-left">
+      <span dir={textDirection(title)} className="truncate text-[14px] leading-[19px] font-medium text-ink"><Highlight text={title} words={words} /></span>
+      {detail && <span dir={textDirection(detail)} className="truncate text-[12.5px] leading-[17px] text-secondary-ink"><Highlight text={detail} words={words} /></span>}
     </span>
   )
 }

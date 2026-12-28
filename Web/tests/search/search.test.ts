@@ -61,6 +61,12 @@ describe('message search', () => {
     expect(searcher.hits('cafe saturday')).toEqual([])
   })
 
+  it('finds Arabic however it was typed, and marks the whole word', () => {
+    const { searcher } = setUp([[agent('atlas', 1), [message('assistant', 'المَكتبةُ مغلقة الآن')]]])
+    const [hit] = searcher.hits('المكتبه الان')
+    expect(hit.matches.map(({ start, end }) => hit.snippet.slice(start, end))).toEqual(['المَكتبةُ', 'الآن'])
+  })
+
   it('needs two letters', () => {
     const { searcher } = setUp([[agent('atlas', 1), [message('user', 'a b c')]]])
     expect(MessageSearch.parse(' a ')).toBeNull()

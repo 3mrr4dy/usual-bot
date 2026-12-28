@@ -22,7 +22,8 @@ included in the resulting build. Only share a build if you have distribution rig
 
 ## Sessions and saved prompts
 
-Click **Sessions** above a Bot chat, or choose **More → Sessions** on your phone.
+Move the pointer to the top of a Bot chat or use Tab to reveal **Sessions**.
+On a phone, choose **More → Sessions**.
 New Chat asks for confirmation and starts fresh. One chat stays active for each Bot.
 Open an earlier session to read, find, copy or export up to its latest 500 messages.
 Copy and export can include sensitive words. Check the text before sharing it.
@@ -56,6 +57,24 @@ profile. When a browser with older local history opens Sessions it contributes u
 recent entries. A chat retired without any Usual Bot client seeing it may be absent.
 Previews stay local. Explicit sign-out clears the index. The list shows up to 500 sessions
 including the current one.
+
+## While a Bot works
+
+**In progress** above the message box shows ongoing tasks and the current goal.
+**Queued** opens messages waiting for a turn. You can edit or remove one, or send it now
+when available. Stopping a reply can leave messages on hold. Check them before choosing
+**Resume**. Stopping the current reply leaves a goal in place. To end the goal too, open
+the goal and choose **Stop Goal**.
+
+Scroll up to read during a reply. Use the down arrow to return to the latest message.
+Right-click or touch and hold a message for its full menu. On a wide screen, reactions
+and Reply sit beside the message when you hover or focus it.
+
+## Find a file
+
+Choose **Apps → Library**. Filter by chat and type, search a name or link, and use
+**Sort and filter** to choose name, date, order and time range. The last seven days
+include today. The library shows items from conversations available in this browser.
 
 ## How it works
 

@@ -8,6 +8,7 @@ import { Dialog as SheetPrimitive } from "radix-ui"
 import "./surfaces.css"
 import "./sheets.css"
 
+import { LeavesSoftly, SheetGrabber } from "@/components/ui/SheetMotion"
 import { VisibleArea } from "@/components/ui/VisibleArea"
 
 function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
@@ -53,10 +54,13 @@ function SheetContent({
   children,
   side = "right",
   showCloseButton = true,
+  showGrabber = true,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: "top" | "right" | "bottom" | "left"
   showCloseButton?: boolean
+  /** Omit the shared drag gesture when the sheet has a dedicated, pressable grip. */
+  showGrabber?: boolean
 }) {
   return (
     <SheetPortal>
@@ -65,15 +69,15 @@ function SheetContent({
         data-slot="sheet-content"
         data-side={side}
         className={cn(
-          "ui-surface ui-side-sheet fixed z-50 flex flex-col gap-4 bg-floating outline-none ease-out data-[state=closed]:pointer-events-none data-[state=closed]:animate-out data-[state=closed]:duration-150 data-[state=open]:animate-in data-[state=open]:duration-250",
+          "ui-surface ui-side-sheet fixed z-50 flex flex-col gap-4 bg-floating outline-none",
           side === "right" &&
-            "inset-y-0 right-0 h-auto w-3/4 data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right sm:max-w-sm",
+            "inset-y-0 right-0 h-auto w-3/4 sm:max-w-sm",
           side === "left" &&
-            "inset-y-0 left-0 h-auto w-3/4 data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left sm:max-w-sm",
+            "inset-y-0 left-0 h-auto w-3/4 sm:max-w-sm",
           side === "top" &&
-            "inset-x-0 top-0 h-auto data-[state=closed]:slide-out-to-top data-[state=open]:slide-in-from-top",
+            "inset-x-0 top-0 h-auto",
           side === "bottom" &&
-            "inset-x-0 bottom-0 h-auto data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom",
+            "inset-x-0 bottom-0 h-auto rounded-t-[20px]",
           className
         )}
         {...props}
@@ -81,11 +85,13 @@ function SheetContent({
         <VisibleArea />
         {children}
         {showCloseButton && (
-          <SheetPrimitive.Close className="ui-press absolute top-2 right-2 inline-flex size-8 cursor-pointer items-center justify-center rounded-full text-secondary-ink outline-none transition-[color,background-color,scale] duration-100 after:absolute after:-inset-1.5 hover:bg-accent hover:text-ink focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none">
+          <SheetPrimitive.Close className="ui-press absolute top-3 right-3 z-1 inline-flex size-8 cursor-pointer items-center justify-center rounded-full text-secondary-ink outline-none transition-[color,background-color,scale] duration-100 after:absolute after:-inset-1.5 hover:bg-accent hover:text-ink focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none">
             <XIcon className="size-4" />
             <span className="sr-only">Close</span>
           </SheetPrimitive.Close>
         )}
+        {showGrabber && <SheetGrabber />}
+        <LeavesSoftly />
       </SheetPrimitive.Content>
     </SheetPortal>
   )

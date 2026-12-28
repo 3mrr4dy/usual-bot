@@ -16,7 +16,7 @@ test('answers an approval from Waiting on you', async ({ page }) => {
   // Forge's command comes first; the folder behind it and its ask in Launch crew follow.
   await sheet.getByRole('button', { name: 'Allow once' }).first().click()
   await expect(sheet.getByText('Forge wants to run a command')).toHaveCount(0)
-  await sheet.getByRole('button', { name: 'Done' }).click()
+  await sheet.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(sheet).toHaveCount(0)
 })
 
@@ -25,10 +25,13 @@ test('unfolds the Snoozed list, and shows a paused Bot with Resume', async ({ pa
   await sidebar(page).getByRole('button', { name: /^Snoozed, / }).click()
   await row(page, 'Tutor').click()
   await expect(page).toHaveURL(/\/c\/tutor$/)
-  const bar = page.getByRole('status').filter({ hasText: 'Tutor is paused.' })
-  await expect(bar).toBeVisible()
-  await bar.getByRole('button', { name: 'Resume Tutor' }).click()
-  await expect(bar).toHaveCount(0)
+  const paused = page.getByRole('group', { name: 'Chat activity' }).getByRole('button', { name: /^Tutor is paused/ })
+  await paused.click()
+  const panel = page.getByRole('dialog', { name: /^Tutor is paused/ })
+  await expect(panel.getByText(/Its routines are off/)).toBeVisible()
+  await panel.getByRole('button', { name: 'Resume Tutor' }).click()
+  await expect(panel).toHaveCount(0)
+  await expect(paused).toHaveCount(0)
 })
 
 test('keeps only unread chats with the Unread filter', async ({ page }) => {

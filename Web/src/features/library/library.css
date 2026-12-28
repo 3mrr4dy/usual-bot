@@ -1,0 +1,12 @@
+/* A file opens over the Library's list, and closing it gives the list back where it was. */
+@media (prefers-reduced-motion: no-preference) {
+  .library-file {
+    animation: library-file-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+}
+@keyframes library-file-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}

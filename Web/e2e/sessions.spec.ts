@@ -26,7 +26,7 @@ async function openSessions(page: Page) {
 const earlierRow = (dialog: Locator) => dialog.getByRole('listitem').filter({ hasText: 'Postgres' })
 
 async function choose(page: Page, dialog: Locator, item: string) {
-  await dialog.getByRole('listitem').filter({ has: page.getByRole('button', { name: /^Continue… / }) }).getByRole('button', { name: /^More for / }).click()
+  await dialog.getByRole('listitem').filter({ hasNot: page.locator('[aria-current=true]') }).getByRole('button', { name: /^More for / }).click()
   await page.getByRole('menuitem', { name: item, exact: true }).click()
 }
 
@@ -50,11 +50,11 @@ test.describe('wide page', () => {
     await page.getByRole('menuitem', { name: 'Rename…' }).click()
     await sessions.getByLabel('Session name').fill('مراجعة المكتبة ٥')
     await sessions.getByRole('button', { name: 'Save', exact: true }).click()
-    await sessions.getByRole('button', { name: 'New Chat…' }).click()
+    await sessions.getByRole('button', { name: 'New Chat', exact: true }).click()
     await page.getByRole('alertdialog').getByRole('button', { name: 'New Chat', exact: true }).click()
     await open.click()
     await sessions.getByRole('searchbox').fill('المكتبه 5')
-    await expect(sessions.getByRole('button', { name: /^Continue… مراجعة المكتبة/ })).toBeVisible()
+    await expect(sessions.getByRole('listitem').filter({ hasText: 'مراجعة المكتبة' })).toBeVisible()
     await expect(sessions.locator('[aria-current=true]')).toHaveCount(0)
   })
 
@@ -73,7 +73,8 @@ test.describe('wide page', () => {
 
     const reader = page.getByRole('dialog', { name: arabicName })
     await expect(reader.getByText('Read only. Atlas no longer sees this chat.')).toBeVisible()
-    await reader.getByRole('button', { name: 'Done' }).click()
+    await expect(page).toHaveURL(/\?sessions=.+/)
+    await page.goBack()
     await expect(dialog.getByRole('searchbox', { name: 'Search sessions' })).toHaveValue('البحث')
   })
 
@@ -90,19 +91,17 @@ test.describe('wide page', () => {
     await archived.click()
     await expect(earlierRow(dialog)).toBeVisible()
     await choose(page, dialog, 'Restore')
-    await expect(earlierRow(dialog)).toHaveCount(0)
-    await dialog.getByRole('button', { name: 'Show archived, 0' }).click()
+    // The last one out: the list comes back with it in.
     await expect(earlierRow(dialog)).toBeVisible()
+    await expect(dialog.getByRole('button', { name: /^Show archived/ })).toHaveCount(0)
   })
 
   test('searching messages finds words the list doesn’t show, and opens their chat', async ({ page }) => {
     const { dialog } = await openSessions(page)
     await dialog.getByRole('searchbox', { name: 'Search sessions' }).fill('outgrow')
-    await expect(dialog.getByText('No session’s name or preview matches.')).toBeVisible()
     const history = dialog.getByRole('region', { name: 'Messages in earlier chats' })
-    await history.getByRole('button', { name: 'Search messages' }).click()
-    await expect(history.getByRole('status')).toHaveText('Messages match in 1 chat')
-    await history.getByRole('listitem').getByRole('button').click()
+    await expect(history.getByRole('listitem')).toContainText('When would we outgrow it?')
+    await dialog.getByRole('searchbox').press('Enter')
     await expect(page.getByRole('dialog').getByRole('article', { name: /^You, / }).filter({ hasText: 'When would we outgrow it?' })).toBeVisible()
     await expect(page.getByRole('textbox', { name: 'Find in this chat' })).toHaveValue('outgrow')
     await page.getByRole('button', { name: 'Add to Message', exact: true }).click()
@@ -148,7 +147,7 @@ test.describe('wide page', () => {
     const sent = main.getByRole('article', { name: /^You(, |r message: )/ })
     const before = await sent.count()
     await main.getByRole('button', { name: 'Sessions', exact: true }).click()
-    await dialog.getByRole('button', { name: /^Continue… / }).click()
+    await choose(page, dialog, 'Continue in Current Chat…')
 
     const sheet = page.getByRole('dialog').filter({ hasText: 'Your draft stays.' })
     const words = sheet.getByRole('textbox')

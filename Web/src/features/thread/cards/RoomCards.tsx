@@ -1,13 +1,7 @@
 /** Port of UsualUI/Room/RoomEditing.swift's `RetryCard` and `PauseCard`: a room's turns that stopped, and a discussion the gateway paused. */
 import { CirclePause, RotateCcw } from 'lucide-react'
 import type { PausedDiscussion } from '@/model/rooms/roomSettings'
-import type { ReactNode } from 'react'
-import { CardButton, CardNote, CardSurface, CardTitle } from '@/features/thread/cards/Card'
-
-/** As on the Mac, a room card's buttons sit at its leading edge, under its words. */
-function LeadingActions({ children }: { children: ReactNode }) {
-  return <div className="flex flex-wrap items-center gap-2 pt-1">{children}</div>
-}
+import { CardActions, CardButton, CardHeader, CardNote, CardOffline, CardSurface } from '@/features/thread/cards/Card'
 
 /** Words for a reply that didn't finish. */
 export function retryWording(agentName: string | null, canRetry: boolean, othersBusy: boolean): { title: string; detail: string } {
@@ -25,22 +19,24 @@ export function retryWording(agentName: string | null, canRetry: boolean, others
  * `groups.stop`, the only way the gateway lets go of it, and that stops every other turn in the
  * room too, so the card says so while there are any.
  */
-export function RetryCard({ agentName, canRetry, othersBusy, onRetry, onDismiss }: { agentName: string | null; canRetry: boolean; othersBusy: boolean; onRetry: () => void; onDismiss: () => void }) {
+export function RetryCard({ agentName, canRetry, othersBusy, disabled = false, onRetry, onDismiss }: { agentName: string | null; canRetry: boolean; othersBusy: boolean; /** Offline: neither answer could reach the gateway. */ disabled?: boolean; onRetry: () => void; onDismiss: () => void }) {
   const { title, detail } = retryWording(agentName, canRetry, othersBusy)
   return (
     <CardSurface label={title}>
-      <CardTitle icon={RotateCcw}>{title}</CardTitle>
-      <CardNote>{detail}</CardNote>
-      <LeadingActions>
+      <CardHeader icon={RotateCcw} title={title}>
+        <CardNote>{detail}</CardNote>
+      </CardHeader>
+      {disabled && <CardOffline />}
+      <CardActions>
+        <CardButton tone={canRetry ? 'quiet' : 'primary'} disabled={disabled} onClick={onDismiss}>
+          Dismiss
+        </CardButton>
         {canRetry && (
-          <CardButton prominent onClick={onRetry}>
+          <CardButton tone="primary" disabled={disabled} onClick={onRetry}>
             Try Again
           </CardButton>
         )}
-        <CardButton prominent={!canRetry} onClick={onDismiss}>
-          Dismiss
-        </CardButton>
-      </LeadingActions>
+      </CardActions>
     </CardSurface>
   )
 }
@@ -62,19 +58,22 @@ export function pauseDetail(limit: PausedDiscussion['limit'], left: number): str
 export function PauseCard({ limit, left, unavailable, canContinue, onContinue, onLeave }: { limit: PausedDiscussion['limit']; left: number; unavailable: string | null; canContinue: boolean; onContinue: () => void; onLeave: () => void }) {
   return (
     <CardSurface label="The Bots paused">
-      <CardTitle icon={CirclePause} tinted={false}>
-        The Bots paused
-      </CardTitle>
-      <CardNote>{pauseDetail(limit, left)}</CardNote>
-      {unavailable && <p role="status" className="text-[13px] leading-[1.45] text-ink">{unavailable}</p>}
-      <LeadingActions>
-        <CardButton prominent disabled={!canContinue || unavailable !== null} onClick={onContinue} aria-description="Lets the Bots keep discussing your last message">
-          Continue
-        </CardButton>
+      <CardHeader icon={CirclePause} tinted={false} title="The Bots paused">
+        <CardNote>{pauseDetail(limit, left)}</CardNote>
+        {unavailable && (
+          <p role="status" className="text-[13.5px] leading-5 text-ink max-sm:text-[15px] max-sm:leading-[22px]">
+            {unavailable}
+          </p>
+        )}
+      </CardHeader>
+      <CardActions>
         <CardButton onClick={onLeave} aria-description="Hides this. The Bots stay stopped.">
           Leave It
         </CardButton>
-      </LeadingActions>
+        <CardButton tone="primary" disabled={!canContinue || unavailable !== null} onClick={onContinue} aria-description="Lets the Bots keep discussing your last message">
+          Continue
+        </CardButton>
+      </CardActions>
     </CardSurface>
   )
 }

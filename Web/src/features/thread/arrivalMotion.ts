@@ -50,15 +50,77 @@ function play(element: Element, frames: Keyframe[], options: KeyframeAnimationOp
   if (typeof element.animate === 'function') element.animate(frames, { fill: 'backwards', ...options })
 }
 
+/** Yours grows from the corner next to the message box. Less than the space under the last row, so it adds nothing to scroll. */
 function rise(element: Element) {
   const easing = CSS.supports('transition-timing-function', spring) ? spring : easeOut
-  // Yours grows from the corner next to the message box. Less than the space under the last row, so it adds nothing to scroll.
   play(element, [{ transform: 'translateY(18px) scale(0.94)', transformOrigin: '100% 100%' }, { transform: 'none', transformOrigin: '100% 100%' }], { duration: 560, easing })
   play(element, [{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' })
 }
 
+const sendTime = 240
+
+/**
+ * The message leaves the box and lands in its place while the conversation moves up to make room.
+ * The conversation can't show anything over the box, so a copy above the page makes the way and
+ * the message shows as it lands. One with media, or as tall as half the view, rises in place.
+ */
+function flyFromBox(row: Element, scroller: HTMLElement): boolean {
+  const message = row.querySelector<HTMLElement>('.message-row')
+  const words = message?.querySelector<HTMLElement>('[data-message-words]')
+  const box = scroller.closest('main')?.querySelector('textarea')
+  if (!message || !words || !box || typeof words.animate !== 'function') return false
+  if (words.parentElement?.childElementCount !== 1) return false
+  const place = words.getBoundingClientRect()
+  if (place.height > scroller.clientHeight / 2) return false
+  const copy = words.cloneNode(true) as HTMLElement
+  copy.inert = true
+  copy.setAttribute('aria-hidden', 'true')
+  copy.style.setProperty('--user-bubble', getComputedStyle(words).getPropertyValue('--user-bubble'))
+  Object.assign(copy.style, { position: 'fixed', left: `${place.left}px`, top: `${place.top}px`, width: `${place.width}px`, height: `${place.height}px`, zIndex: '30', pointerEvents: 'none' })
+  document.body.append(copy)
+  message.style.opacity = '0'
+  const land = () => {
+    copy.remove()
+    message.style.opacity = ''
+    scroller.removeEventListener('wheel', land)
+    scroller.removeEventListener('touchmove', land)
+  }
+  const from = box.getBoundingClientRect().bottom - place.bottom
+  copy.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 80, easing: 'ease-out' })
+  copy.animate([{ transform: `translateY(${from}px)` }, { transform: 'none' }], { duration: sendTime, easing: easeOut }).finished.then(land, land)
+  // Scrolling takes the message's place away from under the copy.
+  scroller.addEventListener('wheel', land, { passive: true })
+  scroller.addEventListener('touchmove', land, { passive: true })
+  return true
+}
+
+/** Your message goes: from the box to its place, with the conversation moving up under one curve. */
+function send(row: HTMLElement, content: HTMLElement) {
+  const scroller = content.parentElement
+  if (!scroller || typeof row.animate !== 'function') return
+  const top = scroller.scrollTop
+  row.style.visibility = 'hidden'
+  // In the frame it's painted: by then the box is empty, and back to one line.
+  requestAnimationFrame(() => {
+    row.style.visibility = ''
+    if (!row.isConnected) return
+    scroller.scrollTop = scroller.scrollHeight
+    // Never further than the room the message takes: past the conversation's end they'd make it longer.
+    const above = row.previousElementSibling
+    const room = above ? content.getBoundingClientRect().bottom - parseFloat(getComputedStyle(content).paddingBottom) - above.getBoundingClientRect().bottom : 0
+    const slide = Math.min(scroller.scrollTop - top, room)
+    if (flyFromBox(row, scroller)) {
+      // The date over it.
+      for (const label of row.children) if (!label.querySelector('.message-row')) play(label, [{ opacity: 0 }, { opacity: 1 }], { duration: sendTime, easing: 'ease-out' })
+    } else rise(row)
+    if (slide <= 0) return
+    const edge = scroller.getBoundingClientRect().top - slide
+    for (let moved = above; moved && moved.getBoundingClientRect().bottom > edge; moved = moved.previousElementSibling) play(moved, [{ transform: `translateY(${slide}px)` }, { transform: 'none' }], { duration: sendTime, easing: easeOut })
+  })
+}
+
 function settle(element: Element, delay = 0) {
-  play(element, [{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing: easeOut, delay })
+  play(element, [{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: easeOut, delay })
 }
 
 /** A reply comes whole, as on the Mac; its paragraphs follow one another in, the last ones together so a long one doesn't keep you waiting. */
@@ -87,7 +149,7 @@ export function useArrivalMotion({
   glideToEnd: () => void
 }) {
   const before = useRef<Shown | null>(null)
-  /** The cards and live lines already on screen. */
+  /** The cards, live lines and unsent messages already on screen. */
   const seen = useRef(new WeakSet<Element>())
   // After every update: a card or a working line can come in without the items changing.
   useLayoutEffect(() => {
@@ -97,24 +159,32 @@ export function useArrivalMotion({
     if (!root) return
     const opened = last === null || last.load !== load
     const still = opened || reduced || document.visibilityState !== 'visible'
+    const arrived = still ? [] : arrivals(last, { load, items, sent, hasOutbox })
+    // What the Bot does about your message starts once it has landed.
+    const wait = arrived.some(({ motion }) => motion === 'rise') ? sendTime : 0
     let settled = false
     for (const element of root.querySelectorAll('[data-row-live] > *')) {
       if (seen.current.has(element)) continue
       seen.current.add(element)
-      // A room's message on its way rises by itself (`.row-rise`).
-      if (still || element.classList.contains('row-rise')) continue
-      settle(element)
+      // A room's message on its way rises by itself (`.row-rise`), and the waiting line goes as the reply comes (`.working-leaves`).
+      if (still || element.matches('.row-rise, .working-leaves')) continue
+      settle(element, wait)
       settled = true
     }
-    if (still) return
-    for (const { id, motion } of arrivals(last, { load, items, sent, hasOutbox })) {
-      const row = root.querySelector(`[data-row-id="${id}"]`)
+    // Written offline: it isn't an item yet, and it stays where it is when it goes.
+    for (const element of root.querySelectorAll('[data-outbox-row]')) {
+      if (seen.current.has(element)) continue
+      seen.current.add(element)
+      if (!still) rise(element)
+    }
+    for (const { id, motion } of arrived) {
+      const row = root.querySelector<HTMLElement>(`[data-row-id="${id}"]`)
       if (!row) continue
-      if (motion === 'rise') rise(row)
+      if (motion === 'rise') send(row, root)
       else settleReply(row)
       settled = true
     }
     // The rows above make room smoothly too. A message you sent already brings the end into view.
-    if (settled && follows && sent <= last.sent) glideToEnd()
+    if (settled && follows && last !== null && sent <= last.sent) glideToEnd()
   })
 }

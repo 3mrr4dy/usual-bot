@@ -2,8 +2,8 @@
  * Port of UsualUI/Settings/SettingsView.swift: preferences for this browser; Bot and gateway
  * administration stay in Hermes.
  *
- * A wide page is the Mac's Settings window: a tab for each page across the top, each a grouped
- * form. A phone is iPhone's: the gateways first (the one in use opens Connection, another switches
+ * On wide screens a list of pages sits beside a scrolling grouped form.
+ * A phone is iPhone's: the gateways first (the one in use opens Connection, another switches
  * to it), Usage with them, then the other pages, and About at the end. The shell shows it at
  * `/settings/:tab` over the app, with its close button and Esc. Plugins is a tab here; the Mac opens
  * it as a sheet from the sidebar's puzzle piece, which here opens this tab.
@@ -24,6 +24,7 @@ import { VoiceSettings } from '@/features/voice/VoiceSettings'
 import { useWorthDoingCount, WorthDoingMark } from '@/features/settings/gateway/WorthDoingRow'
 import { cn } from '@/lib/utils'
 import { useActiveGateway, useApp } from '@/model/react'
+import './settings.css'
 
 export type SettingsPage = 'general' | 'notifications' | 'voice' | 'gateway' | 'usage' | 'plugins'
 
@@ -69,33 +70,37 @@ function content(page: SettingsPage, isPhone: boolean): ReactNode {
   }
 }
 
-/** The Mac's window: the system's Settings tabs across the top. */
+/** Keep the tabs mounted for arrow-key navigation. Each page opens at the top of its own form. */
 function SettingsWindow({ page }: { page: SettingsPage }) {
   const navigation = useShellNavigation()
+  const { search } = useLocation()
   const worthDoing = useWorthDoingCount(useActiveGateway())
   return (
-    <TabsPrimitive.Root value={page} onValueChange={(next) => navigation.openSettings(next)} className="flex min-h-full flex-col">
-      {/* Clear of the close button at the top right. */}
-      <div className="sticky top-0 z-[5] flex justify-center border-b border-border bg-window px-14 pt-2.5 pb-1.5">
-        <TabsPrimitive.List aria-label="Settings" className="flex gap-0.5">
-          {settingsPages.map(({ id, title, icon: Icon }) => (
-            <TabsPrimitive.Trigger
-              key={id}
-              value={id}
-              className="flex min-w-[68px] cursor-pointer flex-col items-center gap-0.5 rounded-lg px-2 py-1.5 text-[11.5px] text-secondary-ink outline-none hover:bg-selection focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=active]:bg-selection data-[state=active]:text-ink"
-            >
-              <span className="relative">
-                <Icon aria-hidden="true" className="size-[19px]" strokeWidth={1.75} />
-                {id === 'gateway' && <WorthDoingMark count={worthDoing} className="absolute -top-0.5 -right-1" />}
-              </span>
-              {title}
-            </TabsPrimitive.Trigger>
-          ))}
-        </TabsPrimitive.List>
-      </div>
-      {settingsPages.map(({ id }) => (
-        <TabsPrimitive.Content key={id} value={id} className="mx-auto w-full max-w-[600px] flex-1 px-6 pt-5 pb-8 outline-none">
-          {id === page && (id === 'usage' ? <div className="-mx-4">{content(id, false)}</div> : content(id, false))}
+    <TabsPrimitive.Root orientation="vertical" value={page} onValueChange={(next) => navigation.openSettings(next)} className="settings-window flex h-full bg-pane text-ink">
+      <TabsPrimitive.List aria-label="Settings" className="flex w-[216px] shrink-0 flex-col gap-0.5 overflow-y-auto p-3">
+        {settingsPages.map(({ id, title, icon: Icon }) => (
+          <TabsPrimitive.Trigger
+            key={id}
+            value={id}
+            className="flex min-h-9 cursor-pointer items-center gap-3 rounded-sm px-3 text-sm font-medium outline-none hover:bg-bubble focus-visible:ring-2 focus-visible:ring-ring active:bg-selection pointer-coarse:min-h-11"
+          >
+            <Icon aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
+            {title}
+            {id === 'gateway' && <WorthDoingMark count={worthDoing} className="ml-auto" />}
+          </TabsPrimitive.Trigger>
+        ))}
+      </TabsPrimitive.List>
+      {settingsPages.map(({ id, title }) => (
+        <TabsPrimitive.Content
+          key={id === page ? `open-${id}${search}` : id}
+          value={id}
+          className="settings-panel min-w-0 flex-1 overflow-y-auto overscroll-contain border-l border-border pb-8 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+          onScroll={({ currentTarget }) => currentTarget.toggleAttribute('data-scrolled', currentTarget.scrollTop >= 20)}
+        >
+          <h2 className="sticky top-0 z-[5] mt-5 mb-4 flex h-[52px] items-center bg-pane text-[22px] font-semibold">{title}</h2>
+          <div className="settings-form">
+            {id === page && (id === 'usage' ? <div className="-mx-4">{content(id, false)}</div> : content(id, false))}
+          </div>
         </TabsPrimitive.Content>
       ))}
     </TabsPrimitive.Root>

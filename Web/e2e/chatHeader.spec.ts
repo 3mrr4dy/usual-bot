@@ -7,7 +7,7 @@ async function open(page: Page, chat = 'atlas') {
   const log = main.getByRole('log')
   await expect(log).toBeVisible()
   await expect(main.getByRole('article').first()).toBeVisible()
-  return { main, log, name: main.getByRole('button', { name: /Atlas|Forge|Launch crew/ }).filter({ has: page.getByRole('heading', { level: 1 }) }) }
+  return { main, log, name: main.getByRole('button', { name: /Atlas|Forge|Launch crew|Scribe/ }).filter({ has: page.getByRole('heading', { level: 1 }) }) }
 }
 
 test.describe('wide page', () => {
@@ -66,9 +66,43 @@ test.describe('wide page', () => {
   })
 })
 
-test('a phone keeps the conversation under its bar', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 })
-  const { log, name } = await open(page)
-  const capsule = (await name.boundingBox())!
-  await expect(async () => expect((await log.boundingBox())!.y).toBeGreaterThanOrEqual(capsule.y + capsule.height)).toPass()
+test('on a phone it also starts below the bar, with the name in the exact middle', async ({ page }) => {
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    const { log, name } = await open(page)
+    const capsule = (await name.boundingBox())!
+    expect(Math.abs(capsule.x + capsule.width / 2 - width / 2)).toBeLessThanOrEqual(1)
+    await expect(async () => {
+      await log.evaluate((element) => (element.scrollTop = 0))
+      const first = await log.evaluate((element) => ({ top: element.querySelector('[data-row-id]')!.getBoundingClientRect().top, scroll: element.scrollTop }))
+      expect(first.scroll).toBe(0)
+      expect(first.top).toBeGreaterThanOrEqual(capsule.y + capsule.height + 8)
+    }).toPass()
+  }
+})
+
+test('what’s pinned is a list behind the bar, over no words until you open it', async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 760 })
+  await open(page, 'scribe')
+  await expect(page.getByText(/^Pinned/)).toHaveCount(0)
+  await page.getByRole('button', { name: '3 Pinned Messages' }).click()
+  await expect(page.locator('.pinned-row')).toHaveCount(3)
+  await page.locator('.pinned-row').first().getByRole('button').first().click()
+  await expect(page.locator('.pinned-row')).toHaveCount(0)
+  await expect(page.locator('.found-row')).toBeInViewport()
+})
+
+test('at rest there’s only the name and Share; the pointer or the keyboard brings the rest', async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 760 })
+  await open(page)
+  await page.mouse.move(600, 500)
+  const inSight = () => page.locator('.chat-header button').evaluateAll((all) => all.filter((one) => one.getBoundingClientRect().width > 0 && getComputedStyle(one).opacity !== '0').map((one) => one.getAttribute('aria-label') ?? 'name'))
+  await expect.poll(inSight).toEqual(['name', 'Share'])
+  await page.getByRole('button', { name: 'Share' }).hover()
+  await expect.poll(async () => (await inSight()).length).toBeGreaterThan(4)
+  await page.mouse.move(600, 500)
+  await expect.poll(inSight).toEqual(['name', 'Share'])
+  await page.locator('.chat-name').focus()
+  await page.keyboard.press('Tab')
+  await expect.poll(async () => (await inSight()).length).toBeGreaterThan(4)
 })

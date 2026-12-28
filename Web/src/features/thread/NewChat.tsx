@@ -4,11 +4,12 @@
  * Bot Chats only (`freshChat.ts`).
  */
 import { LoaderCircle } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { announce } from '@/components/announce'
 import { Button } from '@/components/ui/button'
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { describeError } from '@/gateway/errors'
+import { botAccent } from '@/features/composer/accent'
 import { SheetForm } from '@/features/profile/SheetForm'
 import type { ShellUI } from '@/features/shell/ShellContext'
 import { dateText } from '@/features/thread/dateLabels'
@@ -114,35 +115,74 @@ export interface EarlierChatOptions {
 }
 
 export function showEarlierChat(shell: ShellUI, gateway: GatewayModel, contact: Contact, earlier: EarlierChat, options: EarlierChatOptions = {}) {
-  shell.showDialog((close) => <EarlierChatSheet gateway={gateway} contact={contact} earlier={earlier} close={close} {...options} />)
+  const { onUseContext, find } = options
+  shell.showDialog((close) => (
+    <EarlierChatSheet
+      gateway={gateway}
+      contact={contact}
+      earlier={earlier}
+      close={close}
+      find={find}
+      onUseContext={
+        onUseContext &&
+        ((text) => {
+          onUseContext(text)
+          close()
+        })
+      }
+    />
+  ))
+}
+
+interface EarlierChatProps extends EarlierChatOptions {
+  gateway: GatewayModel
+  contact: Contact
+  earlier: EarlierChat
+  /** What the list it came from calls it. */
+  name?: string
+  close: () => void
+  /** Opened from Sessions, which `close` goes back to. */
+  back?: boolean
+  /** Offers Continue in Current Chat… in place of Done. */
+  onContinue?: () => void
 }
 
 /** An earlier chat, read-only: Hermes keeps it archived, and the Bot no longer sees it. */
-function EarlierChatSheet({ gateway, contact, earlier, close, onUseContext, find }: { gateway: GatewayModel; contact: Contact; earlier: EarlierChat; close: () => void } & EarlierChatOptions) {
+export function EarlierChatSheet({ gateway, contact, earlier, name: listed, close, back = false, find, onUseContext, onContinue }: EarlierChatProps) {
   const [transcript, setTranscript] = useState<EarlierTranscript | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
+  // The chat it is, not the entry for it: a list read again makes new entries for the same chats.
+  const chat = useRef(earlier)
+  const { id } = earlier
   const load = useCallback(() => {
     setProblem(null)
-    readEarlierChat(gateway, contact, earlier).then(setTranscript, (error: unknown) => setProblem(earlierProblem(error, gateway.isDemo || !!gateway.onlineLink)))
-  }, [gateway, contact, earlier])
+    readEarlierChat(gateway, contact, { ...chat.current, id }).then(setTranscript, (error: unknown) => setProblem(earlierProblem(error, gateway.isDemo || !!gateway.onlineLink)))
+  }, [gateway, contact, id])
   useEffect(load, [load])
-  const name = contact.name
-  const label = useModel(sessionLabels(gateway)).get(contact.id, earlier.id).name ?? null
-  const takeContext = onUseContext
-    ? (text: string) => {
-        onUseContext(text)
-        close()
-      }
-    : undefined
+  const label = useModel(sessionLabels(gateway)).get(contact.id, id).name ?? null
+  const isEmpty = transcript?.items.length === 0
   return (
-    <SheetForm title={label ?? earlierChatTitle(earlier)} action={{ title: 'Done', perform: close }} wide>
-      <div className="flex flex-col gap-1 text-[12.5px] text-secondary-ink">
+    <SheetForm
+      title={label ?? listed ?? earlierChatTitle(earlier)}
+      back={back ? { label: 'Back to Sessions', perform: close } : null}
+      action={onContinue ? { title: 'Continue in Current Chat…', enabled: transcript !== null && !isEmpty, isDefault: false, perform: onContinue } : { title: 'Done', perform: close }}
+      wide
+    >
+      <div className="flex flex-col gap-0.5 text-[12.5px] text-secondary-ink">
         <p>{earlierSpan(earlier, transcript)}</p>
-        <p>Read only. {name} no longer sees this chat.</p>
+        <p>Read only. {contact.name} no longer sees this chat.</p>
         {transcript?.isCut && <p>Only its newest messages show here. Find, Copy and Export cover only these.</p>}
       </div>
       {transcript ? (
-        <EarlierChatReader earlier={earlier} transcript={transcript} botName={name} title={label} onUseContext={takeContext} initialQuery={find} />
+        <EarlierChatReader
+          earlier={earlier}
+          transcript={transcript}
+          botName={contact.name}
+          accent={botAccent(contact.id, contact.tint)}
+          title={label}
+          onUseContext={onUseContext}
+          initialQuery={find}
+        />
       ) : problem ? (
         <div role="alert" className="flex flex-col items-start gap-2 text-[13px]">
           <p className="text-secondary-ink">{problem}</p>
@@ -151,7 +191,7 @@ function EarlierChatSheet({ gateway, contact, earlier, close, onUseContext, find
           </Button>
         </div>
       ) : (
-        <div role="status" aria-label="Loading the earlier chat" className="flex justify-center py-5">
+        <div role="status" aria-label="Loading the earlier chat" className="ui-busy flex justify-center py-5">
           <LoaderCircle className="size-4 animate-spin text-secondary-ink" aria-hidden="true" />
         </div>
       )}

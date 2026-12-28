@@ -47,13 +47,37 @@ export function fitField(field: HTMLTextAreaElement, box: HTMLElement | null, ma
   return full
 }
 
+/** Whether the text takes more than one line of `width`, `line` tall, whatever width the field has now. */
+export function wrapsWithin(field: HTMLTextAreaElement, box: HTMLElement, width: number, line: number): boolean {
+  if (field.value === '') return false
+  if (field.value.includes('\n')) return true
+  const { style } = field
+  const before = [style.width, style.height, style.paddingInline]
+  box.style.height = `${box.getBoundingClientRect().height}px`
+  ;[style.width, style.height, style.paddingInline] = [`${width}px`, 'auto', '0px']
+  const full = field.scrollHeight
+  ;[style.width, style.height, style.paddingInline] = before
+  box.style.height = ''
+  return full > line + 4
+}
+
 function reducesMotion(): boolean {
   return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
 }
 
 /**
+ * The tallest the field gets: `maxLines`, or on a short page (a phone's with its keyboard up, a phone
+ * on its side) two fifths of what shows, so the conversation keeps the rest.
+ */
+export function tallestField(maxLines: number, lineHeight: number, padding: number, pageHeight = window.visualViewport?.height ?? window.innerHeight): number {
+  const lines = Math.min(maxLines, Math.max(2, Math.floor((pageHeight * 0.4) / lineHeight)))
+  return lines * lineHeight + padding * 2
+}
+
+/**
  * Eases the capsule's edge after any change of height (a line, a chip, the buttons' own row), and
- * refits the field when the box's width changes. Another conversation's box comes as it is.
+ * refits the field when its lines may wrap elsewhere: its width changed, or the Arabic face arrived,
+ * which loads with the first Arabic letter. Another conversation's box comes as it is.
  */
 export function useCapsule(
   parts: { box: RefObject<HTMLElement | null>; surface: RefObject<HTMLElement | null>; field: RefObject<HTMLTextAreaElement | null> },
@@ -71,9 +95,14 @@ export function useCapsule(
     if (!content || !drawn || typeof ResizeObserver === 'undefined') return
     let height = content.offsetHeight
     let width = content.offsetWidth
+    let fieldWidth = field.current?.offsetWidth
     let conversation = latest.current.conversation
     let running: Animation[] = []
     let frame = 0
+    const refit = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => latest.current.refit())
+    }
     const stop = () => {
       running.forEach((animation) => animation.cancel())
       running = []
@@ -90,10 +119,9 @@ export function useCapsule(
       const changed = next.height !== height
       ;({ height, width } = next)
       conversation = now.conversation
-      if (resized) {
-        cancelAnimationFrame(frame)
-        frame = requestAnimationFrame(() => latest.current.refit())
-      }
+      const narrowed = field.current?.offsetWidth !== fieldWidth
+      fieldWidth = field.current?.offsetWidth
+      if (resized || narrowed) refit()
       if (!changed && same) return
       stop()
       if (!same || reducesMotion() || !drawn.animate) return
@@ -109,8 +137,14 @@ export function useCapsule(
       }
     })
     observer.observe(content, { box: 'border-box' })
+    if (field.current) observer.observe(field.current, { box: 'border-box' })
+    const viewport = window.visualViewport
+    viewport?.addEventListener('resize', refit)
+    document.fonts?.addEventListener('loadingdone', refit)
     return () => {
       observer.disconnect()
+      viewport?.removeEventListener('resize', refit)
+      document.fonts?.removeEventListener('loadingdone', refit)
       cancelAnimationFrame(frame)
       stop()
     }

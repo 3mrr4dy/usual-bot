@@ -38,6 +38,8 @@ export interface Contact {
   memberIds: string[]
   /** Hex colour such as `#6E7BFF` from `ui_meta['hermes-bots'].color`; absent, the app picks one from the ID. */
   tint?: string
+  /** The drawn face's shape chosen here (`GlyphForm`), from `ui_meta['hermes-bots'].usualShape`; absent, the app picks one from the ID. */
+  shape?: string
   preview?: string
   lastActive?: number
   unreadCount: number

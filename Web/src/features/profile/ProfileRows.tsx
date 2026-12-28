@@ -6,7 +6,7 @@
  * The Simple view folds Skills, Allowed and Machine under an Advanced row (`advancedPages`). They
  * stay reachable there, so an Always allow can still be found and taken back.
  */
-import { BookOpen, ChevronRight, Clock, LayoutGrid, type LucideIcon, Server, Settings2 } from 'lucide-react'
+import { BookOpen, ChevronRight, Clock, LayoutGrid, type LucideIcon, ScrollText, Server, Settings2 } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { useModel } from '@/model/observable'
@@ -14,14 +14,15 @@ import type { MCPServerList } from '@/model/apps/MCPServerList'
 import { type Routine, routineTitle, soonestRoutines } from '@/model/routines/routine'
 import type { RoutineList } from '@/model/routines/RoutineList'
 import type { SkillList } from '@/model/skills/SkillList'
+import { profileDrafts } from '@/features/profile/drafts'
 import { type ProfilePageExtension, type ProfilePageProps } from '@/features/profile/extensions'
-import { ProfileSection, RowSwitch, relativeTime } from '@/features/profile/ProfileParts'
+import { ProfileButton, ProfileSection, RowSwitch, relativeTime } from '@/features/profile/ProfileParts'
 import { useChatPreferences } from '@/features/settings/chatPreferences'
 
 /** A page of the profile, by its address under `/profile/`. */
 export type ProfilePage = 'routines' | 'skills' | 'apps' | 'machine' | (string & {})
 
-export const pageTitles: Record<string, string> = { routines: 'Routines', skills: 'Skills', apps: 'Apps', machine: 'Machine' }
+export const pageTitles: Record<string, string> = { edit: 'Edit Profile', settings: 'Settings', instructions: 'Instructions', routines: 'Routines', skills: 'Skills', apps: 'Apps', machine: 'Machine' }
 
 /** Pages the Simple view keeps under its Advanced row, whichever of them the profile has. */
 export const advancedPages: ReadonlySet<string> = new Set(['skills', 'allowed', 'machine'])
@@ -63,7 +64,9 @@ export function ProfileRows({
   const routines = useModel(sharedRoutines)
   const skills = useModel(sharedSkills)
   const apps = useModel(sharedApps)
+  const unsaved = useModel(profileDrafts).get(props.gateway.id, props.contact.id, 'instructions') !== null
   const rows: Array<{ id: string; title: string; icon: LucideIcon; value: ReactNode }> = [
+    { id: 'instructions', title: 'Instructions', icon: ScrollText, value: unsaved ? 'Not saved' : null },
     {
       id: 'routines',
       title: 'Routines',
@@ -84,39 +87,35 @@ export function ProfileRows({
   const advanced = useChatPreferences().advancedView
   const [showsAdvanced, setShowsAdvanced] = useState(false)
   const { main, folded } = arrangeRows(rows, advanced)
-  const row = ({ id, title, icon: Icon, value }: (typeof rows)[number]) => (
-    <button key={id} type="button" onClick={() => open(id)} className={rowClass}>
-      <Icon className="size-[17px] shrink-0 text-secondary-ink" strokeWidth={1.75} aria-hidden="true" />
-      <span className="flex-1">{title}</span>
-      {value !== null && <span className="text-secondary-ink">{value}</span>}
-      <ChevronRight className="size-3.5 shrink-0 text-secondary-ink" aria-hidden="true" />
-    </button>
+  const row = ({ id, title, icon, value }: (typeof rows)[number]) => (
+    <ProfileButton key={id} icon={icon} value={value} opens data-page={id} onClick={() => open(id)}>
+      {title}
+    </ProfileButton>
   )
   const foldedNames = folded.map((item) => item.title)
   return (
     <ProfileSection title="Bot">
       {main.map(row)}
       {folded.length > 0 && (
-        <button
-          type="button"
+        <ProfileButton
+          icon={Settings2}
           onClick={() => setShowsAdvanced(!showsAdvanced)}
           aria-expanded={showsAdvanced}
           aria-description={showsAdvanced ? `Hides ${andList(foldedNames)}` : andList(foldedNames)}
-          className={rowClass}
+          value={
+            <span className="flex items-center gap-2">
+              {!showsAdvanced && <span className="truncate">{foldedNames.join(', ')}</span>}
+              <ChevronRight className={cn('size-3.5 shrink-0 transition-transform duration-200', showsAdvanced && 'rotate-90')} aria-hidden="true" />
+            </span>
+          }
         >
-          <Settings2 className="size-[17px] shrink-0 text-secondary-ink" strokeWidth={1.75} aria-hidden="true" />
-          <span className="flex-1">Advanced</span>
-          {!showsAdvanced && <span className="truncate text-secondary-ink">{foldedNames.join(', ')}</span>}
-          <ChevronRight className={cn('size-3.5 shrink-0 text-secondary-ink transition-transform duration-200', showsAdvanced && 'rotate-90')} aria-hidden="true" />
-        </button>
+          Advanced
+        </ProfileButton>
       )}
       {showsAdvanced && folded.map(row)}
     </ProfileSection>
   )
 }
-
-const rowClass =
-  'flex min-h-11 w-full cursor-pointer items-center gap-3 px-3.5 py-2.5 text-left text-[14px] text-ink outline-none hover:bg-selection focus-visible:bg-selection focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset'
 
 /** "Skills, Allowed and Machine". */
 function andList(names: string[]): string {

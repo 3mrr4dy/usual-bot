@@ -41,49 +41,49 @@
 }
 
 /* A message's React, Reply and More: there while the pointer is on it, the keyboard is in them or
-   one of their menus is open. Outside `(hover: hover)`, so a tap on a tablet shows them too. */
+   one of their menus is open. Outside `(hover: hover)`, so a tap on a tablet shows them too. They
+   sit in the room a bubble never takes, so nothing moves as they show. */
 .message-actions {
   opacity: 0;
-  transform: translateY(3px);
-  transition:
-    opacity 0.12s ease-out,
-    transform 0.12s ease-out;
+  transition: opacity 0.1s ease-out;
+}
+.message-action {
+  border-radius: 7px;
 }
 .message-row:hover .message-actions,
 .message-actions:focus-within,
 .message-actions:has([data-state='open']) {
   opacity: 1;
-  transform: none;
-  transition-duration: 0.18s;
+  transition-duration: 0.15s;
 }
-/* In a narrow conversation, such as beside a side panel, they'd take the message's width: they go
-   under it instead. Their place is always kept, so nothing moves as they show, and 4px of it is the
-   gap to the next message, the least there is between two (a group's). */
 .message-row {
   container: message-row / inline-size;
 }
-@container message-row (max-width: 520px) {
-  .message-beside {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0;
+/* A long line asks for the whole row; the bubble stops at its own width, and so must what holds it,
+   or the actions stand away from the message. */
+.message-content:has([data-message-words]) {
+  max-width: calc(var(--bubble-max) + var(--bubble-inset, 0px));
+}
+/* Less room beside the bubble: the time goes first (the menu has it too), then all but More. */
+@container message-row (max-width: 640px) {
+  .message-time {
+    display: none;
   }
-  .message-beside[data-mine] {
-    align-items: flex-end;
+}
+@container message-row (max-width: 400px) {
+  .message-extra {
+    display: none;
   }
-  .message-beside > * {
-    max-width: 100%;
-  }
-  .message-actions {
-    align-self: auto;
-    margin-inline-start: var(--bubble-inset, 0);
-    margin-bottom: -4px;
-    padding-bottom: 0;
-  }
-  /* Its reactions or Stop Reading come next, and reactions reach 4px up. */
-  .message-beside:not(:last-child) > .message-actions {
-    margin-bottom: 4px;
-  }
+}
+/* The message its open menu is about. */
+.message-row [data-message-words] {
+  transition: filter 0.15s ease-out;
+}
+.message-row[data-state='open'] [data-message-words] {
+  filter: brightness(1.15);
+}
+:root:not(.dark) .message-row[data-state='open'] [data-message-words] {
+  filter: brightness(0.96);
 }
 /* The tap that shows them mustn't press one you couldn't see. */
 @media (hover: none) {
@@ -121,15 +121,21 @@
   animation: thread-pulse 1.4s ease-in-out infinite;
 }
 
-/* Markdown in a message (MessageText.swift): 15 px with 1.5 line height from `.message-text`. */
+/* Markdown in a message (MessageText.swift): its size and line height come from `.message-text`. */
 .message-markdown {
   overflow-wrap: anywhere;
 }
+/* 10px between paragraphs, 8px between a list's points at every depth. */
 .message-markdown > * + * {
-  margin-top: 0.6em;
+  margin-top: 0.667em;
 }
 .message-markdown p {
   white-space: pre-wrap;
+}
+/* Your long message until Show more (LongWords.tsx). */
+.long-words-cut {
+  overflow: clip;
+  mask-image: linear-gradient(to top, transparent, black 72px);
 }
 /* Block boxes add an extra newline to the copied text. */
 .message-line {
@@ -137,9 +143,6 @@
   width: 100%;
   text-align: start;
   vertical-align: top;
-}
-.message-markdown blockquote:dir(rtl) {
-  font-style: normal;
 }
 .message-markdown h1,
 .message-markdown h2,
@@ -169,10 +172,13 @@
 .message-markdown ol {
   list-style: decimal;
 }
+.message-markdown li {
+  padding-block: 0;
+}
 .message-markdown li + li,
 .message-markdown li > ul,
 .message-markdown li > ol {
-  margin-top: 0.25em;
+  margin-block: 0.533em 0;
 }
 .message-markdown li::marker {
   color: var(--secondary-ink);
@@ -180,6 +186,8 @@
 .message-markdown blockquote {
   border-inline-start: 2px solid var(--border);
   padding-inline-start: 0.8em;
+  /* Beside a rule and in a quieter colour already; Arabic has no italics. */
+  font-style: normal;
   color: var(--secondary-ink);
 }
 .message-markdown hr {
@@ -218,6 +226,15 @@
 }
 .message-markdown th {
   font-weight: 600;
+}
+/* On a phone a table keeps readable columns and scrolls, rather than squeezing its last one to a word a line. */
+@media (max-width: 699.98px) {
+  .message-markdown table {
+    width: max-content;
+  }
+  .message-markdown :is(th, td) {
+    max-width: 13em;
+  }
 }
 .message-markdown .katex {
   direction: ltr;

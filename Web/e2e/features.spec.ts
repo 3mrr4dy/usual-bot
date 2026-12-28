@@ -51,7 +51,8 @@ test.describe('wide page', () => {
   test('shows every Bot’s routines, their week and the Inbox, and replies to a result', async ({ page }) => {
     await page.goto('/g/demo-work/c/ops')
     const footer = sidebar(page)
-    await footer.getByRole('button', { name: 'Routines' }).click()
+    await footer.getByRole('button', { name: 'Apps' }).click()
+    await page.getByRole('menuitem', { name: /^Routines\b/ }).click()
     await expect(page).toHaveURL(/\/g\/demo-work\/routines$/)
     const routines = page.getByRole('main', { name: 'Routines' })
     await expect(routines.getByText('2 routines went wrong last time.', { exact: false })).toBeVisible()
@@ -93,7 +94,7 @@ test.describe('wide page', () => {
     await expect(page).toHaveURL(/\/g\/demo-work\/r\//)
     await expect(page.getByRole('heading', { level: 1, name: 'Atlas & Tutor' })).toBeVisible()
     await expect(sidebar(page).getByRole('button', { name: /^Atlas & Tutor\b/ })).toBeVisible()
-    await expect(page.getByRole('textbox', { name: 'Ask everyone, or @ one Bot' })).toBeVisible()
+    await expect(page.getByRole('textbox', { name: 'Message everyone, or @ one Bot' })).toBeVisible()
   })
 
   test('finds a message with ⌘K and opens the chat at it', async ({ page }) => {
@@ -182,7 +183,8 @@ test.describe('phone', () => {
 
   test('opens every Bot’s routines from the list, and goes back', async ({ page }) => {
     await page.goto('/g/demo-work')
-    await page.getByRole('button', { name: 'Routines' }).click()
+    await page.getByRole('button', { name: 'Apps' }).click()
+    await page.getByRole('menuitem', { name: /^Routines\b/ }).click()
     await expect(page).toHaveURL(/\/g\/demo-work\/routines$/)
     await expect(page.getByRole('heading', { level: 1, name: 'Routines' })).toBeVisible()
     await page.getByRole('button', { name: 'Chats' }).click()

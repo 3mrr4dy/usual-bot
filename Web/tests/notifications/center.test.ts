@@ -62,7 +62,7 @@ describe('NotificationCenter', () => {
   })
 
   it('posts the browser’s notification while the page is hidden, naming the gateway with two', async () => {
-    vi.stubGlobal('document', { visibilityState: 'hidden' })
+    vi.stubGlobal('document', { visibilityState: 'hidden', querySelector: () => null })
     const { posted, choices, say } = setUp()
     choices.set('sound', false)
     say('scribe', { id: '2', kind: 'message', preview: 'Draft ready.' })
@@ -81,7 +81,7 @@ describe('NotificationCenter', () => {
   })
 
   it('takes a withdrawn request and a read chat’s notifications down', async () => {
-    vi.stubGlobal('document', { visibilityState: 'hidden' })
+    vi.stubGlobal('document', { visibilityState: 'hidden', querySelector: () => null })
     const { app, model, showing, say } = setUp()
     say('forge', { id: '5', kind: 'needsYou', preview: 'Allow?' })
     say('scribe', { id: '6', kind: 'message', preview: 'Hello' })

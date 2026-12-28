@@ -29,7 +29,7 @@ test.describe('wide page', () => {
   test('a saved prompt goes in at the cursor and waits for you to send it', async ({ page }) => {
     await page.goto('/g/demo-work/c/tutor')
     const main = page.getByRole('main', { name: 'Tutor' })
-    const box = main.getByRole('textbox', { name: 'Ask Tutor' })
+    const box = main.getByRole('textbox', { name: 'Message Tutor' })
     const sent = main.getByRole('article', { name: /^You, / })
     await expect(sent.first()).toBeVisible()
     const before = await sent.count()
@@ -48,7 +48,7 @@ test.describe('wide page', () => {
 
   test('closing the list leaves the draft alone', async ({ page }) => {
     await page.goto('/g/demo-work/c/tutor')
-    const box = page.getByRole('main', { name: 'Tutor' }).getByRole('textbox', { name: 'Ask Tutor' })
+    const box = page.getByRole('main', { name: 'Tutor' }).getByRole('textbox', { name: 'Message Tutor' })
     await box.fill('Half a thought')
     const dialog = await openPrompts(page)
     await page.keyboard.press('Escape')
@@ -72,7 +72,7 @@ test.describe('phone', () => {
 
   test('a saved prompt goes in the empty box', async ({ page }) => {
     await page.goto('/g/demo-work/c/tutor')
-    const box = page.getByRole('main', { name: 'Tutor' }).getByRole('textbox', { name: 'Ask Tutor' })
+    const box = page.getByRole('main', { name: 'Tutor' }).getByRole('textbox', { name: 'Message Tutor' })
     await (await savePrompt(page)).click()
     await expect(box).toHaveValue(prompt)
     await expect(box).toBeFocused()

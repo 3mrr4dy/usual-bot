@@ -1,9 +1,9 @@
 /**
  * Port of UsualUI/Thread/MessageActions.swift's `MessageActions` and its menu: what you can do to a
  * message. Set by the chat or room; reactions exist only in chats with one Bot (rooms have no
- * reaction call). One menu, two ways in: right-click (or touch and hold) and the ⋯ on the bar.
+ * reaction call). Right-click (or touch and hold) includes the actions already beside the message on desktop.
  */
-import { Copy, EyeOff, Link, MessageSquareQuote, Pencil, Pin, PinOff, Reply, RotateCw, Smile, Square, TextQuote, Undo2, Volume2 } from 'lucide-react'
+import { Copy, EyeOff, Link, MessageSquareQuote, Pencil, Pin, PinOff, Reply, Forward, SmilePlus, RotateCw, Square, TextQuote, TextSelect, Undo2, Volume2 } from 'lucide-react'
 import { createContext } from 'react'
 import { announce } from '@/components/announce'
 import { type MenuEntry, separator, tidy } from '@/components/menu'
@@ -11,7 +11,7 @@ import type { TranscriptItem } from '@/model/chat/transcriptItem'
 import { isLinkable } from '@/features/shell/chatLinks'
 
 /** The quick reactions, as in Messages and Grok, and the rest behind More Reactions. */
-export const quickReactions = ['👍', '👎', '❤️', '😂', '🎉']
+export const quickReactions = ['👍', '😂', '👎', '❤️', '🎉']
 export const moreReactions = ['🙏', '👀', '🔥', '✅', '💯', '🤔', '😮', '😢', '👏', '🚀', '💡', '⚠️', '🙌', '😅', '🤝', '⭐️', '🧐', '❌']
 
 export interface MessageActions {
@@ -52,6 +52,12 @@ export const MessageActionsContext = createContext<MessageActions | null>(null)
 
 export interface MenuState {
   item: TranscriptItem
+  /** When it was said, over the menu: a finger has no hover to show it. */
+  said: string | null
+  /** React and Reply are already beside the desktop menu trigger. */
+  besideShortcuts?: boolean
+  /** Select Text, where touch and hold opens this menu instead of picking words. `null` hides it. */
+  selectText: (() => void) | null
   /** The words Copy takes. */
   text: string
   /** A Bot's words can be read aloud; your own messages and command output can't. */
@@ -67,24 +73,32 @@ export interface MenuState {
   pickReaction: () => void
 }
 
-/** The message's menu: reactions, then Reply, Mark as Unread and Pin, as Grok groups them; Copy, Copy Link, Save as Prompt and Read Aloud; then Edit, Try Again and Undo, greyed out with the reason when they can't run. */
+/** The message's menu: when it was said and the quick reactions, then Reply, Mark as Unread and Pin, as Grok groups them; Copy, Copy Link, Save as Prompt and Read Aloud; then Edit, Try Again and Undo, greyed out with the reason when they can't run. */
 export function messageMenu(actions: MessageActions, state: MenuState): MenuEntry[] {
   const { item } = state
   const entries: MenuEntry[] = []
-  if (actions.canReact(item)) {
+  if (state.said) entries.push({ kind: 'note', label: state.said })
+  if (!state.besideShortcuts && actions.canReact(item)) {
     entries.push({
-      kind: 'sub',
+      kind: 'choices',
       label: 'React',
-      icon: Smile,
       entries: [
-        ...quickReactions.map((emoji): MenuEntry => ({ kind: 'item', label: emoji, onSelect: () => actions.react(emoji, item), checked: item.reactions.some((reaction) => !reaction.byAgent && reaction.emoji === emoji) })),
-        separator,
-        { kind: 'item', label: 'More Reactions…', onSelect: state.pickReaction }
+        ...quickReactions.map((emoji) => ({ kind: 'item' as const, label: emoji, onSelect: () => actions.react(emoji, item), checked: item.reactions.some((reaction) => !reaction.byAgent && reaction.emoji === emoji) })),
+        { kind: 'item', label: 'More Reactions…', icon: SmilePlus, onSelect: state.pickReaction }
       ]
-    })
+    }, separator)
   }
   if (state.selection.trim() !== '') entries.push({ kind: 'item', label: 'Reply to Selection', icon: MessageSquareQuote, onSelect: () => actions.quote(item, state.selection) })
-  entries.push({ kind: 'item', label: 'Reply', icon: Reply, onSelect: () => actions.reply(item) })
+  if (!state.besideShortcuts) entries.push({ kind: 'item', label: 'Reply', icon: item.content.kind === 'user' ? Forward : Reply, onSelect: () => actions.reply(item) })
+  entries.push(separator, { kind: 'item', label: 'Copy', icon: Copy, onSelect: state.copy })
+  if (state.selectText) entries.push({ kind: 'item', label: 'Select Text', icon: TextSelect, onSelect: state.selectText })
+  if (actions.copyLink && isLinkable(item)) {
+    const copyLink = actions.copyLink
+    entries.push({ kind: 'item', label: 'Copy Link', icon: Link, onSelect: () => copyLink(item) })
+  }
+  if (item.content.kind === 'user' && state.text.trim() !== '') entries.push({ kind: 'item', label: 'Save as Prompt…', icon: TextQuote, onSelect: state.saveAsPrompt })
+  if (state.readsAloud) entries.push({ kind: 'item', label: state.isReading ? 'Stop Reading' : 'Read Aloud', icon: state.isReading ? Square : Volume2, onSelect: state.readAloud })
+  entries.push(separator)
   if (actions.markUnread) {
     const mark = actions.markUnread
     entries.push({
@@ -102,13 +116,6 @@ export function messageMenu(actions: MessageActions, state: MenuState): MenuEntr
     const pinned = pins.isPinned(item)
     entries.push({ kind: 'item', label: pinned ? 'Unpin' : 'Pin', icon: pinned ? PinOff : Pin, onSelect: () => pins.toggle(item) })
   }
-  entries.push(separator, { kind: 'item', label: 'Copy', icon: Copy, onSelect: state.copy })
-  if (actions.copyLink && isLinkable(item)) {
-    const copyLink = actions.copyLink
-    entries.push({ kind: 'item', label: 'Copy Link', icon: Link, onSelect: () => copyLink(item) })
-  }
-  if (item.content.kind === 'user' && state.text.trim() !== '') entries.push({ kind: 'item', label: 'Save as Prompt…', icon: TextQuote, onSelect: state.saveAsPrompt })
-  if (state.readsAloud) entries.push({ kind: 'item', label: state.isReading ? 'Stop Reading' : 'Read Aloud', icon: state.isReading ? Square : Volume2, onSelect: state.readAloud })
   const canEdit = actions.canEdit(item)
   const canRetry = actions.canRetry(item)
   const canUndo = actions.canRewind(item)

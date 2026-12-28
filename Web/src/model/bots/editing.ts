@@ -8,9 +8,10 @@ import type { Link } from '@/gateway/link'
 import { type Contact, makeContact, profileOf } from '@/model/contact'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
 import { installPlugin } from '@/model/plugin'
-import { BotMetaWrite } from '@/model/roster/botMetaWrite'
+import { type BotLook, BotMetaWrite } from '@/model/roster/botMetaWrite'
 import { type BotName, botNameProblem } from '@/model/roster/botName'
-import { BotProfiles } from '@/model/bots/botProfiles'
+import { withDescription } from '@/model/roster/rosterHolds'
+import { BotProfiles, soul } from '@/model/bots/botProfiles'
 
 /** The longest Bot name the app takes. The gateway has no limit of its own short of 64 KB. */
 export const longestBotName = 80
@@ -37,13 +38,13 @@ function listed(model: GatewayModel) {
 
 /**
  * Makes a Bot named `name`, with an optional description and picture (a PNG data URL from
- * `preparePicture`), and lists it at once. Throws only when the Bot wasn't made.
+ * `preparePicture`) or a drawn face's look, and lists it at once. Throws only when the Bot wasn't made.
  */
-export async function createBot(model: GatewayModel, name: BotName, about: string | null, picture: string | null): Promise<NewBot> {
+export async function createBot(model: GatewayModel, name: BotName, about: string | null, picture: string | null, look: BotLook = {}): Promise<NewBot> {
   const problem = botNameProblem(name, model.takenBotNames)
   if (problem) throw new Error(problem)
   const description = about?.trim() ? about.trim() : null
-  let contact = makeContact({ id: name.profile, name: name.title, preview: description ?? undefined, details: { profile: name.profile, description: description ?? undefined } })
+  let contact = makeContact({ id: name.profile, name: name.title, ...look, preview: description ?? undefined, details: { profile: name.profile, description: description ?? undefined } })
   let canReply = true
   let pictureFailed = false
   if (!model.isDemo) {
@@ -53,6 +54,7 @@ export async function createBot(model: GatewayModel, name: BotName, about: strin
     // The profile exists from here on, so nothing below undoes it: a name that didn't save shows as
     // the profile's, and the picture can be set again.
     await BotMetaWrite.setTitle(rpc, profile, name.title).catch(() => undefined)
+    if (look.tint || look.shape) await BotMetaWrite.setLook(rpc, profile, look).catch(() => undefined)
     if (picture) {
       try {
         await BotProfiles.setPicture(rpc, profile, picture)
@@ -122,6 +124,38 @@ function setPicture(model: GatewayModel, id: string, picture: Contact['picture']
   model.rosterHolds.setPicture(id, picture)
   model.contacts = model.contacts.map((item) => (item.id === id ? { ...item, picture } : item))
   model.sidebarChanged()
+}
+
+/** The colour and shape of a Bot's drawn face; its colour is also its chat's. */
+export async function setBotLook(model: GatewayModel, contact: Contact, look: BotLook) {
+  if (!model.isDemo) await BotMetaWrite.setLook(link(model), profileOf(contact), look)
+  model.rosterHolds.setLook(contact.id, look)
+  model.contacts = model.contacts.map((item) => (item.id === contact.id ? { ...item, ...look } : item))
+  model.sidebarChanged()
+}
+
+/** What a Bot is for, in a line or two: what its profile says about it, here and in Hermes. Empty takes it away. */
+export async function describeBot(model: GatewayModel, contact: Contact, typed: string) {
+  const description = typed.trim()
+  if (description === (contact.details?.description ?? '')) return
+  if (!model.isDemo) await BotProfiles.setDescription(link(model), profileOf(contact), description)
+  model.rosterHolds.describe(contact.id, description)
+  model.contacts = model.contacts.map((item) => (item.id === contact.id ? withDescription(item, description) : item))
+  model.sidebarChanged()
+}
+
+const demoInstructions = new Map<string, string>()
+
+/** A Bot's instructions, the profile's SOUL.md, as they are on the gateway now. */
+export async function readInstructions(model: GatewayModel, contact: Contact): Promise<string> {
+  if (!model.isDemo) return BotProfiles.instructions(link(model), profileOf(contact))
+  return demoInstructions.get(contact.id) ?? soul({ title: contact.name, profile: profileOf(contact) }, contact.details?.description ?? null)
+}
+
+/** Replaces a Bot's instructions. Hermes reads them as a chat starts. */
+export async function saveInstructions(model: GatewayModel, contact: Contact, text: string) {
+  if (model.isDemo) demoInstructions.set(contact.id, text)
+  else await BotProfiles.setInstructions(link(model), profileOf(contact), text)
 }
 
 /** Deletes a Bot for good, with its chats, routines, skills, memory and keys, and forgets everything this page kept about it. */

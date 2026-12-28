@@ -3,27 +3,32 @@
 /* A shade under the chat beside it. Scoped as --window, so the rings around badges match too. */
 .dark .sidebar-shell {
   --window: #0e0e0e;
+  --selection: #202020;
+  --floating: #1f1f1f;
 }
 
-/* The contents take their final width at once and the moving edge uncovers them, so nothing reflows on the way.
-   Opacity only: a transform here would move the drag overlay, which is fixed to the page. */
-.sidebar-shell[data-mode='rail'] .sidebar-contents {
-  animation: sidebar-rail-in 200ms ease-out;
+/* A list with more past an end fades there, so a row is never cut off by a hard line. */
+@property --more-above {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
 }
-.sidebar-shell[data-mode='list'] .sidebar-contents {
-  animation: sidebar-list-in 240ms ease-out;
+@property --more-below {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
 }
-
-/* Two names, so going from one to the other plays again. */
-@keyframes sidebar-rail-in {
-  from {
-    opacity: 0;
-  }
+.scroll-edges {
+  mask-image: linear-gradient(to bottom, transparent, #000 var(--more-above), #000 calc(100% - var(--more-below)), transparent);
+  transition:
+    --more-above 160ms ease-out,
+    --more-below 160ms ease-out;
 }
-@keyframes sidebar-list-in {
-  from {
-    opacity: 0;
-  }
+.scroll-edges[data-more-above] {
+  --more-above: 28px;
+}
+.scroll-edges[data-more-below] {
+  --more-below: 28px;
 }
 
 /* A count or dot arriving on a chat. */
@@ -38,7 +43,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sidebar-shell .sidebar-contents,
+  .scroll-edges {
+    transition: none;
+  }
   .sidebar-shell .sidebar-badge > * {
     animation: none;
   }

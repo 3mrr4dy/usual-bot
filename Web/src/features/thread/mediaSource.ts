@@ -4,7 +4,7 @@
  * back (or a chat opened again) doesn't fetch it again. Images you sent show from this browser's
  * copy until the gateway has them.
  */
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { fileKind } from '@/features/files/fileKind'
 import { loadFile, type ViewedFile } from '@/features/files/fileSource'
 import { describeError } from '@/gateway/errors'
@@ -20,8 +20,8 @@ export interface MediaSource {
   sentImages?: ReadonlyMap<string, Blob>
   /** Opens a file in the side panel (the whole page on a phone). */
   openFile: (file: ViewedFile) => void
-  /** Opens a picture full size among the chat's others (PictureViewer.tsx); `profile`: whose files its path names. */
-  openPicture?: (path: string, profile: string | null) => void
+  /** Opens a picture full size among the chat's others (PictureViewer.tsx); `profile`: whose files its path names; `from`: the tile it grows out of. */
+  openPicture?: (path: string, profile: string | null, from?: HTMLElement | null) => void
   /** The gateway's reachable, so a file not fetched yet can be. */
   isOnline: boolean
 }
@@ -33,10 +33,15 @@ export function useMediaSource(): MediaSource | null {
 }
 
 /** A file a message names, opened: a picture full size among the chat's others, anything else in the file viewer. */
-export function openMedia(source: MediaSource | null, file: { name: string; path: string }) {
+export function openMedia(source: MediaSource | null, file: { name: string; path: string }, from?: HTMLElement | null) {
   if (!source) return
-  if (source.openPicture && fileKind(file.path) === 'image') source.openPicture(file.path, source.profile)
+  if (source.openPicture && fileKind(file.path) === 'image') source.openPicture(file.path, source.profile, from)
   else source.openFile(file)
+}
+
+/** One file among every gateway's and Bot's; the gateway first. */
+export function fileKey(source: MediaSource | null, path: string | null): string | null {
+  return source && path ? [source.gatewayId, source.profile, path].join('\u0000') : null
 }
 
 /** The file's name, from its path. */
@@ -60,35 +65,46 @@ function keep(key: string, blob: Blob) {
   }
 }
 
-export type FilePhase = { kind: 'idle' } | { kind: 'loading' } | { kind: 'ready'; url: string; blob: Blob } | { kind: 'failed'; message: string }
+export type FilePhase = { kind: 'idle' } | { kind: 'loading' } | { kind: 'ready'; url: string; blob: Blob; wasKept: boolean } | { kind: 'failed'; message: string }
 
 /**
- * The file at `path` as an object URL, once `enabled`. A failure can be tried again with `retry`;
- * offline, nothing is fetched until the gateway is back.
+ * The file at `path` as an object URL, once `enabled`. `wasKept`: it was here already, so it
+ * shows without fading in. A failure can be tried again with `retry`; offline, nothing is fetched
+ * until the gateway is back.
  */
 export function useGatewayFile(path: string | null, enabled = true): { phase: FilePhase; retry: () => void } {
   const source = useMediaSource()
   const [phase, setPhase] = useState<FilePhase>({ kind: 'idle' })
   const [attempt, setAttempt] = useState(0)
-  const key = source && path ? [source.gatewayId, source.profile, path].join('\u0000') : null
+  const key = fileKey(source, path)
   const sent = path ? source?.sentImages?.get(path) : undefined
   const online = source?.isOnline ?? false
+  const reachable = useRef(online)
+  const failed = phase.kind === 'failed'
+
+  // Back online, what couldn't be fetched is tried again. A file already here keeps its URL, so a
+  // connection that comes and goes doesn't stop what's playing.
+  useEffect(() => {
+    const cameBack = online && !reachable.current
+    reachable.current = online
+    if (cameBack && failed) setAttempt((value) => value + 1)
+  }, [online, failed])
 
   useEffect(() => {
     if (!enabled || !source || !path || !key) return
     let url: string | null = null
-    const show = (blob: Blob) => {
+    const show = (blob: Blob, wasKept: boolean) => {
       url = URL.createObjectURL(blob)
-      setPhase({ kind: 'ready', url, blob })
+      setPhase({ kind: 'ready', url, blob, wasKept })
     }
     const known = sent ?? kept.get(key)
     if (known) {
-      show(known)
+      show(known, true)
       return () => {
         if (url) URL.revokeObjectURL(url)
       }
     }
-    if (!online && !source.isDemo) {
+    if (!reachable.current && !source.isDemo) {
       setPhase({ kind: 'failed', message: 'Not downloaded yet. Connect to your gateway to see it.' })
       return
     }
@@ -99,7 +115,7 @@ export function useGatewayFile(path: string | null, enabled = true): { phase: Fi
       (blob) => {
         if (controller.signal.aborted) return
         keep(key, blob)
-        show(blob)
+        show(blob, false)
       },
       (error: unknown) => {
         if (!controller.signal.aborted) setPhase({ kind: 'failed', message: describeError(error) })
@@ -111,7 +127,7 @@ export function useGatewayFile(path: string | null, enabled = true): { phase: Fi
     }
     // `source` changes identity on each render of the pane; what it names is in `key`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, enabled, attempt, sent, online])
+  }, [key, enabled, attempt, sent])
 
   const retry = () => {
     // A copy that couldn't be shown is fetched again rather than kept.

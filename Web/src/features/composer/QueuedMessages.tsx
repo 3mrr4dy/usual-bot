@@ -10,6 +10,7 @@
 import { ArrowUp, LoaderCircle, Paperclip, Pencil, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { type RefObject, useLayoutEffect, useRef, useState } from 'react'
+import { useCloseActivity } from '@/features/composer/ActivityPanel'
 import { shownDirection } from '@/features/composer/composerBidi'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
@@ -133,6 +134,7 @@ function Rows({ thread, messages, shares }: { thread: ChatThread; messages: Queu
 type RowAction = 'edit' | 'send' | 'remove'
 
 function Row({ thread, message }: { thread: ChatThread; message: QueuedMessage }) {
+  const close = useCloseActivity()
   // A touch screen has no tooltip: pressing a button that can't act now says why under the message.
   const [asked, setAsked] = useState<RowAction | null>(null)
   const state = queuedRowState(thread, message)
@@ -177,7 +179,11 @@ function Row({ thread, message }: { thread: ChatThread; message: QueuedMessage }
         <span className="flex shrink-0 items-center">
           {!message.isFromWidget && (
             <>
-              {button('edit', Pencil, 'Edit', () => thread.editQueued(message))}
+              {button('edit', Pencil, 'Edit', () => {
+                // Its words are in the box now, which takes the keyboard.
+                close({ focus: false })
+                thread.editQueued(message)
+              })}
               {button('send', ArrowUp, 'Send Now', () => thread.sendNow(message))}
             </>
           )}

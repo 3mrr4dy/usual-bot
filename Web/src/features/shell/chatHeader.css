@@ -3,47 +3,85 @@
  * everything else kept quiet around it. Colours only through the tokens in src/styles.css.
  */
 
-/* The sides take what they need and share what's left, so the name is centred while there's room and gives way, shortened, before it touches a button. */
+/* Equal sides, so the name is always in the exact middle; `--side` is the most either holds, and the name shortens before it reaches one. */
 .chat-header {
+  --side: 192px;
+  container: chat-header / inline-size;
   display: grid;
-  grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   column-gap: 8px;
   align-items: center;
   height: 54px;
-  padding: 10px 10px 3px;
+  padding: 10px 12px 3px;
   /* Only its buttons take the pointer: between them it's the conversation's. */
   pointer-events: none;
+}
+.chat-header[data-phone] {
+  height: 60px;
+  padding: 8px 12px;
 }
 .chat-header button {
   pointer-events: auto;
 }
 
-/* How far the conversation reaches up behind the bar: the bar's height (Transcript.tsx). What else sits at the top (Find, pins, notices) stays below it. */
+/* How far the conversation reaches up behind the bar: the bar's height (Transcript.tsx). A notice or a call in the page's flow takes that room itself. */
 .chat-under-header {
   --chat-header-overlap: 54px;
+}
+.chat-under-header:has(> .chat-header[data-phone]) {
+  --chat-header-overlap: 60px;
 }
 /* A notice below the name can wrap to several lines on a narrow screen. */
 .chat-under-header:has(> [data-finding-notice]) {
   --chat-header-overlap: 0px;
 }
-/* Words fade out before they'd run into the name and the buttons. */
+/* Find and the way back from a quote float under the name: the conversation starts, stops and fades below them (ChatFindBars.tsx). */
+.chat-frame:has(> [data-chat-bars='1']) {
+  --chat-bars: 42px;
+}
+.chat-frame:has(> [data-chat-bars='2']) {
+  --chat-bars: 64px;
+}
+
+/* The conversation dims a little as it goes under the bar, with no edge to the shade: a tall bubble passes behind the name instead of being cut. */
 .chat-under-header .edge-scrim-top {
   background: linear-gradient(
     to bottom,
-    var(--pane),
-    color-mix(in srgb, var(--pane) 97%, transparent) 45%,
-    color-mix(in srgb, var(--pane) 70%, transparent) 70%,
+    color-mix(in srgb, var(--pane) 86%, transparent),
+    color-mix(in srgb, var(--pane) 73%, transparent) 20%,
+    color-mix(in srgb, var(--pane) 52%, transparent) 40%,
+    color-mix(in srgb, var(--pane) 29%, transparent) 60%,
+    color-mix(in srgb, var(--pane) 9%, transparent) 82%,
     transparent
   );
 }
+/* A phone's words run the whole width, between Back and the name too, so they go out sooner. */
+.chat-under-header:has(> .chat-header[data-phone]) .edge-scrim-top {
+  background: linear-gradient(
+    to bottom,
+    var(--pane) 18%,
+    color-mix(in srgb, var(--pane) 96%, transparent) 46%,
+    color-mix(in srgb, var(--pane) 77%, transparent) 64%,
+    color-mix(in srgb, var(--pane) 32%, transparent) 82%,
+    transparent
+  );
+}
+/* Words under a floating bar would show either side of it. */
+.chat-frame:has(> [data-chat-bars]) .edge-scrim-top {
+  background: linear-gradient(to bottom, var(--pane) 72%, transparent);
+}
 
-/* A very long name stops at its widest, still in the middle of its column. */
-.chat-header > .chat-name {
-  justify-self: center;
+/* A date goes out as it reaches the name: half of one would show each side of it (DateLabel). */
+[data-date-label] {
+  transition: opacity 0.12s ease-out;
+}
+[data-date-label][data-under-name] {
+  opacity: 0;
 }
 
 /* The capsule: a hairline of light round its edge, over a deep soft shadow. */
 .chat-name {
+  max-width: min(420px, calc(100cqw - 2 * var(--side) - 16px));
   background: var(--surface);
   box-shadow:
     inset 0 0 0 1px color-mix(in srgb, var(--ink) 9%, transparent),
@@ -89,32 +127,91 @@
   animation: chat-name-in 0.18s ease-out;
 }
 
-/* A control's own disc: a thin wash, not a raised button. */
+/* A control's own disc: the page's colour with a thin wash, solid so what passes behind it doesn't mix with its icon. */
 .chat-header-glass {
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  color: var(--secondary-ink);
+  background: color-mix(in srgb, var(--ink) 5%, var(--pane));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 6%, transparent);
   transition:
     background-color 0.14s ease-out,
-    color 0.14s ease-out;
+    color 0.14s ease-out,
+    opacity 0.14s ease-out;
 }
 .chat-header-glass:hover,
-.chat-header-glass[data-state='open'] {
-  background: color-mix(in srgb, var(--ink) 10%, transparent);
+.chat-header-glass[aria-pressed='true'],
+.chat-header-glass[aria-expanded='true'] {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 10%, var(--pane));
+}
+.chat-header[data-phone] .chat-header-glass {
+  color: var(--ink);
 }
 
-/* Go To and the Bot's tools wait out of sight for a pointer on one of the bar's buttons or the keyboard in it. One in use or switched on stays. Always there for touch, which can't hover. */
-@media (hover: hover) {
-  .chat-header-tool {
-    opacity: 0;
-    transition:
-      opacity 0.14s ease-out,
-      background-color 0.14s ease-out,
-      color 0.14s ease-out;
+/* At rest there's the name and Share. The rest wait out of sight for a pointer on one of the bar's buttons, the keyboard in it, or their own menu open. */
+.chat-header-tool {
+  opacity: 0;
+}
+.chat-header:hover .chat-header-tool,
+.chat-header:has(:focus-visible) .chat-header-tool,
+.chat-header-tool[aria-expanded='true'],
+.chat-header[data-phone] .chat-header-tool {
+  opacity: 1;
+}
+
+/* One ⋯ holds the tools: with Share in it on a phone and for touch, which has no hover to show them, and beside Share in a narrow chat. */
+.chat-header .chat-more {
+  display: none;
+}
+.chat-header[data-phone] .chat-more {
+  display: inline-flex;
+}
+.chat-header[data-phone] {
+  --side: 44px;
+}
+@container chat-header (max-width: 659.98px) {
+  .chat-header .chat-more {
+    display: inline-flex;
   }
-  .chat-header:hover .chat-header-tool,
-  .chat-header:has(:focus-visible) .chat-header-tool,
-  .chat-header-tool[data-working],
-  .chat-header-tool[aria-pressed='true'] {
+  .chat-header .chat-tools {
+    display: none;
+  }
+  .chat-header:not([data-phone]) > * {
+    --side: 114px;
+  }
+}
+@media (pointer: coarse) {
+  .chat-header .chat-more {
+    display: inline-flex;
+  }
+  .chat-header .chat-tools,
+  .chat-header .chat-share {
+    display: none;
+  }
+  .chat-header .chat-header-tool {
+    opacity: 1;
+  }
+  .chat-header:not([data-phone]) {
+    padding-block: 5px;
+  }
+  .chat-header:not([data-phone]) > * {
+    --side: 90px;
+  }
+  .chat-header .chat-header-glass {
+    width: 44px !important;
+    height: 44px !important;
+  }
+}
+
+/* The pinned messages, in a list of their own (PinnedMessages.tsx). */
+.pinned-row .pinned-remove {
+  opacity: 0;
+}
+.pinned-row:hover .pinned-remove,
+.pinned-row:focus-within .pinned-remove {
+  opacity: 1;
+}
+@media (hover: none) {
+  .pinned-row .pinned-remove {
     opacity: 1;
   }
 }
@@ -122,7 +219,7 @@
 @media (prefers-reduced-motion: reduce) {
   .chat-name,
   .chat-header-glass,
-  .chat-header-tool {
+  [data-date-label] {
     transition: none;
   }
   .chat-name:active {

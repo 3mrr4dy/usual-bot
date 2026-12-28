@@ -1,16 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { columnShift, swipeGoesBack } from '@/features/shell/slide'
+import { columnLead } from '@/features/shell/columnGlide'
+import { swipeGoesBack } from '@/features/shell/slide'
 
-describe('columnShift', () => {
-  it('moves a centred column by half of what the panel takes', () => {
-    expect(columnShift(1800, 400)).toBe(200)
-    expect(columnShift(1200, 390)).toBe(195)
-  })
-  it('stops at the column’s margin', () => {
-    expect(columnShift(1000, 390)).toBe(96)
-  })
-  it('leaves a chat with no spare room where it is', () => {
-    expect(columnShift(800, 390)).toBe(0)
+describe('columnLead', () => {
+  it('centres the column in a wide chat, and keeps its margin in a narrow one', () => {
+    expect(columnLead(280, 1160)).toBe(476)
+    expect(columnLead(280, 770)).toBe(300)
   })
 })
 

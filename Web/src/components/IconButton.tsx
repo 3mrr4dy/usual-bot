@@ -18,6 +18,7 @@ export function IconButton({
   size = 36,
   badge,
   pressed,
+  tipSide = 'bottom',
   className,
   children,
   ...props
@@ -34,6 +35,8 @@ export function IconButton({
   badge?: ReactNode
   /** A toggle that's on, such as the terminal while it shows. */
   pressed?: boolean
+  /** Where the tooltip goes: beside a button in a column. */
+  tipSide?: 'top' | 'right' | 'bottom'
   children?: ReactNode
 }) {
   return (
@@ -58,7 +61,7 @@ export function IconButton({
           {children}
         </button>
       </TooltipTrigger>
-      <TooltipContent side="bottom">{tip ?? label}</TooltipContent>
+      <TooltipContent side={tipSide}>{tip ?? label}</TooltipContent>
     </Tooltip>
   )
 }

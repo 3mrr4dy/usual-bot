@@ -6,6 +6,7 @@ import { Clock, Puzzle, ShieldCheck, ShieldX } from 'lucide-react'
 import { type AnsweredApproval, answeredSummary, answerWords, subjectLabel } from '@/model/chat/answeredApproval'
 import { pluginName } from '@/model/chat/pluginCard'
 import { type ReplyStep, type ReplyTime, replyTimeLine, spokenReplyTimeLine, spokenSeconds, stepTime } from '@/model/chat/replyTime'
+import { useChatPreferences } from '@/features/settings/chatPreferences'
 import { cn } from '@/lib/utils'
 import { verb } from '@/features/thread/activitySummary'
 import { textDirection } from '@/lib/bidi'
@@ -16,10 +17,22 @@ import { FoldedRow } from '@/features/thread/FoldedLines'
  * that opens to show each with its answer. The cards go once answered; this keeps what you decided.
  */
 export function AnsweredApprovalsLine({ answers }: { answers: readonly AnsweredApproval[] }) {
+  const { advancedView } = useChatPreferences()
   // A shield, crossed out when every answer was no.
   const denied = answers.every((answer) => answer.choice === 'deny')
+  const only = answers.length === 1 ? answers[0] : null
+  // One answer says itself, with what it was about; Simple names no command, and has nothing behind the line.
+  const label = only ? (
+    <>
+      {answerWords(only)}
+      {' · '}
+      {advancedView ? <bdi dir="ltr" className="font-mono text-[12px]">{only.command}</bdi> : (subjectLabel(only) ?? 'Command').toLowerCase()}
+    </>
+  ) : (
+    answeredSummary(answers)
+  )
   return (
-    <FoldedRow icon={denied ? ShieldX : ShieldCheck} label={answeredSummary(answers)}>
+    <FoldedRow icon={denied ? ShieldX : ShieldCheck} opens={advancedView} label={label}>
       {answers.map((answer, index) => {
         const label = subjectLabel(answer)
         return (
@@ -45,12 +58,12 @@ export function AnsweredApprovalsLine({ answers }: { answers: readonly AnsweredA
 export function PluginCardLine({ plugin, text }: { plugin: string; text: string }) {
   const name = pluginName(plugin)
   return (
-    <div aria-label={`Card from ${name}: ${text}`} className="bot-side flex w-full max-w-(--bubble-max) flex-col gap-1.5 rounded-[14px] border border-border bg-bubble/50 p-3">
+    <div aria-label={`Card from ${name}: ${text}`} className="bubble-incoming bot-side flex w-fit max-w-(--bubble-max) flex-col gap-0.5 rounded-bubble bg-bubble px-3.5 py-2.5 [overflow-wrap:anywhere]">
       <span aria-hidden="true" className="flex items-center gap-1.5 text-[12.5px] font-medium text-secondary-ink">
         <Puzzle className="size-3.5 shrink-0" />
         <span className="truncate">From {name}</span>
       </span>
-      <p dir={textDirection(text)} aria-hidden="true" className="text-[14px] whitespace-pre-wrap text-ink select-text">
+      <p dir={textDirection(text)} aria-hidden="true" className="message-text text-start whitespace-pre-wrap text-ink select-text">
         {text}
       </p>
     </div>

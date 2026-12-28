@@ -3,12 +3,15 @@
  *
  * The messages you wrote while the chat couldn't reach the gateway, at the end of the chat in the
  * order they'll go. Each says whether it waits, is on its way, or wasn't sent. One that wasn't has
- * Retry, Edit and Delete under it; one still waiting has Edit and Delete in its menu (right-click,
+ * Retry under it, with Edit and Delete behind ⋯; one still waiting has them in its menu (right-click,
  * or a long press on a phone).
  */
-import { ArrowUp, CircleAlert, CirclePause, Clock, LoaderCircle, Pencil, RotateCw, Trash2 } from 'lucide-react'
-import type { MenuEntry } from '@/components/menu'
+import { ArrowUp, CircleAlert, CirclePause, Clock, Ellipsis, LoaderCircle, Pencil, RotateCw, Trash2 } from 'lucide-react'
+import { IconButton } from '@/components/IconButton'
+import { DropdownMenuEntries, type MenuEntry } from '@/components/menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ChatContextMenu } from '@/features/sidebar/ChatMenu'
+import { LongWords } from '@/features/thread/LongWords'
 import { PlainText } from '@/features/thread/MessageText'
 import type { ChatThread } from '@/model/chat/ChatThread'
 import type { QueuedMessage } from '@/model/chat/queuedMessage'
@@ -34,7 +37,7 @@ export function outboxWords(status: OutboxStatus | null): string {
 
 export function OutboxBubbles({ thread, messages }: { thread: ChatThread; messages: readonly QueuedMessage[] }) {
   return (
-    <div className="flex flex-col items-end gap-2.5">
+    <div className="flex flex-col items-end gap-1.5">
       {messages.map((message) => (
         <OutboxBubble key={message.id} thread={thread} message={message} />
       ))}
@@ -55,38 +58,43 @@ function OutboxBubble({ thread, message }: { thread: ChatThread; message: Queued
     return entries
   }
   return (
-    <div className="flex max-w-(--bubble-max) min-w-0 flex-col items-end gap-1">
+    <div data-outbox-row className="flex max-w-(--bubble-max) min-w-0 flex-col items-end gap-1">
       <ChatContextMenu entries={menu}>
         <div
           role="article"
           aria-label={`Your message: ${message.text}`}
           aria-description={outboxWords(status)}
           // Not sent yet: paler than what has gone.
-          className={cn('message-text rounded-[18px] bg-user-bubble px-3 py-[9px] text-user-bubble-ink select-text transition-opacity duration-150 motion-reduce:transition-none max-[699.98px]:px-3.5', !notSent && 'opacity-60')}
+          className={cn('message-text rounded-(--radius-bubble-mine) bg-user-bubble px-3.5 py-2 text-user-bubble-ink select-text transition-opacity duration-150 motion-reduce:transition-none', !notSent && 'opacity-60')}
           style={{ overflowWrap: 'anywhere' }}
         >
-          <PlainText text={message.text} />
+          <LongWords>
+            <PlainText text={message.text} />
+          </LongWords>
         </div>
       </ChatContextMenu>
-      <StatusLine thread={thread} message={message} status={status} />
+      <StatusLine thread={thread} message={message} status={status} menu={menu} />
     </div>
   )
 }
 
-function StatusLine({ thread, message, status }: { thread: ChatThread; message: QueuedMessage; status: OutboxStatus | null }) {
+function StatusLine({ thread, message, status, menu }: { thread: ChatThread; message: QueuedMessage; status: OutboxStatus | null; menu: () => MenuEntry[] }) {
   if (status?.kind === 'notSent') {
     return (
-      <div className="state-in flex max-w-full flex-col items-end gap-1">
-        <p className="flex max-w-full items-baseline gap-1 text-right text-[12px] leading-normal">
-          <CircleAlert className="size-3 shrink-0 translate-y-0.5 text-danger" aria-hidden="true" />
-          <span className="shrink-0 font-semibold whitespace-nowrap text-danger">Not sent</span>
-          <span dir="auto" className="line-clamp-3 min-w-0 text-secondary-ink [overflow-wrap:anywhere]">{status.reason}</span>
-        </p>
-        <div className="-mr-1.5 flex gap-1 pointer-coarse:gap-2">
-          <Action label="Retry" hint="Sends it again, before the messages after it" onClick={() => thread.retryUnsent(message)} />
-          <Action label="Edit" hint="Takes it out and puts it in the message box" onClick={() => thread.editUnsent(message)} />
-          <Action label="Delete" hint="Deletes it without sending" onClick={() => thread.deleteUnsent(message)} />
-        </div>
+      // One line and one thing to press; Edit and Delete are behind ⋯, as in the message's own menu.
+      <div className="state-in flex max-w-full items-center gap-1 text-[12px] leading-normal">
+        <CircleAlert className="size-3 shrink-0 text-danger" aria-hidden="true" />
+        <span className="shrink-0 whitespace-nowrap text-danger">Not sent</span>
+        <span dir="auto" title={status.reason} className="ms-0.5 min-w-0 truncate text-secondary-ink">{status.reason}</span>
+        <Action label="Retry" hint="Sends it again, before the messages after it" onClick={() => thread.retryUnsent(message)} />
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <IconButton label="Unsent message actions" icon={Ellipsis} look="plain" size={24} className="relative -mr-1 pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuEntries entries={[{ kind: 'note', label: status.reason }, ...menu().filter((entry) => entry.kind !== 'item' || entry.label !== 'Retry')]} />
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     )
   }
@@ -115,7 +123,7 @@ function Action({ label, hint, onClick }: { label: string; hint: string; onClick
       type="button"
       onClick={onClick}
       aria-description={hint}
-      className="relative min-h-6 cursor-pointer rounded-md px-1.5 text-[12px] font-semibold whitespace-nowrap text-ink transition-colors duration-150 outline-none hover:bg-selection motion-reduce:transition-none pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-2.5 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      className="relative min-h-6 cursor-pointer rounded-md px-1.5 text-[12px] font-medium whitespace-nowrap text-ink transition-colors duration-150 outline-none hover:bg-selection motion-reduce:transition-none pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-2.5 focus-visible:ring-[3px] focus-visible:ring-ring/50"
     >
       {label}
     </button>

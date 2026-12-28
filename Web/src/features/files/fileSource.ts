@@ -70,6 +70,30 @@ export async function loadFile(options: { gatewayId: string; file: ViewedFile; p
   return new Blob([blob], { type })
 }
 
+const sizes = new Map<string, Promise<number | null>>()
+
+/**
+ * How big a gateway file is, in bytes, from its download's headers: the gateway has no other way to
+ * ask. The download stops there. `null` where it doesn't say or can't be reached, asked again next time.
+ */
+export function fileSize(options: { gatewayId: string; path: string; profile: string | null; sessionId: string | null; isDemo: boolean }): Promise<number | null> {
+  const { gatewayId, path, profile, sessionId, isDemo } = options
+  const key = [gatewayId, profile, sessionId, path].join('\u0000')
+  const known = sizes.get(key)
+  if (known) return known
+  const asked = (async () => {
+    if (isDemo) return (await loadFile({ gatewayId, file: { name: path, path }, profile, sessionId, isDemo })).size
+    const stop = new AbortController()
+    const response = await gatewayFetch(gatewayId, downloadPath(path, profile, sessionId), { signal: stop.signal })
+    const length = response.ok ? Number(response.headers.get('content-length') ?? NaN) : NaN
+    stop.abort()
+    return Number.isFinite(length) ? length : null
+  })().catch(() => null)
+  sizes.set(key, asked)
+  void asked.then((size) => size === null && sizes.delete(key))
+  return asked
+}
+
 async function failureWords(response: Response): Promise<string> {
   const body = (await response.json().catch(() => null)) as { detail?: unknown; message?: unknown } | null
   const detail = typeof body?.detail === 'string' ? body.detail : typeof body?.message === 'string' ? body.message : ''

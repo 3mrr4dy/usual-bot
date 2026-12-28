@@ -2,16 +2,18 @@
  * Port of UsualUI/QuickMessage/WaitingSheet.swift and WaitingOnYou.swift's rows: "Waiting on you"
  * at the top of the sidebar (wide) and the chat list (phone), and the sheet it opens. Approvals are
  * answered in place, a room reply that stopped partway is tried again in place, and the rest open
- * their chat. Answering the last one leaves the sheet saying so, with Done to close it.
+ * their chat. Answering the last one leaves the sheet saying so.
  */
-import { CircleCheck, Hand } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { ChevronRight, CircleCheck, Hand } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { ContactAvatar } from '@/components/avatar/AgentAvatar'
-import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useChatPreferences } from '@/features/settings/chatPreferences'
+import { CardButton } from '@/features/thread/cards/Card'
 import { useShell } from '@/features/shell/ShellContext'
+import { playOrder, takeOrder } from '@/features/sidebar/sidebarMotion'
+import { Snapshot } from '@/features/sidebar/Snapshot'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
 import { type Observable, useModel } from '@/model/observable'
 import { sidebarWaitingRows, type WaitingRow } from '@/model/sidebar/waiting'
@@ -41,46 +43,63 @@ function useWaitingRows(gateway: GatewayModel, advanced: boolean): WaitingRow[] 
   return rows
 }
 
-/** The row above the chats: "Waiting on you" and its count, in the amber of the needs-you dot. In the rail, the hand with the count alone. Nothing while nothing waits. */
-export function WaitingEntryRow({ gateway, layout, openChat }: { gateway: GatewayModel; layout: 'mac' | 'phone' | 'rail'; openChat: (id: string) => void }) {
+/** The row above the chats: "Waiting on you" and how many, a row like the others with only its hand and number in amber. In the rail, those two alone. Nothing while nothing waits. */
+export function WaitingEntryRow({ gateway, layout, list, openChat }: { gateway: GatewayModel; layout: 'mac' | 'phone' | 'rail'; list: HTMLElement | null; openChat: (id: string) => void }) {
   const shell = useShell()
   const advanced = useChatPreferences().advancedView
   const count = useWaitingRows(gateway, advanced).length
-  if (!count) return null
   const open = () => shell.showDialog((close) => <WaitingSheet gateway={gateway} openChat={openChat} close={close} />)
-  const badge = (
-    <span className={cn('inline-flex items-center justify-center rounded-full bg-needs-you-ink font-semibold text-window', layout === 'rail' ? 'h-[18px] min-w-[18px] px-1 text-[10.5px]' : 'h-[22px] min-w-[22px] px-[7px] text-[13px]')}>{count}</span>
+  return (
+    <>
+      {/* It comes and goes on its own, and the chats below make room for it. */}
+      <Snapshot stamp={String(count > 0)} take={() => takeOrder(list)} play={(before) => playOrder(list, before)} />
+      {count > 0 && <EntryRow count={count} layout={layout} open={open} />}
+    </>
   )
+}
+
+function EntryRow({ count, layout, open }: { count: number; layout: 'mac' | 'phone' | 'rail'; open: () => void }) {
+  const label = `Waiting on you, ${count} waiting`
+  const shown = count > 99 ? '99+' : count
   if (layout === 'rail') {
     return (
-      <div className="flex justify-center py-1">
-        <button
-          type="button"
-          onClick={open}
-          aria-label={`Waiting on you, ${count} waiting`}
-          title="Approvals, questions and sign-ins waiting on you"
-          className="relative inline-flex size-10 cursor-pointer items-center justify-center rounded-full bg-needs-you-fill text-needs-you-ink outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-        >
-          <Hand className="size-4 fill-current" aria-hidden="true" />
-          <span className="absolute -right-1.5 -bottom-1">{badge}</span>
-        </button>
+      <div data-place="waiting" data-words="" className="flex justify-center">
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              onClick={open}
+              aria-label={label}
+              className="relative inline-flex h-11 w-[54px] cursor-pointer items-center justify-center rounded-[13px] text-needs-you-ink outline-none hover:bg-selection/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 motion-safe:transition-colors motion-safe:duration-150"
+            >
+              <Hand className="size-[18px]" strokeWidth={1.75} aria-hidden="true" />
+              <span className="absolute right-1.5 bottom-1.5 min-w-4 rounded-full bg-window px-0.5 text-center text-[11px] leading-4 font-semibold tabular-nums">{shown}</span>
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="right">Waiting on you</TooltipContent>
+        </Tooltip>
       </div>
     )
   }
   return (
     <button
       type="button"
+      data-place="waiting"
+      data-words=""
       onClick={open}
-      aria-label={`Waiting on you, ${count} waiting`}
+      aria-label={label}
       title={layout === 'mac' ? 'Approvals, questions and sign-ins waiting on you' : undefined}
       className={cn(
-        'flex w-full cursor-pointer items-center gap-2.5 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
-        layout === 'phone' ? 'px-4 py-3 active:bg-selection' : 'rounded-[12px] bg-needs-you-fill px-3 py-[9px]'
+        'flex w-full cursor-pointer items-center text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
+        layout === 'phone' ? 'min-h-12 gap-4 px-4 active:bg-selection' : 'min-h-9 gap-3 rounded-[13px] px-2.5 hover:bg-selection/60 motion-safe:transition-colors motion-safe:duration-150'
       )}
     >
-      <Hand className="size-3.5 fill-current text-needs-you-ink" aria-hidden="true" />
-      <span className={cn('flex-1 font-medium text-ink', layout === 'phone' ? 'text-[17px]' : 'text-[15px]')}>Waiting on you</span>
-      {badge}
+      {/* In the column of the chats' pictures, so the words line up with their names. */}
+      <span className={cn('inline-flex shrink-0 justify-center text-needs-you-ink', layout === 'phone' ? 'w-12' : 'w-[35px]')}>
+        <Hand className={layout === 'phone' ? 'size-5' : 'size-4'} strokeWidth={1.75} aria-hidden="true" />
+      </span>
+      <span className={cn('min-w-0 flex-1 truncate text-ink', layout === 'phone' ? 'text-[17px]' : 'text-[13.5px]')}>Waiting on you</span>
+      <span className={cn('shrink-0 font-medium text-needs-you-ink tabular-nums', layout === 'phone' ? 'text-[16px]' : 'text-[13px]')}>{shown}</span>
     </button>
   )
 }
@@ -90,105 +109,122 @@ export function WaitingSheet({ gateway, openChat, close }: { gateway: GatewayMod
   const advanced = useChatPreferences().advancedView
   const rows = useWaitingRows(gateway, advanced)
   const online = gateway.isDemo || gateway.onlineLink !== null
+  const list = useRef<HTMLUListElement>(null)
+  const empty = useRef<HTMLDivElement>(null)
   const open = (id: string) => {
     close()
     openChat(id)
   }
+  // The row you answered takes its buttons with it: the list keeps the keyboard, and no other answer sits under it.
+  useEffect(() => {
+    if (document.activeElement === document.body) (list.current ?? empty.current)?.focus({ preventScroll: true })
+  }, [rows.length])
   return (
     <Dialog open onOpenChange={(isOpen) => !isOpen && close()}>
-      <DialogContent className="flex max-h-[min(560px,calc(100%-48px))] flex-col bg-floating shadow-float sm:max-w-[600px]">
-        <DialogHeader>
-          <DialogTitle>Waiting on you</DialogTitle>
+      <DialogContent
+        aria-describedby={undefined}
+        // On the list, not its first button: opening it mustn't put Return on an answer.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          ;(list.current ?? empty.current)?.focus({ preventScroll: true })
+        }}
+        className="flex max-h-[min(560px,calc(100%-48px))] flex-col gap-0 overflow-hidden bg-floating p-0 shadow-float sm:max-w-[520px]"
+      >
+        <DialogHeader className="px-4 py-3 text-start">
+          <DialogTitle className="text-[15px] leading-6 font-medium">
+            Waiting on you
+            {rows.length > 0 && <span aria-hidden="true" className="ms-2 font-normal text-secondary-ink tabular-nums">{rows.length}</span>}
+          </DialogTitle>
         </DialogHeader>
+        {!online && rows.length > 0 && (
+          <p role="status" className="px-4 pb-2.5 text-[13px] leading-5 text-secondary-ink">
+            Reconnecting to the gateway. You can answer once it’s back.
+          </p>
+        )}
         {rows.length ? (
-          <ul className="thin-scroll -mx-2 flex min-h-0 flex-col gap-2 overflow-y-auto px-2">
+          <ul ref={list} tabIndex={-1} aria-label="Waiting on you" className="thin-scroll min-h-0 overflow-y-auto overscroll-contain pb-1.5 outline-none">
             {rows.map((row) => (
-              <li key={row.id}>
-                <WaitingRowView row={row} online={online} open={open} />
-              </li>
+              <WaitingRowView key={row.id} row={row} online={online} advanced={advanced} open={open} />
             ))}
           </ul>
         ) : (
-          <div role="status" className="flex flex-col items-center gap-2 py-10 text-center">
-            <CircleCheck className="size-7 text-secondary-ink" aria-hidden="true" />
-            <p className="text-[15px] font-medium text-ink">Nothing is waiting on you</p>
+          <div ref={empty} tabIndex={-1} role="status" className="flex flex-col items-center gap-1 px-6 pt-6 pb-12 text-center outline-none">
+            <CircleCheck className="mb-1.5 size-6 text-secondary-ink" strokeWidth={1.75} aria-hidden="true" />
+            <p className="text-[15px] text-ink">Nothing is waiting on you</p>
             <p className="text-[13px] text-secondary-ink">When a Bot needs an approval, an answer or a sign-in, it shows here.</p>
           </div>
         )}
-        <DialogFooter>
-          <Button onClick={close}>Done</Button>
-        </DialogFooter>
       </DialogContent>
     </Dialog>
   )
 }
 
-function WaitingRowView({ row, online, open }: { row: WaitingRow; online: boolean; open: (id: string) => void }) {
-  const { isPhone } = useShell()
+/** One thing that waits, under a hairline as a card's rows are. One you answer in its chat opens it from anywhere on the row. */
+function WaitingRowView({ row, online, advanced, open }: { row: WaitingRow; online: boolean; advanced: boolean; open: (id: string) => void }) {
   const action = row.action
-  const isApproval = action.kind === 'approve'
-  // Offline, an answer couldn't reach the Bot, so only Open works.
-  const buttons = (
-    <div className="flex shrink-0 items-center gap-2">
-      {action.kind === 'approve' && (
-        <>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button variant="outline" size="sm" className="rounded-full" disabled={!online} onClick={() => action.answer('deny')}>
-                Don’t allow
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Doesn’t run it. <bdi>{row.contact.name}</bdi> is told and carries on.</TooltipContent>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button size="sm" className="rounded-full" disabled={!online} onClick={() => action.answer('once')}>
-                Allow once
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Allows it this time only.</TooltipContent>
-          </Tooltip>
-        </>
-      )}
-      {action.kind === 'retry' && (
-        <>
-          <Button variant="outline" size="sm" className="rounded-full" onClick={() => open(row.contact.id)}>
-            Open
-          </Button>
-          <Button size="sm" className="rounded-full" disabled={!online} onClick={action.retry}>
-            Try Again
-          </Button>
-        </>
-      )}
-      {action.kind === 'open' && (
-        <Button size="sm" className="rounded-full" onClick={() => open(row.contact.id)}>
-          Open
-        </Button>
-      )}
-    </div>
+  /** An approval's detail is a command in the Advanced view, and plain words in the Simple one. */
+  const isCode = action.kind === 'approve' && advanced
+  const look = 'card-part flex w-full flex-wrap items-center gap-x-3 gap-y-1.5 ps-4 pe-3 py-2'
+  const words = (
+    <>
+      <ContactAvatar contact={row.avatar ?? row.contact} members={[]} size={28} showsStatus={false} />
+      <span className="flex min-w-0 flex-[1_1_12rem] flex-col">
+        <span dir={textDirection(row.title)} className="text-start text-[14px] leading-5 text-ink max-sm:text-[15px]">
+          {row.title}
+        </span>
+        {row.detail && (
+          <span dir={isCode ? 'ltr' : textDirection(row.detail)} title={row.detail} className={cn('text-start text-secondary-ink', isCode ? 'line-clamp-2 font-mono text-[12px] leading-[18px] [overflow-wrap:anywhere]' : 'line-clamp-2 text-[13px] leading-[18px]')}>
+            {row.detail}
+          </span>
+        )}
+      </span>
+    </>
   )
-  const text = (
-    <span className="flex min-w-0 flex-1 flex-col text-left">
-      <span dir={textDirection(row.title)} className="text-[13.5px] text-ink">{row.title}</span>
-      {/* An approval's detail is a command. */}
-      {row.detail && <span dir={isApproval ? 'ltr' : textDirection(row.detail)} className={cn('truncate text-[12.5px] text-secondary-ink', isApproval && 'font-mono')}>{row.detail}</span>}
-    </span>
-  )
-  const avatar = <ContactAvatar contact={row.avatar ?? row.contact} members={[]} size={isPhone ? 32 : 28} showsStatus={false} />
-  // A phone is too narrow for the buttons beside the text: they go under it.
-  return isPhone ? (
-    <div className="flex flex-col gap-2.5 rounded-2xl bg-selection/60 p-3">
-      <div className="flex items-start gap-3">
-        {avatar}
-        {text}
-      </div>
-      <div className="flex justify-end">{buttons}</div>
-    </div>
-  ) : (
-    <div className="flex items-center gap-3 rounded-2xl bg-selection/60 py-2.5 pr-2.5 pl-3">
-      {avatar}
-      {text}
-      {buttons}
-    </div>
+  if (action.kind === 'open') {
+    return (
+      <li>
+        <button type="button" aria-description="Opens its chat" onClick={() => open(row.contact.id)} className={cn(look, 'card-row min-h-12 cursor-pointer flex-nowrap text-left outline-none')}>
+          {words}
+          <ChevronRight className="size-4 shrink-0 text-secondary-ink rtl:rotate-180" aria-hidden="true" />
+        </button>
+      </li>
+    )
+  }
+  return (
+    <li className={cn(look, 'min-h-12')}>
+      {words}
+      {/* Offline, an answer couldn't reach the Bot, so only Open works. */}
+      <span className="ms-auto flex shrink-0 items-center gap-1.5">
+        {action.kind === 'approve' ? (
+          <>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <CardButton disabled={!online} onClick={() => action.answer('deny')}>
+                  Don’t allow
+                </CardButton>
+              </TooltipTrigger>
+              <TooltipContent>
+                Doesn’t run it. <bdi>{row.contact.name}</bdi> is told and carries on.
+              </TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <CardButton tone="soft" disabled={!online} onClick={() => action.answer('once')}>
+                  Allow once
+                </CardButton>
+              </TooltipTrigger>
+              <TooltipContent>Allows it this time only.</TooltipContent>
+            </Tooltip>
+          </>
+        ) : (
+          <>
+            <CardButton onClick={() => open(row.contact.id)}>Open</CardButton>
+            <CardButton tone="soft" disabled={!online} onClick={action.retry}>
+              Try Again
+            </CardButton>
+          </>
+        )}
+      </span>
+    </li>
   )
 }

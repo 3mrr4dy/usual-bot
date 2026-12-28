@@ -1,52 +1,36 @@
 /**
  * A Bot's chats in one place: the one in use, and the earlier ones, to search, read, name, pin and
- * archive. Names, pins and archiving are this browser's own (`sessionLabels`); nothing here writes
- * to the gateway but New Chat, which asks first (`askNewChat`).
+ * archive. The search looks at names and dates at once and at what was said a moment later. Names,
+ * pins and archiving are this browser's own (`sessionLabels`); nothing here writes to the gateway but
+ * New Chat, which asks first (`askNewChat`). Where it is, is in the address (`sessionsAddress`).
  */
-import { Archive, ArchiveRestore, Ellipsis, LoaderCircle, Pencil, Pin, PinOff, Search, SquarePen } from 'lucide-react'
-import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Archive, ChevronLeft, ChevronRight, LoaderCircle, Search, SquarePen, X } from 'lucide-react'
+import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react'
+import { toast } from 'sonner'
 import { announce } from '@/components/announce'
-import { DropdownMenuEntries, type MenuEntry } from '@/components/menu'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Input } from '@/components/ui/input'
-import { Toggle } from '@/components/ui/toggle'
+import { VisibleArea } from '@/components/ui/VisibleArea'
 import { showContinueSession } from '@/features/sessions/ContinueSession'
 import { proseOf } from '@/features/sessions/sessionContext'
-import { toast } from 'sonner'
-import { HistorySearch } from '@/features/sessions/HistorySearch'
 import { sessionGroups, sessionRow, type SessionRow } from '@/features/sessions/sessionList'
+import { RenameForm, SessionRowView } from '@/features/sessions/SessionRow'
+import { useSessionsAddress, useSessionsLink, useSessionsShowing } from '@/features/sessions/sessionsAddress'
+import { useHistorySearch } from '@/features/sessions/useHistorySearch'
+import { useSessions } from '@/features/sessions/useSessions'
 import type { ShellUI } from '@/features/shell/ShellContext'
-import { dateText } from '@/features/thread/dateLabels'
-import { askNewChat, showEarlierChat } from '@/features/thread/NewChat'
-import { describeError } from '@/gateway/errors'
+import { askNewChat, EarlierChatSheet } from '@/features/thread/NewChat'
+import { searchWords } from '@/lib/arabicSearch'
 import { textDirection } from '@/lib/bidi'
-import { cn } from '@/lib/utils'
 import type { ChatThread } from '@/model/chat/ChatThread'
-import { chatKeeps } from '@/model/chat/chatKeeps'
 import { freshChats, newChatUnavailable, offersNewChat } from '@/model/chat/freshChat'
-import { readSessionList, type SessionEntry, sessionListLimit } from '@/model/chat/sessionCatalog'
+import { sessionListLimit } from '@/model/chat/sessionCatalog'
 import { type SessionLabel, sessionLabels } from '@/model/chat/sessionLabels'
 import type { Contact } from '@/model/contact'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
 import { useModel } from '@/model/observable'
-
-/** Opens the Bot's chats. */
-export function showSessions(shell: ShellUI, gateway: GatewayModel, contact: Contact, thread: ChatThread) {
-  const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
-  const show = (start: Start) =>
-    shell.showDialog((close) => <SessionsDialog shell={shell} gateway={gateway} contact={contact} thread={thread} opener={opener} start={start} reopen={show} close={close} />)
-  show({ query: '', archivedOnly: false, listed: null, focusId: null })
-}
-
-/** Where the dialog starts: as it was left, when it comes back after reading a chat. */
-interface Start {
-  query: string
-  archivedOnly: boolean
-  listed: SessionEntry[] | null
-  focusId: string | null
-}
+import '@/components/ui/sheets.css'
+import './sessions.css'
 
 interface SessionsProps {
   shell: ShellUI
@@ -54,36 +38,67 @@ interface SessionsProps {
   contact: Contact
   thread: ChatThread
   opener: HTMLElement | null
-  start: Start
-  reopen: (start: Start) => void
   close: () => void
 }
 
-function SessionsDialog({ shell, gateway, contact, thread, opener, start, reopen, close }: SessionsProps) {
+/** Opens the Bot's chats. */
+export function showSessions(shell: ShellUI, gateway: GatewayModel, contact: Contact, thread: ChatThread) {
+  const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  shell.showDialog((close) => <SessionsDialog shell={shell} gateway={gateway} contact={contact} thread={thread} opener={opener} close={close} />)
+}
+
+/** Opens them when the address says so: a link, a reload, or Forward. */
+export function useSessionsOpening(shell: ShellUI, gateway: GatewayModel, contact: Contact, thread: ChatThread | null) {
+  useSessionsLink(() => {
+    if (thread) showSessions(shell, gateway, contact, thread)
+  }, thread)
+}
+
+function SessionsDialog({ shell, gateway, contact, thread, opener, close }: SessionsProps) {
+  useSessionsShowing()
   useModel(gateway)
   useModel(thread)
   useModel(freshChats(gateway))
   const labels = useModel(sessionLabels(gateway))
-  const { entries, listed, loading, online, problem, reload } = useSessions(gateway, contact, thread, start.listed)
-  const leave = useLeave(opener, close)
-  const [query, setQuery] = useState(start.query)
-  const [archivedOnly, setArchivedOnly] = useState(start.archivedOnly)
+  const { entries, listed, loading, online, problem, reload } = useSessions(gateway, contact, thread)
+  const [gone] = useState(() => () => close())
+  const address = useSessionsAddress(gone)
+  const leave = useLeave(opener, address.leave)
+  const [query, setQuery] = useState('')
+  const [archivedOnly, setArchivedOnly] = useState(false)
   const [renaming, setRenaming] = useState<string | null>(null)
+  const [saysReason, setSaysReason] = useState(false)
   const list = useRef<HTMLDivElement>(null)
   const search = useRef<HTMLInputElement>(null)
+  /** The words to find in the chat being read, when a search of messages led to it. */
+  const find = useRef('')
 
   const rows = entries.map((entry) => sessionRow(entry, labels.get(contact.id, entry.id)))
-  const groups = sessionGroups(rows, { query, archivedOnly })
   const archivedCount = rows.filter((row) => row.archived).length
-  const isPartial = (listed?.length ?? 0) >= sessionListLimit
+  // The last one restored leaves nothing to look at there.
+  const inArchive = archivedOnly && archivedCount > 0
+  const searched = query.trim() !== ''
+  const words = searchWords(query)
+  const groups = sessionGroups(rows, { query, archivedOnly: inArchive })
+  const finds = useHistorySearch(gateway, contact, rows.map(({ entry, title }) => ({ ...entry, title })), query)
+  const named = new Set(groups.flatMap((group) => group.rows.map((row) => row.entry.id)))
+  const said = searched ? rows.filter((row) => finds.hits.has(row.entry.id) && !named.has(row.entry.id) && !row.entry.current && (row.archived || !inArchive)).sort((a, b) => b.entry.endedAt - a.entry.endedAt) : []
+  const count = named.size + said.length
   const offered = offersNewChat(contact, thread)
   const reason = offered ? newChatUnavailable(gateway, thread, contact.name) : null
 
-  const setLabel = (row: SessionRow, change: SessionLabel, said: string) => {
+  const { reading, toList } = address
+  const readingRow = reading === null ? null : (rows.find((row) => row.entry.id === reading && !row.entry.current) ?? null)
+  const missing = reading !== null && !readingRow && !loading
+  useEffect(() => {
+    if (missing) toList()
+  }, [missing, toList])
+
+  const setLabel = (row: SessionRow, change: SessionLabel, words: string) => {
     labels.set(contact.id, row.entry.id, change)
-    announce(said)
+    announce(words)
     if (change.archived) {
-      toast('Hidden in this browser. The chat stays in Hermes.', {
+      toast('Archived in this browser. The chat stays in Hermes.', {
         action: { label: 'Undo', onClick: () => labels.set(contact.id, row.entry.id, { archived: false }) }
       })
     }
@@ -96,325 +111,254 @@ function SessionsDialog({ shell, gateway, contact, thread, opener, start, reopen
     setRenaming(null)
     setTimeout(() => focusMenu(list.current, id), 0)
   }
-  /** Reads a chat in this one's place, and comes back to it after. */
-  const read = (entry: SessionEntry, find = '') => {
-    const back: Start = { query, archivedOnly, listed, focusId: entry.id }
-    let excerpt: string | undefined
-    const returning: ShellUI = {
-      ...shell,
-      showDialog: (render) =>
-        shell.showDialog((closeReader) =>
-          render(() => {
-            closeReader()
-            if (excerpt) showContinueSession(shell, gateway, contact, thread, entry, excerpt)
-            else reopen(back)
-          })
-        )
-    }
-    leave(() => showEarlierChat(returning, gateway, contact, entry, {
-      find,
-      onUseContext: (text) => {
-        const clean = proseOf(text)
-        if (clean) excerpt = clean
-        else toast('Select some message text. Files and code blocks are left out.')
-      }
-    }))
+  const open = (row: SessionRow) => {
+    if (row.entry.current) return address.leave()
+    find.current = finds.hits.has(row.entry.id) ? query : ''
+    address.read(row.entry.id)
   }
-  const moveFocus = (event: KeyboardEvent) => {
+  const bring = (row: SessionRow) => (text: string) => {
+    const excerpt = proseOf(text)
+    if (excerpt) leave(() => showContinueSession(shell, gateway, contact, thread, row.entry, excerpt))
+    else toast('Select some message text. Files and code blocks are left out.')
+  }
+  const onKeyDown = (event: KeyboardEvent) => {
+    const inSearch = event.target === search.current
+    if (event.key === 'Enter' && inSearch && searched && !event.nativeEvent.isComposing) {
+      event.preventDefault()
+      list.current?.querySelector<HTMLElement>('[data-session-open]')?.click()
+      return
+    }
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
     const buttons = [...(list.current?.querySelectorAll<HTMLElement>('[data-session-open]') ?? [])]
     const at = buttons.indexOf(event.target as HTMLElement)
-    const inSearch = event.target === search.current
     if (at < 0 && !(inSearch && event.key === 'ArrowDown')) return
     event.preventDefault()
     const next = at + (event.key === 'ArrowDown' ? 1 : -1)
     if (next < 0) search.current?.focus()
     else buttons[Math.min(next, buttons.length - 1)]?.focus()
   }
+  const onEscape = (event: Event) => {
+    if (renaming !== null) endRename(renaming)
+    else if (query) setQuery('')
+    else if (inArchive) setArchivedOnly(false)
+    else return
+    event.preventDefault()
+  }
+  const drawn = (row: SessionRow) => (
+    <li key={row.entry.id || 'current'}>
+      {renaming === row.entry.id ? (
+        <RenameForm
+          row={row}
+          cancel={() => endRename(row.entry.id)}
+          save={(name) => {
+            labels.set(contact.id, row.entry.id, { name })
+            announce(name ? `Renamed to ${name}` : 'Name removed')
+            endRename(row.entry.id)
+          }}
+        />
+      ) : (
+        <SessionRowView
+          row={row}
+          words={words}
+          hit={searched ? (finds.hits.get(row.entry.id) ?? null) : null}
+          agentName={contact.name}
+          tellsArchived={searched}
+          open={() => open(row)}
+          rename={() => setRenaming(row.entry.id)}
+          setLabel={(change, words) => setLabel(row, change, words)}
+          proceed={() => leave(() => showContinueSession(shell, gateway, contact, thread, row.entry))}
+        />
+      )}
+    </li>
+  )
 
   return (
-    <Dialog open onOpenChange={(isOpen) => !isOpen && close()}>
-      <DialogContent
-        className="flex max-h-[min(640px,calc(100dvh-2rem))] flex-col gap-0 overflow-hidden rounded-card bg-floating p-0 shadow-float sm:max-w-[560px]"
-        onKeyDown={moveFocus}
-        onOpenAutoFocus={(event) => {
-          if (start.focusId !== null && focusRow(list.current, start.focusId)) {
+    <>
+      <Dialog open onOpenChange={(isOpen) => !isOpen && address.leave()}>
+        <DialogContent
+          className="ui-sheet-form sessions-list flex flex-col gap-0 overflow-hidden rounded-card bg-floating p-0 shadow-float"
+          onKeyDown={onKeyDown}
+          onOpenAutoFocus={(event) => {
+            // On a phone the keyboard would cover the list before you asked to search.
             event.preventDefault()
-            return
-          }
-          // On a phone the keyboard would cover the list before you asked to search.
-          if (shell.isPhone) {
-            event.preventDefault()
-            ;(event.currentTarget as HTMLElement).focus()
-          }
-        }}
-        onEscapeKeyDown={(event) => {
-          if (renaming === null) return
-          event.preventDefault()
-          endRename(renaming)
-        }}
-      >
-        <header className="flex items-center gap-2 px-5 pt-4 pr-12 pb-3">
-          <div className="min-w-0 flex-1">
-            <DialogTitle className="text-[15px] font-semibold text-ink">Sessions</DialogTitle>
-            <DialogDescription className="mt-1 truncate text-[12.5px] text-secondary-ink">
-              Your chats with <bdi>{contact.name}</bdi>
-            </DialogDescription>
-          </div>
-          {offered && (
-            <Button
-              type="button"
-              size="sm"
-              className="max-sm:h-11"
-              disabled={reason !== null}
-              aria-describedby={reason ? 'sessions-new-chat-reason' : undefined}
-              onClick={() => leave(() => askNewChat(shell, gateway, contact, thread))}
-            >
-              <SquarePen aria-hidden="true" />
-              New Chat…
-            </Button>
+            if (shell.isPhone) (event.currentTarget as HTMLElement).focus()
+            else search.current?.focus()
+          }}
+          onEscapeKeyDown={onEscape}
+        >
+          <VisibleArea />
+          <header className="flex h-12 shrink-0 items-center gap-2 pr-12 pl-5">
+            <DialogTitle className="min-w-0 flex-1 truncate text-[15px] leading-5 font-semibold text-ink">Sessions</DialogTitle>
+            <DialogDescription className="sr-only">Your chats with {contact.name}</DialogDescription>
+            {offered && (
+              // Not `disabled`: pressed while it can't start one, it says why.
+              <Button
+                type="button"
+                size="sm"
+                className="rounded-full aria-disabled:opacity-50 pointer-coarse:h-11"
+                aria-disabled={reason !== null}
+                aria-describedby={reason ? 'sessions-new-chat-reason' : undefined}
+                title={reason ?? undefined}
+                onClick={() => (reason ? setSaysReason(true) : leave(() => askNewChat(shell, gateway, contact, thread)))}
+              >
+                <SquarePen aria-hidden="true" />
+                New Chat
+              </Button>
+            )}
+          </header>
+          {reason && (
+            <p id="sessions-new-chat-reason" role={saysReason ? 'status' : undefined} className={saysReason ? 'shrink-0 px-5 pb-3 text-[12.5px] text-secondary-ink' : 'sr-only'}>
+              {reason}
+            </p>
           )}
-        </header>
-        {reason && (
-          <p id="sessions-new-chat-reason" className="px-5 pb-3 text-[12.5px] text-secondary-ink">
-            {reason}
-          </p>
-        )}
-        <div className="flex items-center gap-2 border-b border-border px-5 pb-3">
-          <div className="relative min-w-0 flex-1">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-secondary-ink" aria-hidden="true" />
-            <Input
+          <label className="mx-4 mb-2 flex h-10 shrink-0 items-center gap-2.5 rounded-full bg-selection pr-1.5 pl-3.5 focus-within:ring-2 focus-within:ring-ring/50 pointer-coarse:h-11">
+            <Search className="size-4 shrink-0 text-secondary-ink" aria-hidden="true" />
+            <input
               ref={search}
               type="search"
               aria-label="Search sessions"
-              placeholder="Search sessions"
+              placeholder={inArchive ? 'Search archived chats' : 'Search names, messages or days'}
               value={query}
               dir={query ? textDirection(query) : undefined}
-              onChange={(event) => setQuery(event.target.value)}
-              className="px-9 max-sm:h-11"
+              autoComplete="off"
+              spellCheck={false}
+              enterKeyHint="search"
+              onChange={(event) => {
+                setQuery(event.target.value)
+                if (list.current) list.current.scrollTop = 0
+              }}
+              className="sessions-search min-w-0 flex-1 bg-transparent text-[14px] text-ink outline-none placeholder:text-secondary-ink"
             />
-          </div>
-          <Toggle variant="outline" className="max-sm:h-11" pressed={archivedOnly} onPressedChange={setArchivedOnly} aria-label={`Show archived, ${archivedCount}`}>
-            <Archive aria-hidden="true" />
-            Archived{archivedCount > 0 && <span className="text-secondary-ink">{archivedCount}</span>}
-          </Toggle>
-        </div>
-        {problem && (
-          <div role="alert" className="flex items-center gap-3 border-b border-border px-5 py-2.5 text-[12.5px] text-secondary-ink">
-            <p className="min-w-0 flex-1">Only chats kept in this browser may show here. {problem}</p>
-            <Button type="button" variant="outline" size="sm" onClick={reload} disabled={loading}>
-              Try Again
-            </Button>
-          </div>
-        )}
-        {!online && !problem && (
-          <p role="status" className="border-b border-border px-5 py-2.5 text-[12.5px] text-secondary-ink">
-            You’re offline. Only chats kept in this browser show until the gateway reconnects.
-          </p>
-        )}
-        <div ref={list} className="thin-scroll min-h-0 overflow-y-auto px-2.5 py-2" aria-busy={loading}>
-          {groups.map((group) => (
-            <section key={group.id} aria-label={group.title} className="pb-2">
-              <h3 className="px-2.5 pt-2 pb-1 text-[12px] font-medium text-secondary-ink">{group.title}</h3>
-              <ul className="flex flex-col gap-0.5">
-                {group.rows.map((row) => (
-                  <li key={row.entry.id || 'current'}>
-                    {renaming === row.entry.id ? (
-                      <RenameForm
-                        row={row}
-                        cancel={() => endRename(row.entry.id)}
-                        save={(name) => {
-                          labels.set(contact.id, row.entry.id, { name })
-                          announce(name ? `Renamed to ${name}` : 'Name removed')
-                          endRename(row.entry.id)
-                        }}
-                      />
-                    ) : (
-                      <SessionRowView
-                        row={row}
-                        open={() => (row.entry.current ? close() : read(row.entry))}
-                        rename={() => setRenaming(row.entry.id)}
-                        setLabel={(change, said) => setLabel(row, change, said)}
-                        proceed={() => leave(() => showContinueSession(shell, gateway, contact, thread, row.entry))}
-                      />
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-          {loading && (
-            <p role="status" className="flex items-center justify-center gap-2 py-4 text-[12.5px] text-secondary-ink">
-              <LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" />
-              Loading sessions…
-            </p>
-          )}
-          {!loading && groups.length === 0 && (
-            <p role="status" className="px-5 py-4 text-center text-[13px] text-secondary-ink">
-              {query.trim()
-                ? 'No session’s name or preview matches.'
-                : archivedOnly
-                  ? 'No archived sessions. Archive one from its menu to move it here.'
-                  : 'No sessions yet. Send a message to start one.'}
-            </p>
-          )}
-          {query.trim() !== '' && (
-            <HistorySearch gateway={gateway} contact={contact} entries={rows.map(({ entry, title }) => ({ ...entry, title }))} query={query} onOpen={(entry) => read(entry, query)} />
-          )}
-          {isPartial && (
-            <div className="flex flex-col gap-1 px-2.5 py-3 text-[12px] text-secondary-ink">
-              <p>Only the {sessionListLimit} most recent sessions show here. Older ones aren’t deleted.</p>
+            {finds.searching && <LoaderCircle className="ui-busy size-3.5 shrink-0 animate-spin text-secondary-ink" aria-hidden="true" />}
+            {query && (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => {
+                  setQuery('')
+                  search.current?.focus()
+                }}
+                className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-secondary-ink outline-none hover:bg-accent hover:text-ink focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:size-11"
+              >
+                <X className="size-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </label>
+          {problem ? (
+            <div role="alert" className="flex shrink-0 items-center gap-3 px-5 py-1.5 text-[12.5px] text-secondary-ink">
+              <p className="min-w-0 flex-1">Only chats kept in this browser may show. {problem}</p>
+              <Button type="button" variant="outline" size="sm" className="pointer-coarse:h-11" onClick={reload} disabled={loading}>
+                Try Again
+              </Button>
             </div>
+          ) : (
+            !online && (
+              <p role="status" className="shrink-0 px-5 py-1.5 text-[12.5px] text-secondary-ink">
+                You’re offline. Only chats kept in this browser show until the gateway reconnects.
+              </p>
+            )
           )}
-        </div>
-      </DialogContent>
-    </Dialog>
+          <div ref={list} className="thin-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3" aria-busy={loading}>
+            {inArchive && !searched && (
+              <button
+                type="button"
+                onClick={() => {
+                  setArchivedOnly(false)
+                  search.current?.focus()
+                }}
+                className="flex min-h-9 cursor-pointer items-center gap-1 rounded-full py-1 pr-3 pl-1.5 text-[13px] text-secondary-ink outline-none hover:bg-selection hover:text-ink focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:min-h-11"
+              >
+                <ChevronLeft className="size-4" aria-hidden="true" />
+                All sessions
+              </button>
+            )}
+            {groups.map((group) => (
+              <Group key={group.id} title={group.title}>
+                {group.rows.map(drawn)}
+              </Group>
+            ))}
+            {said.length > 0 && (
+              <Group title="In messages" label="Messages in earlier chats">
+                {said.map(drawn)}
+              </Group>
+            )}
+            {searched ? (
+              <SearchNote query={query.trim()} count={count} finds={finds} />
+            ) : loading && listed === null ? (
+              <p role="status" className="flex items-center justify-center gap-2 py-4 text-[12.5px] text-secondary-ink">
+                <LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" />
+                Loading sessions…
+              </p>
+            ) : (
+              rows.length < 2 && !problem && <p className="px-8 py-10 text-center text-[13px] text-balance text-secondary-ink">When you start a new chat, this one stays here to read and search.</p>
+            )}
+            {!searched && !inArchive && archivedCount > 0 && (
+              <button
+                type="button"
+                aria-label={`Show archived, ${archivedCount}`}
+                onClick={() => setArchivedOnly(true)}
+                className="mt-2 flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-[12px] px-3 text-[13.5px] text-secondary-ink outline-none hover:bg-selection hover:text-ink focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset"
+              >
+                <Archive className="size-4" aria-hidden="true" />
+                <span className="flex-1 text-start">Archived</span>
+                <span className="text-[12px] tabular-nums">{archivedCount}</span>
+                <ChevronRight className="size-4" aria-hidden="true" />
+              </button>
+            )}
+            {(listed?.length ?? 0) >= sessionListLimit && <p className="px-3 pt-3 text-[12px] text-secondary-ink">Only the {sessionListLimit} most recent sessions show here. Older ones aren’t deleted.</p>}
+          </div>
+        </DialogContent>
+      </Dialog>
+      {readingRow && (
+        <EarlierChatSheet
+          key={readingRow.entry.id}
+          gateway={gateway}
+          contact={contact}
+          earlier={readingRow.entry}
+          name={readingRow.title}
+          close={toList}
+          back
+          find={find.current}
+          onUseContext={bring(readingRow)}
+          onContinue={() => leave(() => showContinueSession(shell, gateway, contact, thread, readingRow.entry))}
+        />
+      )}
+    </>
   )
 }
 
-function SessionRowView({
-  row,
-  open,
-  rename,
-  setLabel,
-  proceed
-}: {
-  row: SessionRow
-  open: () => void
-  rename: () => void
-  setLabel: (change: SessionLabel, said: string) => void
-  /** Continue…, on an earlier chat. */
-  proceed: () => void
-}) {
-  const { entry, title, preview, pinned, archived } = row
-  const when = entry.endedAt > 0 ? dateText(new Date(entry.endedAt)) : null
-  const items: MenuEntry[] = [{ kind: 'item', label: 'Rename…', icon: Pencil, onSelect: rename }]
-  if (!entry.current) {
-    if (!archived) {
-      items.push(
-        pinned
-          ? { kind: 'item', label: 'Unpin', icon: PinOff, onSelect: () => setLabel({ pinned: false }, 'Unpinned') }
-          : { kind: 'item', label: 'Pin', icon: Pin, onSelect: () => setLabel({ pinned: true }, 'Pinned') }
-      )
-    }
-    items.push(
-      archived
-        ? { kind: 'item', label: 'Restore', icon: ArchiveRestore, onSelect: () => setLabel({ archived: false }, 'Restored') }
-        : { kind: 'item', label: 'Archive', icon: Archive, onSelect: () => setLabel({ archived: true }, 'Archived') }
-    )
-  }
-  items.push({ kind: 'note', label: 'Saved in this browser only' })
+function Group({ title, label = title, children }: { title: string; label?: string; children: React.ReactNode }) {
   return (
-    <div className={cn('flex items-center gap-1 rounded-md pr-1.5', entry.current ? 'bg-selection' : 'hover:bg-selection')}>
-      <button
-        type="button"
-        data-session-open={entry.id}
-        aria-current={entry.current || undefined}
-        aria-description={entry.current ? 'Goes back to this chat' : 'Opens it read-only'}
-        onClick={open}
-        className="flex min-h-11 min-w-0 flex-1 cursor-pointer flex-col justify-center gap-0.5 rounded-md px-2.5 py-2 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset"
-      >
-        <span className="flex w-full items-center gap-2">
-          {pinned && !entry.current && <Pin className="size-3 shrink-0 text-secondary-ink" aria-label="Pinned" />}
-          <span dir={textDirection(title)} className="min-w-0 flex-1 truncate text-start text-[14px] text-ink">
-            {title}
-          </span>
-          {entry.current && (
-            <span className="flex shrink-0 items-center gap-1.5 text-[12px] font-medium text-ink">
-              <span className="size-1.5 rounded-full bg-online" aria-hidden="true" />
-              Current
-            </span>
-          )}
-        </span>
-        {(preview || (when && !entry.current)) && (
-          <span className="flex w-full gap-1.5 text-[12.5px] text-secondary-ink">
-            {when && !entry.current && <span className="shrink-0">{when}</span>}
-            {preview && when && !entry.current && <span aria-hidden="true">·</span>}
-            {preview && (
-              <span dir={textDirection(preview)} className="min-w-0 flex-1 truncate text-start">
-                {preview}
-              </span>
-            )}
-          </span>
-        )}
-      </button>
-      {!entry.current && (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="max-sm:h-11"
-          title="Adds words from this chat to your current one, for you to edit first"
-          aria-label={`Continue… ${title}`}
-          aria-description="Prepares words from this chat for you to edit and add to the current chat’s message box. Nothing is sent."
-          onClick={proceed}
-        >
-          Continue…
-        </Button>
+    <section aria-label={label} className="pb-1.5">
+      <h3 className="px-3 pt-2 pb-1 text-[12px] font-medium text-secondary-ink">{title}</h3>
+      <ul className="flex flex-col gap-0.5">{children}</ul>
+    </section>
+  )
+}
+
+/** Under the results: that there are none, what wasn't looked at, or why the messages couldn't be. */
+function SearchNote({ query, count, finds }: { query: string; count: number; finds: ReturnType<typeof useHistorySearch> }) {
+  const { searching, problem, limits, retry } = finds
+  return (
+    <div className="flex flex-col gap-1 px-3 py-2 text-[12.5px] text-secondary-ink">
+      <p role="status" className={count > 0 ? 'sr-only' : 'py-8 text-center text-[13px] text-balance'}>
+        {searching ? (count ? '' : 'Searching…') : count ? `${count === 1 ? '1 chat' : `${count} chats`} found` : <>No chats match “<bdi>{query}</bdi>”.</>}
+      </p>
+      {problem && (
+        <div role="alert" className="flex items-center gap-3">
+          <p className="min-w-0 flex-1">Couldn’t search messages: {problem}</p>
+          <Button type="button" variant="outline" size="sm" className="pointer-coarse:h-11" onClick={retry}>
+            Try Again
+          </Button>
+        </div>
       )}
-      {/* A chat the gateway hasn't stored yet has no ID to keep a name under. */}
-      {entry.id && (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button type="button" variant="ghost" size="icon-sm" className="text-secondary-ink max-sm:size-11" aria-label={`More for ${title}`} data-session-menu={entry.id}>
-              <Ellipsis aria-hidden="true" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="bg-floating shadow-float">
-            <DropdownMenuEntries entries={items} />
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
+      {limits.map((line) => (
+        <p key={line} className="text-[12px]">
+          {line}
+        </p>
+      ))}
     </div>
   )
-}
-
-function RenameForm({ row, save, cancel }: { row: SessionRow; save: (name: string) => void; cancel: () => void }) {
-  const [name, setName] = useState(row.title)
-  const field = useRef<HTMLInputElement>(null)
-  useEffect(() => {
-    // After the menu that opened this has let go of focus.
-    const timer = setTimeout(() => {
-      field.current?.focus()
-      field.current?.select()
-    }, 0)
-    return () => clearTimeout(timer)
-  }, [])
-  return (
-    <form
-      className="flex flex-wrap items-center gap-2 rounded-md bg-selection p-2"
-      onSubmit={(event) => {
-        event.preventDefault()
-        const next = name.trim()
-        // An unchanged name isn't kept: it may be the chat's last message, which moves on.
-        if (next === row.title) cancel()
-        else save(next)
-      }}
-    >
-      <Input
-        ref={field}
-        aria-label="Session name"
-        placeholder="Leave empty for its own name"
-        maxLength={120}
-        value={name}
-        dir={textDirection(name)}
-        onChange={(event) => setName(event.target.value)}
-        className="min-w-[180px] flex-1 max-sm:h-11"
-      />
-      <Button type="button" variant="outline" size="sm" className="max-sm:h-11" onClick={cancel}>
-        Cancel
-      </Button>
-      <Button type="submit" size="sm" className="max-sm:h-11">
-        Save
-      </Button>
-    </form>
-  )
-}
-
-function focusRow(list: HTMLElement | null, id: string): boolean {
-  const button = [...(list?.querySelectorAll<HTMLElement>('[data-session-open]') ?? [])].find((found) => found.dataset.sessionOpen === id)
-  button?.focus()
-  return button !== undefined
 }
 
 /**
@@ -435,70 +379,17 @@ function useLeave(opener: HTMLElement | null, close: () => void) {
       }, 0)
     }
   }, [opener])
-  return (then: () => void) => {
-    next.current = then
-    close()
-  }
+  return useCallback(
+    (then: () => void) => {
+      next.current = then
+      close()
+    },
+    [close]
+  )
 }
 
 function focusMenu(list: HTMLElement | null, id: string): boolean {
   const button = [...(list?.querySelectorAll<HTMLElement>('[data-session-menu]') ?? [])].find((found) => found.dataset.sessionMenu === id)
   button?.focus()
   return button !== undefined
-}
-
-/**
- * The gateway's list, with what this browser holds beside it: the chat in use and the earlier chats
- * it kept show until the gateway answers, and stay when it can't. Once it answers its list stands: it
- * holds the kept chats too. Read again when the link
- * returns or the chat starts over.
- */
-function useSessions(gateway: GatewayModel, contact: Contact, thread: ChatThread, start: SessionEntry[] | null) {
-  const [listed, setListed] = useState(start)
-  const [loading, setLoading] = useState(true)
-  const [problem, setProblem] = useState<string | null>(null)
-  const kept = useModel(chatKeeps(gateway)).earlier(contact.id)
-  // An empty history returns a fresh array. It mustn't schedule another request every render.
-  const keptVersion = kept.length ? kept : null
-  const online = gateway.isDemo || gateway.onlineLink !== null
-  const stored = thread.storedSessionId
-  const asked = useRef(0)
-  const reload = useCallback(() => {
-    const ask = ++asked.current
-    setLoading(true)
-    readSessionList(gateway, contact).then(
-      ({ sessions, problem }) => {
-        if (ask !== asked.current) return
-        setListed(sessions)
-        setProblem(problem === 'unsupported' ? 'Update your Usual Bot server to sync session history.' : problem ? 'Couldn’t sync session history.' : null)
-        setLoading(false)
-      },
-      (error: unknown) => {
-        if (ask !== asked.current) return
-        setProblem(describeError(error))
-        setLoading(false)
-      }
-    )
-  }, [gateway, contact])
-  useEffect(() => {
-    reload()
-    const asks = asked
-    return () => void asks.current++
-  }, [reload, online, stored, keptVersion])
-
-  const line = thread.sidebar.line
-  const lineText = line?.text ?? null
-  const lineDate = line?.date ?? null
-  const entries = useMemo(() => {
-    const all = [...(listed ?? [])]
-    if (!all.some((entry) => entry.current)) {
-      const id = stored ?? ''
-      const at = all.findIndex((entry) => entry.id === id)
-      if (at >= 0) all[at] = { ...all[at], current: true }
-      else all.unshift({ id, endedAt: lineDate ?? 0, startedAt: null, preview: lineText, current: true, source: 'local' })
-    }
-    if (listed === null) for (const chat of kept) all.push({ ...chat, current: false, source: 'local' })
-    return all
-  }, [listed, kept, stored, lineText, lineDate])
-  return { entries, listed, loading, online, problem, reload }
 }

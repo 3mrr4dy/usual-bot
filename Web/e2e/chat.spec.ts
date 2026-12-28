@@ -14,18 +14,18 @@ const mod = process.platform === 'darwin' ? 'Meta' : 'Control'
 
 test('sends a message and shows the reply as it works', async ({ page }) => {
   await page.goto('/g/demo-work/c/tutor')
-  await chat(page, 'Tutor').getByRole('textbox', { name: 'Ask Tutor' }).fill('What’s on for tomorrow?')
+  await chat(page, 'Tutor').getByRole('textbox', { name: 'Message Tutor' }).fill('What’s on for tomorrow?')
   await page.keyboard.press('Enter')
 
   // The box's name says what Send does, so find it by its place.
   await expect(chat(page, 'Tutor').getByRole('textbox')).toHaveValue('')
   await expect(chat(page, 'Tutor').getByRole('article', { name: /^You, / }).last()).toContainText('What’s on for tomorrow?')
   // While it works the box steers, Send is Stop, and the working row says what it does.
-  await expect(chat(page, 'Tutor').getByRole('textbox', { name: 'Tell Tutor more' })).toBeVisible()
+  await expect(chat(page, 'Tutor').getByRole('textbox', { name: 'Message Tutor' })).toBeVisible()
   await expect(chat(page, 'Tutor').getByRole('button', { name: 'Stop Tutor' })).toBeVisible()
 
   await expect(chat(page, 'Tutor').getByText('I read the notes and ran the checks.')).toBeVisible({ timeout: 20_000 })
-  await expect(chat(page, 'Tutor').getByRole('textbox', { name: 'Ask Tutor' })).toBeVisible()
+  await expect(chat(page, 'Tutor').getByRole('textbox', { name: 'Message Tutor' })).toBeVisible()
   await expect(chat(page, 'Tutor').getByRole('button', { name: 'Stop Tutor' })).toHaveCount(0)
 })
 
@@ -39,7 +39,7 @@ test('allows a command once, and the folder behind it with Return', async ({ pag
   // The empty message box's Return allows the next card once.
   const folder = chat(page, 'Forge').getByRole('region', { name: /^Forge wants to read and change a folder/ })
   await expect(folder).toBeVisible()
-  await chat(page, 'Forge').getByRole('textbox', { name: 'Answer the card above' }).press('Enter')
+  await chat(page, 'Forge').getByRole('textbox', { name: 'Message Forge' }).press('Enter')
   await expect(folder).toHaveCount(0)
 })
 
@@ -48,38 +48,44 @@ test('answers a question with one of its choices', async ({ page }) => {
   const card = chat(page, 'Scribe').getByRole('region', { name: 'Scribe has a question' })
   await expect(card.getByRole('heading', { name: 'Which headline should lead the launch post?' })).toBeVisible()
   // While it asks, the box answers it.
-  await expect(chat(page, 'Scribe').getByRole('textbox', { name: 'Answer Scribe' })).toBeVisible()
+  await expect(chat(page, 'Scribe').getByRole('textbox', { name: 'Type your answer' })).toBeVisible()
   await card.getByRole('button', { name: 'Search that keeps up' }).click()
   await expect(card).toHaveCount(0)
   await expect(chat(page, 'Scribe').getByRole('article', { name: /^You, / }).last()).toContainText('Search that keeps up')
-  await expect(chat(page, 'Scribe').getByRole('textbox', { name: 'Ask Scribe' })).toBeVisible()
+  await expect(chat(page, 'Scribe').getByRole('textbox', { name: 'Message Scribe' })).toBeVisible()
 })
 
 test('queues a message behind a reply, and Stop holds it until Resume', async ({ page }) => {
   await page.goto('/g/demo-work/c/tutor')
   const main = chat(page, 'Tutor')
-  await main.getByRole('textbox', { name: 'Ask Tutor' }).fill('Plan the next lesson')
+  await main.getByRole('textbox', { name: 'Message Tutor' }).fill('Plan the next lesson')
   await page.keyboard.press('Enter')
-  const steer = main.getByRole('textbox', { name: 'Tell Tutor more' })
+  const steer = main.getByRole('textbox', { name: 'Message Tutor' })
   await expect(steer).toBeVisible()
 
   // ⌥Return queues instead of steering.
   await steer.fill('Then quiz me on it')
   await page.keyboard.press('Alt+Enter')
-  const queue = main.getByRole('region', { name: 'Queued messages' })
+  const activity = main.getByRole('group', { name: 'Chat activity' })
+  const queue = page.getByRole('region', { name: 'Queued messages' })
+  await activity.getByRole('button', { name: 'Queued messages, 1' }).click()
   await expect(queue.getByRole('heading', { name: /^Queued\./ })).toBeVisible()
   await expect(queue.getByRole('listitem')).toHaveText(/Then quiz me on it/)
   await expect(queue.getByRole('button', { name: 'Send Now' })).toBeVisible()
 
   // ⌘. stops the reply and holds what was queued.
+  await page.keyboard.press('Escape')
+  await expect(queue).toHaveCount(0)
   await page.keyboard.press(`${mod}+Period`)
   await expect(main.getByText('Stopped', { exact: true })).toBeVisible()
+  await activity.getByRole('button', { name: '1 message held' }).click()
   await expect(queue.getByRole('heading', { name: /^Held\./ })).toBeVisible()
-  await expect(main.getByRole('textbox', { name: 'Ask Tutor' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(main.getByRole('textbox', { name: 'Message Tutor' })).toBeVisible()
 
   // Resume sends it, and the queue goes.
-  await queue.getByRole('button', { name: 'Resume the held messages' }).click()
-  await expect(queue).toHaveCount(0)
+  await activity.getByRole('button', { name: 'Resume the held messages' }).click()
+  await expect(activity.getByRole('button', { name: /held/ })).toHaveCount(0)
   await expect(main.getByRole('article', { name: /^You, / }).last()).toContainText('Then quiz me on it')
   await main.getByRole('button', { name: 'Stop Tutor' }).click()
   await expect(main.getByRole('button', { name: 'Stop Tutor' })).toHaveCount(0)
@@ -135,18 +141,4 @@ test('runs a widget in one frame, and makes it again when its page leaves', asyn
   })
   await expect.poll(() => frames).toBeGreaterThan(settled)
   await expect(widget.getByText('web-1')).toBeVisible()
-})
-
-test.describe('phone', () => {
-  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
-
-  test('leads the strip above the box with a bar that shows, and opens the rest', async ({ page }) => {
-    await page.goto('/g/demo-work/c/forge')
-    const main = chat(page, 'Forge')
-    // A bar with nothing to show (the computer card, the allowed line) takes no place in the strip.
-    await expect(main.getByText('Working in the background')).toBeVisible()
-    const more = main.getByRole('button', { name: /^\d+ more$/ })
-    await more.click()
-    await expect(main.getByRole('button', { name: 'Show fewer' })).toBeVisible()
-  })
 })

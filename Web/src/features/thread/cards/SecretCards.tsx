@@ -7,14 +7,16 @@
  * when you answer, skip, or leave the chat (the card unmounts).
  */
 import { KeyRound, Lock, TriangleAlert } from 'lucide-react'
-import { useId, useState } from 'react'
+import { type ReactNode, useId, useState } from 'react'
 import { Input } from '@/components/ui/input'
 import { UnencryptedConsent } from '@/features/profile/ProfileParts'
-import { textDirection } from '@/lib/bidi'
+import { cn } from '@/lib/utils'
 import type { SecretPrompt, VaultPrompt } from '@/model/chat/prompts'
-import { CardActions, CardButton, CardCode, CardNote, CardStatus, CardSurface, CardTitle } from '@/features/thread/cards/Card'
+import { CardButton, CardCode, CardHeader, CardNote, CardOffline, CardSurface } from '@/features/thread/cards/Card'
 
-const fieldLook = 'h-10 rounded-[12px] bg-pane shadow-none dark:bg-pane'
+/** A field in a card's last row, with its buttons beside it, or under it in a narrow one. 16 px on a phone, or Safari zooms in on it. */
+const fieldRow = 'flex flex-wrap items-center gap-x-1 gap-y-1.5 px-2.5'
+const fieldLook = 'h-9 min-w-0 flex-[1_1_11rem] rounded-full border-0 bg-ink/6 px-3.5 text-[14px] shadow-none max-sm:text-[16px] md:text-[14px] pointer-coarse:h-11 dark:bg-ink/6'
 
 /** The card's heading. */
 export function secretTitle(prompt: SecretPrompt, agentName: string): string {
@@ -25,6 +27,7 @@ export function SecretCard({ prompt, agentName, isUnencrypted, disabled = false,
   const [value, setValue] = useState('')
   const field = useId()
   const kind = prompt.prompt
+  const showsCode = kind.kind === 'secret' || kind.command !== ''
   const send = () => {
     if (disabled || value === '') return
     const entered = value
@@ -33,18 +36,13 @@ export function SecretCard({ prompt, agentName, isUnencrypted, disabled = false,
   }
   return (
     <CardSurface label={secretTitle(prompt, agentName)}>
-      <CardTitle icon={kind.kind === 'secret' ? KeyRound : Lock}>{secretTitle(prompt, agentName)}</CardTitle>
-      {kind.kind === 'secret' ? (
-        <>
-          {kind.message && <p dir={textDirection(kind.message)} className="text-[14px] leading-[1.45] text-ink">{kind.message}</p>}
-          {kind.help && <CardNote>{kind.help}</CardNote>}
-          <CardCode>{kind.name}</CardCode>
-        </>
-      ) : (
-        kind.command && <CardCode>{kind.command}</CardCode>
-      )}
+      <CardHeader icon={kind.kind === 'secret' ? KeyRound : Lock} title={secretTitle(prompt, agentName)}>
+        {kind.kind === 'secret' && kind.message && <CardNote className="text-ink">{kind.message}</CardNote>}
+        {kind.kind === 'secret' && kind.help && <CardNote>{kind.help}</CardNote>}
+      </CardHeader>
+      {kind.kind === 'secret' ? <CardCode>{kind.name}</CardCode> : kind.command && <CardCode>{kind.command}</CardCode>}
       <form
-        className="contents"
+        className={showsCode ? 'card-part pt-2.5' : undefined}
         onSubmit={(event) => {
           event.preventDefault()
           send()
@@ -53,32 +51,36 @@ export function SecretCard({ prompt, agentName, isUnencrypted, disabled = false,
         <label htmlFor={field} className="sr-only">
           {kind.kind === 'secret' ? 'Secret' : 'Password'}
         </label>
-        <Input id={field} type="password" autoComplete="off" spellCheck={false} autoCapitalize="none" placeholder={kind.kind === 'secret' ? 'Secret' : 'Password'} value={value} onChange={(event) => setValue(event.target.value)} className={fieldLook} />
         {isUnencrypted && (
-          <p className="flex items-start gap-2 text-[12.5px] text-needs-you-ink">
+          <p className="flex items-start gap-2 px-3.5 pb-2 text-[12.5px] leading-[18px] text-needs-you-ink">
             <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
             This gateway uses plain http, so others on your network could read what you send.
           </p>
         )}
-        {disabled && <CardStatus tone="waiting">Reconnecting to the gateway. You can answer once it’s back.</CardStatus>}
-        <CardActions>
-          <CardButton
-            disabled={disabled}
-            onClick={() => {
-              setValue('')
-              onSkip()
-            }}
-          >
-            Skip
-          </CardButton>
-          <CardButton prominent type="submit" disabled={disabled || value === ''}>
-            {isUnencrypted ? 'Send Unencrypted' : 'Send'}
-          </CardButton>
-        </CardActions>
+        {disabled && <CardOffline />}
+        <div className={cn(fieldRow, 'pb-2.5')}>
+          <Input id={field} type="password" autoComplete="off" spellCheck={false} autoCapitalize="none" placeholder={kind.kind === 'secret' ? 'Secret' : 'Password'} value={value} onChange={(event) => setValue(event.target.value)} className={fieldLook} />
+          <FieldActions>
+            <CardButton
+              disabled={disabled}
+              onClick={() => {
+                setValue('')
+                onSkip()
+              }}
+            >
+              Skip
+            </CardButton>
+            <CardButton tone="primary" type="submit" disabled={disabled || value === ''}>
+              {isUnencrypted ? 'Send Unencrypted' : 'Send'}
+            </CardButton>
+          </FieldActions>
+        </div>
       </form>
     </CardSurface>
   )
 }
+
+const FieldActions = ({ children }: { children: ReactNode }) => <div className="ms-auto flex items-center gap-1.5">{children}</div>
 
 function vaultTitle(prompt: VaultPrompt, agentName: string): string {
   switch (prompt.prompt.kind) {
@@ -143,54 +145,61 @@ export function VaultCard({
   const secretLabel = kind === 'unlock' ? 'Master password' : kind === 'code' ? 'Code' : 'Password'
   return (
     <CardSurface label={vaultTitle(prompt, agentName)}>
-      <CardTitle icon={Lock}>{vaultTitle(prompt, agentName)}</CardTitle>
+      <CardHeader icon={Lock} title={vaultTitle(prompt, agentName)}>
+        <CardNote>{vaultNote(prompt, agentName)}</CardNote>
+      </CardHeader>
       {site && <CardCode>{site}</CardCode>}
-      <CardNote>{vaultNote(prompt, agentName)}</CardNote>
       <form
-        className="contents"
+        className={site ? 'card-part pt-2.5' : undefined}
         onSubmit={(event) => {
           event.preventDefault()
           if (canSend && onAnswer(secret, isLogin ? identifier : null, allows)) clear()
         }}
       >
+        {isUnencrypted && (
+          <div className="px-2.5 pb-2.5">
+            <UnencryptedConsent allowed={allows} onChange={setAllows} />
+          </div>
+        )}
+        {disabled && <CardOffline />}
         {isLogin && (
-          <>
+          <div className={cn(fieldRow, 'pb-2')}>
             <label htmlFor={`${ids}-user`} className="sr-only">
               Email or username
             </label>
             <Input id={`${ids}-user`} autoComplete="off" spellCheck={false} autoCapitalize="none" placeholder="Email or username" value={identifier} onChange={(event) => setIdentifier(event.target.value)} className={fieldLook} />
-          </>
+          </div>
         )}
-        <label htmlFor={`${ids}-secret`} className="sr-only">
-          {secretLabel}
-        </label>
-        <Input
-          id={`${ids}-secret`}
-          type="password"
-          autoComplete={kind === 'code' ? 'one-time-code' : 'off'}
-          inputMode={kind === 'code' ? 'numeric' : undefined}
-          spellCheck={false}
-          placeholder={secretLabel}
-          value={secret}
-          onChange={(event) => setSecret(event.target.value)}
-          className={fieldLook}
-        />
-        {isUnencrypted && <UnencryptedConsent allowed={allows} onChange={setAllows} />}
-        {disabled && <CardStatus tone="waiting">Reconnecting to the gateway. You can answer once it’s back.</CardStatus>}
-        <CardActions>
-          <CardButton
-            disabled={disabled}
-            onClick={() => {
-              clear()
-              onSkip()
-            }}
-          >
-            {kind === 'unlock' ? 'Keep Locked' : 'Skip'}
-          </CardButton>
-          <CardButton prominent type="submit" disabled={!canSend}>
-            Send
-          </CardButton>
-        </CardActions>
+        <div className={cn(fieldRow, 'pb-2.5')}>
+          <label htmlFor={`${ids}-secret`} className="sr-only">
+            {secretLabel}
+          </label>
+          <Input
+            id={`${ids}-secret`}
+            type="password"
+            autoComplete={kind === 'code' ? 'one-time-code' : 'off'}
+            inputMode={kind === 'code' ? 'numeric' : undefined}
+            spellCheck={false}
+            placeholder={secretLabel}
+            value={secret}
+            onChange={(event) => setSecret(event.target.value)}
+            className={fieldLook}
+          />
+          <FieldActions>
+            <CardButton
+              disabled={disabled}
+              onClick={() => {
+                clear()
+                onSkip()
+              }}
+            >
+              {kind === 'unlock' ? 'Keep Locked' : 'Skip'}
+            </CardButton>
+            <CardButton tone="primary" type="submit" disabled={!canSend}>
+              Send
+            </CardButton>
+          </FieldActions>
+        </div>
       </form>
     </CardSurface>
   )

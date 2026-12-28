@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 /** Searching a Bot's earlier chats: whose finds show, when chats are read instead, and late answers. */
 import 'fake-indexeddb/auto'
-import { act } from 'react'
+import { act, useEffect } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { HistorySearch, limitsSaid, readLimit, searchHistory } from '@/features/sessions/HistorySearch'
+import { limitsSaid, readLimit, searchHistory } from '@/features/sessions/searchHistory'
+import { type HistoryFinds, typingPause, useHistorySearch } from '@/features/sessions/useHistorySearch'
 import { makeDemoGateway } from '@/demo'
 import { GatewayHTTPFailure } from '@/gateway/http'
 import type { SessionEntry } from '@/model/chat/sessionCatalog'
@@ -78,7 +79,7 @@ describe('searching earlier chats', () => {
     const results = await searchHistory(model, scout, entries, 'plan')
     expect(results.hits.map((hit) => hit.sessionId)).toEqual(['s16'])
     expect(http.calls).toHaveLength(1 + readLimit)
-    expect(limitsSaid(results)).toEqual(['5 chats not searched, to keep this quick.', '11 chats couldn’t be read. Search again to retry.'])
+    expect(limitsSaid(results)).toEqual(['5 chats not searched, to keep this quick.', '11 chats couldn’t be read.'])
   })
 
   it('finds other Arabic spellings in the demo, and marks the words as written', async () => {
@@ -118,43 +119,53 @@ describe('searching earlier chats', () => {
   })
 })
 
-describe('the Search messages button', () => {
+describe('searching as you type', () => {
   let root: Root
-  let host: HTMLElement
+  let finds: HistoryFinds
   beforeEach(() => {
     ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-    host = document.body.appendChild(document.createElement('div'))
-    root = createRoot(host)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    root = createRoot(document.createElement('div'))
   })
   afterEach(() => {
     act(() => root.unmount())
-    host.remove()
+    vi.useRealTimers()
   })
+  const pause = () => act(async () => void (await vi.advanceTimersByTimeAsync(typingPause)))
 
-  it('asks only when pressed, drops an answer to an older query, and opens a find', async () => {
+  it('asks once typing stops, drops a late answer, and keeps what still matches meanwhile', async () => {
     let answer!: (page: unknown) => void
     const { model, http } = setUp({
-      [searchPath('plan')]: () => new Promise((resolve) => (answer = resolve)),
-      [searchPath('launch')]: () => ({ results: [found('a', 'user', 'موعد الإطلاق >>>launch<<< غدا')] })
+      [searchPath('pla')]: () => new Promise((resolve) => (answer = resolve)),
+      [searchPath('plan')]: () => ({ results: [found('a', 'user', 'the >>>plan<<< for spring')] }),
+      [searchPath('plan+spring')]: () => ({ results: [] })
     })
-    const chat = entry('a')
-    const onOpen = vi.fn()
-    const show = (query: string) => act(async () => root.render(<HistorySearch gateway={model} contact={scout} entries={[chat]} query={query} onOpen={onOpen} />))
-    const press = (at: number) => act(async () => host.querySelectorAll('button')[at].click())
+    const chats = [entry('a')]
+    function Search({ query }: { query: string }) {
+      const result = useHistorySearch(model, scout, chats, query)
+      useEffect(() => {
+        finds = result
+      })
+      return null
+    }
+    const type = (query: string) => act(async () => root.render(<Search query={query} />))
 
-    await show('plan')
+    await type('pl')
+    await type('pla')
     expect(http.calls).toEqual([])
-    await press(0)
-    await show('launch')
-    await act(async () => answer({ results: [found('a', 'user', 'stale >>>plan<<<')] }))
-    expect(host.textContent).not.toContain('stale')
-    expect(http.calls).toHaveLength(1)
+    await pause()
+    await type('plan')
+    await act(async () => answer({ results: [found('a', 'user', 'stale >>>pla<<<')] }))
+    expect(finds.hits.size).toBe(0)
+    await pause()
+    expect(finds.searching).toBe(false)
+    expect(finds.hits.get('a')?.snippet).toBe('the plan for spring')
 
-    await press(0)
-    expect(host.querySelector('[role=status]')!.textContent).toBe('Messages match in 1 chat')
-    expect(host.querySelector('b')!.textContent).toBe('launch')
-    expect(host.querySelector('b')!.closest('[dir]')!.getAttribute('dir')).toBe('rtl')
-    await press(1)
-    expect(onOpen).toHaveBeenCalledWith(chat)
+    await type('plan spring')
+    expect(finds.searching).toBe(true)
+    expect(finds.hits.get('a')?.matches).toHaveLength(2)
+    await type('plan zebra')
+    expect(finds.hits.size).toBe(0)
+    expect(http.calls).toEqual([searchPath('pla'), searchPath('plan')])
   })
 })

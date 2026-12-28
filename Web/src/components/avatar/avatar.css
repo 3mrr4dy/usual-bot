@@ -28,9 +28,18 @@
   }
 }
 
+/* A picture of its own is a circle; the hairline keeps a dark or pale one from melting into the page. */
+.bot-picture::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 12%, transparent);
+}
+
 /*
- * A Bot's glyph (`BotGlyph.tsx`). Pointing at it, or at the row or button it's in, tips it and moves
- * its eyes. A working Bot keeps its eyes raised and blinks a few times as it starts; nothing loops.
+ * A Bot's glyph (`BotGlyph.tsx`). Pointing at the row or button it's in moves its eyes; pressing it
+ * squashes it a little. A working Bot's eyes read along a line, again and again, until it's done.
  */
 .bot-glyph {
   display: block;
@@ -45,45 +54,77 @@
   transform-origin: center;
 }
 
-.bot-glyph[data-working] .bot-glyph-gaze {
-  transform: translate(1.4px, -2px);
+.bot-glyph-form {
+  transform-origin: 50% 100%;
 }
 
-@media (hover: hover) {
-  :is(a, button, [role='button'], [role='option']):hover .bot-glyph-gaze,
-  .bot-glyph:hover .bot-glyph-gaze {
-    transform: translate(1.8px, -0.8px);
+.bot-glyph[data-working] .bot-glyph-gaze {
+  transform: translate(-2px, 1.5px);
+}
+
+@keyframes bot-glyph-read {
+  0%,
+  16% {
+    transform: translate(-8px, 2px);
+  }
+  22%,
+  38% {
+    transform: translate(-3.5px, 2px);
+  }
+  44%,
+  62% {
+    transform: translate(1px, 2px);
+  }
+  70%,
+  92% {
+    transform: translate(0, -1px);
+  }
+  100% {
+    transform: translate(-8px, 2px);
   }
 }
 
 @keyframes bot-glyph-blink {
   0%,
-  84%,
+  72%,
+  80%,
   100% {
     transform: scaleY(1);
   }
-  92% {
+  76% {
     transform: scaleY(0.12);
   }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .bot-glyph-form {
-    transition: transform 320ms cubic-bezier(0.34, 1.4, 0.64, 1);
+  .bot-glyph-form,
+  .bot-picture {
+    transition: transform 200ms cubic-bezier(0.34, 1.4, 0.64, 1);
   }
 
   .bot-glyph-gaze {
-    transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: transform 200ms cubic-bezier(0.25, 1, 0.5, 1);
+  }
+
+  .bot-glyph[data-working] .bot-glyph-gaze {
+    animation: bot-glyph-read 3.2s ease-in-out infinite;
   }
 
   .bot-glyph[data-working] .bot-glyph-eye {
-    animation: bot-glyph-blink 1.8s ease-in-out 3;
+    animation: bot-glyph-blink 3.2s ease-in-out infinite;
+  }
+
+  :is(a, button, [role='button'], [role='option']):active .bot-glyph-form {
+    transform: scale(1.04, 0.92);
+  }
+
+  :is(a, button, [role='button'], [role='option']):active .bot-picture {
+    transform: scale(0.95);
   }
 
   @media (hover: hover) {
-    :is(a, button, [role='button'], [role='option']):hover .bot-glyph-form,
-    .bot-glyph:hover .bot-glyph-form {
-      transform: rotate(7deg) scale(1.03);
+    :is(a, button, [role='button'], [role='option']):hover .bot-glyph:not([data-working]) .bot-glyph-gaze {
+      transform: translate(1.6px, -1.2px);
     }
   }
 }

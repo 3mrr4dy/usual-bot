@@ -3,17 +3,18 @@
  * above the message box. Up and Down move the highlight, Return or Tab picks it, Escape closes the
  * menu; the pointer highlights too. Skills (✦) and commands (⌘) share the menu; the icon tells them
  * apart. It's a listbox the text box owns (`aria-activedescendant`), so focus stays in the box.
+ * It floats over what's above the box, which stays where it is.
  */
 import { Command, Sparkles } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { type CSSProperties, useEffect, useRef } from 'react'
 import { shownDirection } from '@/features/composer/composerBidi'
 import { AgentAvatar } from '@/components/avatar/AgentAvatar'
 import { cn } from '@/lib/utils'
 import { type Suggestion, suggestionId } from '@/features/composer/slash'
+import '@/components/ui/surfaces.css'
 
-/** Rows shown before the list scrolls. */
-const visibleRows = 7
-const rowHeight = 36
+/** Rows shown before the list scrolls, the last one cut in half to say there's more. */
+const visibleRows = 6.5
 
 export function suggestionOptionId(listId: string, index: number): string {
   return `${listId}-option-${index}`
@@ -44,8 +45,8 @@ export function SuggestionMenu({
       id={id}
       role="listbox"
       aria-label={label}
-      className="composer-menu thin-scroll overflow-y-auto rounded-[14px] border border-border bg-floating p-1 shadow-float"
-      style={{ maxHeight: visibleRows * rowHeight + 8 }}
+      className="composer-menu ui-surface thin-scroll"
+      style={{ '--rows': Math.min(items.length, visibleRows) } as CSSProperties}
       // Clicking a row mustn't take focus from the box.
       onMouseDown={(event) => event.preventDefault()}
     >
@@ -55,7 +56,7 @@ export function SuggestionMenu({
           id={suggestionOptionId(id, index)}
           role="option"
           aria-selected={index === highlighted}
-          className={cn('flex min-h-9 cursor-pointer items-center gap-2.5 rounded-[9px] px-2.5', index === highlighted && 'bg-ink/8')}
+          className={cn('composer-menu-row flex cursor-pointer items-center gap-2.5 px-2.5', index === highlighted && 'bg-ink/8')}
           onMouseMove={() => index !== highlighted && highlight(index)}
           onClick={() => pick(item)}
         >

@@ -8,12 +8,10 @@ import { memo, type ReactNode, useContext, useMemo, useState } from 'react'
 import { AgentAvatar } from '@/components/avatar/AgentAvatar'
 import { messageParts } from '@/features/composer/quotes'
 import { memberColorClass, memberColorStyle, type MemberColor } from '@/features/rooms/memberColor'
-import { fileKind } from '@/features/files/fileKind'
 import { useChatPreferences } from '@/features/settings/chatPreferences'
-import { refName, splitAttachments, type AttachmentRef } from '@/model/chat/attachment'
+import { splitAttachments } from '@/model/chat/attachment'
 import { type BotExchange, exchangeSteps, exchangeSummary } from '@/model/chat/botTalk'
 import { fromRoutine } from '@/model/chat/gatewayTurn'
-import { shownFileName } from '@/model/chat/pastedText'
 import { isVoiceNote, splitVoiceNote } from '@/model/chat/voiceNote'
 import type { TranscriptItem } from '@/model/chat/transcriptItem'
 import { type Contact, profileOf } from '@/model/contact'
@@ -21,17 +19,21 @@ import type { WebSource } from '@/model/chat/webSources'
 import { detected } from '@/model/chat/detectedText'
 import { cn } from '@/lib/utils'
 import { AnsweredApprovalsLine, PluginCardLine } from '@/features/thread/ChatCardLines'
-import { ActivityLine, Caption, CommandOutput, FoldedRow, NoticeLine, ProgressLines, ReportPeek, WorkingRow } from '@/features/thread/FoldedLines'
-import { MediaView } from '@/features/thread/Media'
-import { fileName, MediaContext, openMedia, useGatewayFile, useMediaSource } from '@/features/thread/mediaSource'
+import { Caption, CommandOutput, FoldedRow, NoticeLine, ProgressLines, ReportPeek } from '@/features/thread/FoldedLines'
+import { ActivityLine } from '@/features/thread/StepLines'
+import { WorkingRow } from '@/features/thread/WorkingLine'
+import { SentMedia } from '@/features/thread/Media'
+import { MediaContext, useMediaSource } from '@/features/thread/mediaSource'
 import { useChatFinder } from '@/features/thread/chatFinder'
-import { MessageBody, PlainText } from '@/features/thread/MessageText'
+import { PlainText } from '@/features/thread/MessageText'
+import { ReplyBody } from '@/features/thread/ReplyBody'
+import { LongWords } from '@/features/thread/LongWords'
 import { MessageRow } from '@/features/thread/MessageRow'
 import { LinkPreviewRow } from '@/features/thread/LinkPreviewRow'
 import { SourcesRow } from '@/features/thread/SourcesRow'
 import { bubbleCorners } from '@/features/thread/bubbleGroups'
 import { BotAnswerLine, BotAskLine, BotMessageLine, ResultLine } from '@/features/thread/ReportLines'
-import { isToolActivity, type WorkingWords } from '@/features/thread/transcriptRows'
+import { isToolActivity } from '@/features/thread/transcriptRows'
 import { textDirection } from '@/lib/bidi'
 import { WaitingAsksContext } from '@/features/thread/transcriptContext'
 
@@ -60,8 +62,6 @@ export interface ItemViewProps {
   sources?: readonly WebSource[]
   /** The message still being written: its dates, addresses and the like aren't looked for until it's done. */
   writing?: boolean
-  /** What the Bot is doing now, for the newest tool line to say. */
-  working?: WorkingWords | null
   author?: MemberAuthor | null
 }
 
@@ -71,6 +71,7 @@ export function AgentBubble({ joinsAbove = false, joinsBelow = false, found = fa
     <div
       // What a jump to this message outlines (`.found-row` in thread.css).
       data-found-bubble={found || undefined}
+      data-message-words
       className="bubble-incoming bot-side max-w-[min(var(--bubble-max),100%)] min-w-0 bg-bubble px-3.5 py-2 text-ink"
       style={{ borderRadius: bubbleCorners('left', { above: joinsAbove, below: joinsBelow }) }}
     >
@@ -79,7 +80,7 @@ export function AgentBubble({ joinsAbove = false, joinsBelow = false, found = fa
   )
 }
 
-export const ItemView = memo(function ItemView({ item, scope, agentName, joinsAbove = false, joinsBelow = false, spokenTexts, sources = noSources, writing = false, working = null, author = null }: ItemViewProps) {
+export const ItemView = memo(function ItemView({ item, scope, agentName, joinsAbove = false, joinsBelow = false, spokenTexts, sources = noSources, writing = false, author = null }: ItemViewProps) {
   const content = item.content
   const readingKey = `${scope}:${item.id}`
   switch (content.kind) {
@@ -97,11 +98,22 @@ export const ItemView = memo(function ItemView({ item, scope, agentName, joinsAb
           <MessageRow item={item} text={content.text} author={agentName} isMine={false} readsAloud readingKey={readingKey}>
             {/* Each at its own width, as the Mac's leading VStack, and never wider than the row. */}
             <div className="flex max-w-full min-w-0 flex-col items-start gap-2">
-              <AgentBubble joinsAbove={joinsAbove} joinsBelow={joinsBelow} found>
-                <MessageBody text={content.text} place={{ item: item.id, author: null }} spokenTexts={spokenTexts} detects={!writing} said={item.date} />
-              </AgentBubble>
-              <LinkPreviewRow text={content.text} excluding={sources} />
-              {sources.length > 0 && <SourcesRow sources={sources} />}
+              <ReplyBody
+                text={content.text}
+                place={{ item: item.id, author: null }}
+                spokenTexts={spokenTexts}
+                detects={!writing}
+                said={item.date}
+                bubble={(words, { isFirst, isLast }) => (
+                  <AgentBubble joinsAbove={joinsAbove && isFirst} joinsBelow={joinsBelow && isLast} found={isFirst}>
+                    {words}
+                  </AgentBubble>
+                )}
+              />
+              <div className="bot-side flex max-w-full min-w-0 flex-col items-start gap-2 empty:hidden">
+                <LinkPreviewRow text={content.text} excluding={sources} />
+                {sources.length > 0 && <SourcesRow sources={sources} />}
+              </div>
             </div>
           </MessageRow>
         </div>
@@ -109,27 +121,30 @@ export const ItemView = memo(function ItemView({ item, scope, agentName, joinsAb
     case 'member': {
       const name = author?.name ?? content.id
       return (
-        <MessageRow item={item} text={content.text} author={name} mention={author?.handle ?? null} isMine={false} readsAloud readingKey={readingKey} bubbleInset={author?.contact ? 38 : 0}>
-          <div className="flex min-w-0 items-start gap-2.5">
-            {author?.contact && <AgentAvatar contact={author.contact} size={28} showsStatus={false} />}
-            <div className="flex min-w-0 flex-col items-start gap-1">
-              <span dir={textDirection(name)} className={cn('text-[12.5px] font-semibold', author?.color ? memberColorClass : 'text-secondary-ink')} style={author?.color ? memberColorStyle(author.color) : undefined}>
-                {name}
-              </span>
-              <MemberMedia profile={author?.contact ? profileOf(author.contact) : null}>
-                <AgentBubble found>
-                  <MessageBody text={content.text} place={{ item: item.id, author: content.id }} detects={!writing} said={item.date} />
-                </AgentBubble>
-                {/* A pull request's state is asked of the Bot that wrote it. No Sources: a room keeps members' replies, not their steps. */}
-                <LinkPreviewRow text={content.text} />
-              </MemberMedia>
+        <div className={cn(joinsAbove && '-mt-3')}>
+          <MessageRow item={item} text={content.text} author={name} mention={author?.handle ?? null} isMine={false} readsAloud readingKey={readingKey} bubbleInset={author?.contact ? 38 : 0}>
+            <div className="flex max-w-full min-w-0 items-start gap-2.5">
+              {/* Its face and name once, on the first of its messages in a row. */}
+              {author?.contact && (joinsAbove ? <span aria-hidden="true" className="w-7 shrink-0" /> : <AgentAvatar contact={author.contact} size={28} showsStatus={false} />)}
+              <div className="flex min-w-0 flex-col items-start gap-1">
+                {!joinsAbove && (
+                  <span dir={textDirection(name)} className={cn('text-[12.5px] font-semibold', author?.color ? memberColorClass : 'text-secondary-ink')} style={author?.color ? memberColorStyle(author.color) : undefined}>
+                    {name}
+                  </span>
+                )}
+                <MemberMedia profile={author?.contact ? profileOf(author.contact) : null}>
+                  <ReplyBody text={content.text} place={{ item: item.id, author: content.id }} detects={!writing} said={item.date} bubble={(words, { isFirst, isLast }) => <AgentBubble joinsAbove={joinsAbove && isFirst} joinsBelow={joinsBelow && isLast} found={isFirst}>{words}</AgentBubble>} />
+                  {/* A pull request's state is asked of the Bot that wrote it. No Sources: a room keeps members' replies, not their steps. */}
+                  <LinkPreviewRow text={content.text} />
+                </MemberMedia>
+              </div>
             </div>
-          </div>
-        </MessageRow>
+          </MessageRow>
+        </div>
       )
     }
     case 'activity':
-      return <ActivityLine steps={content.steps} agentName={agentName} working={working} />
+      return <ActivityLine steps={content.steps} agentName={agentName} />
     case 'progress':
       return <ProgressLines todos={content.todos} helpers={content.helpers} />
     case 'notice':
@@ -158,13 +173,11 @@ export const ItemView = memo(function ItemView({ item, scope, agentName, joinsAb
       return (
         <MessageRow item={item} text={content.result} author={agentName} isMine={false} readsAloud readingKey={readingKey}>
           <div className="flex min-w-0 flex-col gap-1.5">
-            <span className="flex items-center gap-1.5 text-[12.5px] font-medium text-secondary-ink">
-              <GitBranch className="size-3.5 shrink-0" aria-hidden="true" />
-              <span className="line-clamp-2">Background task: {content.task}</span>
+            <span className="flex items-center gap-1.5 text-[12px] text-secondary-ink">
+              <GitBranch className="size-3 shrink-0" aria-hidden="true" />
+              <span className="line-clamp-1">Background task: {content.task}</span>
             </span>
-            <AgentBubble>
-              <MessageBody text={content.result} place={{ item: item.id, author: null }} />
-            </AgentBubble>
+            <ReplyBody text={content.result} place={{ item: item.id, author: null }} bubble={(words) => <AgentBubble>{words}</AgentBubble>} />
           </div>
         </MessageRow>
       )
@@ -184,85 +197,45 @@ export function UserBubbleContent({ text, itemId = null, detects = false, said =
   // A voice note's transcript rides at the end of the text; it shows under the note instead.
   const spoken = attachments.some((ref) => isVoiceNote(ref.path)) ? splitVoiceNote(withQuote) : { text: withQuote, transcript: null }
   const parts = messageParts(spoken.text)
-  // Audio and video you sent get a player; the rest show as tiles.
-  const isPlayable = (ref: AttachmentRef) => ref.kind === 'file' && ['audio', 'video'].includes(fileKind(ref.path))
-  const playable = attachments.filter(isPlayable)
-  const tiles = attachments.filter((ref) => !isPlayable(ref))
   // Attachments sit above the words, so the words' bubble doesn't meet the message before.
   const corners = bubbleCorners('right', { above: joinsAbove && attachments.length === 0, below: joinsBelow })
   return (
     <div data-found-bubble={itemId !== null || undefined} className="flex max-w-(--bubble-max) min-w-0 flex-col items-end gap-1.5" style={{ borderRadius: corners }}>
-      {playable.map((ref) => (
-        <div key={ref.path} className="w-full max-w-[440px] rounded-[18px] bg-selection p-2.5">
-          <MediaView path={ref.path} transcript={isVoiceNote(ref.path) ? (spoken.transcript ?? undefined) : undefined} voice={isVoiceNote(ref.path)} />
-        </div>
-      ))}
-      {tiles.length > 0 && (
-        <div className="flex flex-wrap justify-end gap-1.5">
-          {tiles.map((ref) => (
-            <AttachmentTile key={ref.path} attachment={ref} />
-          ))}
-        </div>
-      )}
+      <SentMedia attachments={attachments} transcript={spoken.transcript} />
       {parts.length > 0 && (
-        <div className="message-text flex min-w-0 flex-col gap-1.5 bg-user-bubble px-3.5 py-2 text-user-bubble-ink select-text" style={{ overflowWrap: 'anywhere', borderRadius: corners }}>
-          {parts.map((part, index) =>
-            part.kind === 'quote' ? (
-              // In a chat or room it shows the message it came from, with a way back.
-              finder && itemId !== null ? (
-                <button
-                  key={index}
-                  type="button"
-                  dir={textDirection(part.text)}
-                  title="Show the quoted message"
-                  onClick={() => finder.followQuote(part.text, itemId)}
-                  className={cn(
-                    'line-clamp-2 cursor-pointer border-s-2 border-user-bubble-ink/50 ps-2 text-start text-[13px] text-user-bubble-ink outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50',
-                    index > 0 && parts[index - 1].kind !== 'quote' && 'mt-1'
-                  )}
-                >
-                  {part.text}
-                </button>
+        <div data-message-words className="message-text flex min-w-0 flex-col gap-1.5 bg-user-bubble px-3.5 py-2 text-user-bubble-ink select-text" style={{ overflowWrap: 'anywhere', borderRadius: corners }}>
+          <LongWords>
+            {parts.map((part, index) =>
+              part.kind === 'quote' ? (
+                // In a chat or room it shows the message it came from, with a way back.
+                finder && itemId !== null ? (
+                  <button
+                    key={index}
+                    type="button"
+                    dir={textDirection(part.text)}
+                    title="Show the quoted message"
+                    onClick={() => finder.followQuote(part.text, itemId)}
+                    className={cn(
+                      'line-clamp-1 cursor-pointer border-s-2 border-user-bubble-ink/45 ps-2 text-start text-[13px] text-user-bubble-ink/85 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50',
+                      index > 0 && parts[index - 1].kind !== 'quote' && 'mt-1'
+                    )}
+                  >
+                    {part.text}
+                  </button>
+                ) : (
+                  // A little more room above a quote that follows your words.
+                  <p key={index} dir={textDirection(part.text)} className={cn('line-clamp-1 border-s-2 border-user-bubble-ink/45 ps-2 text-[13px] text-user-bubble-ink/85', index > 0 && parts[index - 1].kind !== 'quote' && 'mt-1')}>
+                    {part.text}
+                  </p>
+                )
               ) : (
-                // A little more room above a quote that follows your words.
-                <p key={index} dir={textDirection(part.text)} className={cn('line-clamp-2 border-s-2 border-user-bubble-ink/50 ps-2 text-[13px] text-user-bubble-ink', index > 0 && parts[index - 1].kind !== 'quote' && 'mt-1')}>
-                  {part.text}
-                </p>
+                <PlainText key={index} text={part.text} items={detects ? detected(part.text, said) : undefined} />
               )
-            ) : (
-              <PlainText key={index} text={part.text} items={detects ? detected(part.text, said) : undefined} />
-            )
-          )}
+            )}
+          </LongWords>
         </div>
       )}
     </div>
-  )
-}
-
-/** A file you sent: an image as a thumbnail from this browser's copy or the gateway's, anything else as its name. Either opens in the viewer. */
-function AttachmentTile({ attachment }: { attachment: AttachmentRef }) {
-  const source = useMediaSource()
-  const isImage = attachment.kind === 'image' || fileKind(attachment.path) === 'image'
-  const { phase } = useGatewayFile(isImage ? attachment.path : null)
-  const name = refName(attachment) || fileName(attachment.path)
-  // A long paste (`pastedText.ts`) by what it is rather than its generated name.
-  const shown = shownFileName(name)
-  return (
-    <button
-      type="button"
-      title={`Open ${shown}`}
-      onClick={() => openMedia(source, { name, path: attachment.path })}
-      className="flex cursor-pointer items-center gap-2 overflow-hidden rounded-[14px] border border-border bg-pane text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-    >
-      {isImage && phase.kind === 'ready' ? (
-        <img src={phase.url} alt={name} className="block max-h-40 max-w-[220px] object-cover" />
-      ) : (
-        <span className="flex max-w-[220px] flex-col px-3 py-2">
-          <span dir="auto" className="truncate text-start text-[13px] font-medium text-ink">{shown}</span>
-          <span className="text-[12px] text-secondary-ink">{isImage ? (phase.kind === 'failed' ? 'Image' : 'Getting the image…') : shown === name ? 'File' : 'Text'}</span>
-        </span>
-      )}
-    </button>
   )
 }
 
@@ -283,9 +256,9 @@ function RoutineLine({ item, name, output, readingKey }: { item: TranscriptItem;
   return (
     <MessageRow item={item} text={output} author={label} isMine={false} readsAloud readingKey={readingKey}>
       <div className="flex min-w-0 flex-col gap-1.5">
-        <span className="flex items-center gap-1.5 text-[12.5px] font-medium text-secondary-ink">
-          <Clock className="size-3.5 shrink-0" aria-hidden="true" />
-          <span className="line-clamp-2">{label}</span>
+        <span className="flex items-center gap-1.5 text-[12px] text-secondary-ink">
+          <Clock className="size-3 shrink-0" aria-hidden="true" />
+          <span className="line-clamp-1">{label}</span>
         </span>
         <AgentBubble>
           <ReportPeek text={output} style="markdown" />

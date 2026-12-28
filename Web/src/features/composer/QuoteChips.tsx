@@ -25,7 +25,7 @@ function ChipButton({ label, onClick }: { label: string; onClick: () => void }) 
           type="button"
           aria-label={label}
           onClick={onClick}
-          className="composer-press grid size-6 shrink-0 cursor-pointer place-items-center rounded-full text-secondary-ink outline-none hover:bg-ink/8 hover:text-ink focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          className="composer-press relative grid size-6 shrink-0 cursor-pointer place-items-center rounded-full text-secondary-ink outline-none hover:bg-ink/8 hover:text-ink focus-visible:ring-[3px] focus-visible:ring-ring/50"
         >
           <X className="size-3" strokeWidth={2.5} aria-hidden="true" />
         </button>
@@ -52,7 +52,7 @@ export function ReplyChip({ author, text, note = '', cancelLabel, edit, editTip,
     </span>
   )
   return (
-    <div className={`flex min-h-[34px] items-center gap-2 rounded-[12px] bg-ink/8 pr-1 pl-3 ${note === '' ? '' : 'py-1.5'}`}>
+    <div className="composer-quote flex min-h-7 items-center gap-2 pr-0.5 pl-5">
       {edit ? (
         <Tooltip>
           <TooltipTrigger asChild>
@@ -89,7 +89,7 @@ export function QuoteChips({ quotes, onChange, focusBox }: { quotes: DraftQuote[
   }, [quotes.length])
   const setNote = (index: number, note: string) => onChange(quotes.map((quote, place) => (place === index ? { ...quote, note } : quote)))
   return (
-    <div ref={list} className="thin-scroll flex max-h-[168px] flex-col gap-1 overflow-y-auto rounded-[12px]" aria-label="Quotes in your message" role="group">
+    <div ref={list} className="thin-scroll flex max-h-[168px] flex-col gap-1 overflow-y-auto" aria-label="Quotes in your message" role="group">
       {quotes.map((quote, index) => (
         <Popover
           key={`${index}:${quote.author}:${quote.excerpt}`}
@@ -179,7 +179,7 @@ export function ReplyField({ excerpt, note, onNote, onSubmit }: { excerpt: strin
               type="button"
               aria-label="Add Reply"
               onClick={onSubmit}
-              className="composer-press grid size-6 shrink-0 cursor-pointer place-items-center rounded-full text-secondary-ink outline-none hover:bg-ink/8 hover:text-ink focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              className="composer-press relative grid size-6 shrink-0 cursor-pointer place-items-center rounded-full text-secondary-ink outline-none hover:bg-ink/8 hover:text-ink focus-visible:ring-[3px] focus-visible:ring-ring/50"
             >
               <CornerDownLeft className="size-3.5" aria-hidden="true" />
             </button>

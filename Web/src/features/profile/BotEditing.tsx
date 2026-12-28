@@ -1,7 +1,7 @@
 /**
  * Port of UsualUI/Profile/BotEditing.swift, DeleteBotSheet.swift and BotPicturePicker.swift: what
  * can be done to a Bot as a whole (Rename…, Change Picture…, Remove Picture, Hide Bot, Delete Bot…),
- * for the profile's ⋯ menu and the sidebar's.
+ * for the sidebar's menu and the profile's pages.
  *
  * A menu asks for an edit with `askBotEdit`; one `BotEditorHost` on the page asks for what the edit
  * needs (a name, a typed confirmation) and makes the change. The profile mounts one, and the shell
@@ -27,6 +27,7 @@ import { deleteBot, hideBot, longestBotName, removeBotPicture, renameBot, setBot
 import type { Contact } from '@/model/contact'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
 import { registerRowMenu } from '@/features/sidebar/rowMenu'
+import { FieldNote } from '@/features/profile/ProfileParts'
 import { SheetForm, SheetSection } from '@/features/profile/SheetForm'
 
 /** A change to a Bot waiting on your input. */
@@ -101,7 +102,7 @@ export function hide(gateway: GatewayModel, contact: Contact, removed?: (contact
 }
 
 /**
- * Rename, Change Picture, Remove Picture, Hide and Delete, for a ⋯ button or a context menu. While
+ * Rename, Change Picture, Remove Picture, Hide and Delete, for the sidebar's menu. While
  * nothing can change they're off, with the reason under them.
  */
 export function botMenuEntries(
@@ -186,25 +187,49 @@ export function BotEditorHost() {
   )
 }
 
+/** Stays open until the name is saved, so one that isn't is still there to try again. */
 function RenameDialog({ edit, close }: { edit: BotEdit; close: () => void }) {
   const [name, setName] = useState(edit.contact.name)
+  const [saving, setSaving] = useState(false)
+  const [failure, setFailure] = useState<string | null>(null)
   const id = useId()
   const trimmed = name.trim()
-  const canRename = trimmed !== '' && trimmed.length <= longestBotName
-  const rename = () => {
+  const wrong = trimmed.length > longestBotName ? `Use ${longestBotName} characters or fewer.` : failure
+  const canRename = !saving && trimmed !== '' && trimmed.length <= longestBotName
+  const rename = async () => {
     if (!canRename) return
-    close()
-    renameBot(edit.gateway, edit.contact, trimmed).catch((error: unknown) =>
-      reportBotProblem(`“${edit.contact.name}” wasn’t renamed. ${describeError(error)}`)
-    )
+    if (trimmed === edit.contact.name) return close()
+    setSaving(true)
+    setFailure(null)
+    try {
+      await renameBot(edit.gateway, edit.contact, trimmed)
+      close()
+    } catch (error) {
+      setFailure(`It wasn’t renamed. ${describeError(error)}`)
+      setSaving(false)
+    }
   }
   return (
-    <SheetForm title="Rename Bot" description="Only the name changes." cancel={close} action={{ title: 'Rename', enabled: canRename, perform: rename }}>
-      <SheetSection footer="Only the name changes. Its chats, routines and settings stay as they are.">
+    <SheetForm title="Rename Bot" description="Only the name changes." cancel={close} action={{ title: 'Rename', enabled: canRename, perform: () => void rename() }} busy={saving ? 'Renaming…' : null}>
+      <SheetSection footer={wrong ? <FieldNote id={`${id}-note`} tone="danger">{wrong}</FieldNote> : null}>
         <label htmlFor={id} className="sr-only">
           Bot name
         </label>
-        <Input id={id} value={name} maxLength={longestBotName + 20} autoFocus onChange={(event) => setName(event.target.value)} placeholder="Bot name" />
+        <Input
+          id={id}
+          dir="auto"
+          value={name}
+          maxLength={longestBotName + 20}
+          autoFocus
+          aria-invalid={wrong !== null}
+          aria-describedby={wrong ? `${id}-note` : undefined}
+          onFocus={(event) => event.target.select()}
+          onChange={(event) => {
+            setName(event.target.value)
+            setFailure(null)
+          }}
+          placeholder="Bot name"
+        />
       </SheetSection>
     </SheetForm>
   )

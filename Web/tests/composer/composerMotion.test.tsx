@@ -3,8 +3,8 @@ import { act, useRef } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { caretLineTop, edgeTravel, fitField, maxTravel, useCapsule } from '@/features/composer/capsule'
-import { mainEntrance, SendButtons, type SendButtonKind } from '@/features/composer/ComposerButtons'
+import { caretLineTop, edgeTravel, fitField, maxTravel, tallestField, useCapsule, wrapsWithin } from '@/features/composer/capsule'
+import { MainButton, type MainButtonKind, QueueButton } from '@/features/composer/ComposerButtons'
 
 const rect = (top: number, height: number) => ({ top, height }) as DOMRect
 
@@ -135,34 +135,64 @@ describe('on the page', () => {
     expect(animate).not.toHaveBeenCalled()
   })
 
-  const buttons = (kind: SendButtonKind) =>
+  it('refits the text when a font arrives late, as Arabic’s does', async () => {
+    const fonts = new EventTarget()
+    Object.defineProperty(document, 'fonts', { configurable: true, value: fonts })
+    await show('a')
+    fonts.dispatchEvent(new Event('loadingdone'))
+    Reflect.deleteProperty(document, 'fonts')
+    expect(refit).toHaveBeenCalledOnce()
+  })
+
+  const stop = vi.fn()
+  const buttons = (kind: MainButtonKind, queue = false) =>
     act(async () =>
       root.render(
         <TooltipProvider>
-          <SendButtons kind={kind} accent={null} phone={false} size={28} canSubmit cantSend={null} stopLabel="Stop" stopTip="Stop" queueTip="Queue" onStop={vi.fn()} onCall={vi.fn()} onSend={vi.fn()} onQueue={vi.fn()} />
+          <QueueButton shown={queue} size={28} tip="Queue" disabled={false} onClick={vi.fn()} />
+          <MainButton kind={kind} accent={null} phone={false} size={28} label={kind} onClick={stop} />
         </TooltipProvider>
       )
     )
-  const button = (label: string) => host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!
+  const main = () => host.querySelector<HTMLButtonElement>('.composer-main')!
 
-  it('changes the button without replaying Send when only Queue joins it', async () => {
+  it('is one button that changes its icon, and Queue comes beside it', async () => {
     await buttons('call')
-    expect(button('Start a voice call').className).not.toContain('composer-enter')
-    await buttons('send')
-    expect(button('Send').className).toContain('composer-enter-glyph')
-    const sending = button('Send').className
-    await buttons('queueAndSend')
-    expect(button('Send').className).toBe(sending)
-    expect(button('Queue').className).toContain('composer-enter-pop')
+    const button = main()
+    for (const kind of ['send', 'stop', 'queue', 'uploading'] as const) {
+      await buttons(kind, kind === 'send')
+      expect(main()).toBe(button)
+      expect(button.getAttribute('aria-label')).toBe(kind)
+      expect(button.querySelectorAll('[data-shown]')).toHaveLength(1)
+      expect(host.querySelector('button[aria-label="Queue"]')?.className.includes('composer-pop')).toBe(kind === 'send' ? true : undefined)
+    }
+  })
+
+  it('doesn’t stop the reply with the second click of a double click on Send', async () => {
+    stop.mockReset()
     await buttons('stop')
-    expect(button('Stop').className).toContain('composer-enter-unfill')
-    expect(host.querySelectorAll('button')).toHaveLength(1)
+    const click = (detail: number) => act(async () => void main().dispatchEvent(new MouseEvent('click', { bubbles: true, detail })))
+    await click(2)
+    expect(stop).not.toHaveBeenCalled()
+    await click(1)
+    expect(stop).toHaveBeenCalledOnce()
   })
 })
 
-it('keeps the disc between filled buttons: Stop has one only on a phone', () => {
-  expect(mainEntrance('stop', 'send', true)).toBe('glyph')
-  expect(mainEntrance('stop', 'send', false)).toBe('fill')
-  expect(mainEntrance('none', 'send', false)).toBe('pop')
-  expect(mainEntrance('send', 'none', false)).toBeUndefined()
+it('opens the box for text that wraps beside the buttons, whatever width the field has now', () => {
+  const box = document.createElement('div')
+  const field = document.createElement('textarea')
+  Object.defineProperty(field, 'scrollHeight', { get: () => (field.style.width === '300px' ? 50 : 28) })
+  field.style.width = '500px'
+  field.value = 'words'
+  expect(wrapsWithin(field, box, 300, 28)).toBe(true)
+  expect(wrapsWithin(field, box, 400, 28)).toBe(false)
+  expect(field.style.width).toBe('500px')
+  field.value = ''
+  expect(wrapsWithin(field, box, 300, 28)).toBe(false)
+})
+
+it('leaves the conversation most of a short page', () => {
+  expect(tallestField(8, 22, 3, 900)).toBe(8 * 22 + 6)
+  expect(tallestField(8, 24, 5, 400)).toBe(6 * 24 + 10)
 })

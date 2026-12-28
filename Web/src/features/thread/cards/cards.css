@@ -1,0 +1,113 @@
+/*
+ * The cards in a conversation: one surface, a Bot's bubble with parts between hairlines, so what a
+ * Bot asks reads as something it said. Several waiting stand together as a run of bubbles does.
+ */
+
+/* As wide as its words need, as a bubble is, but never a sliver: buttons and fields need room. */
+.card-alone,
+.card-deck {
+  width: fit-content;
+  min-width: min(100%, 22rem);
+  max-width: var(--bubble-max);
+}
+.card-deck {
+  display: flex;
+  flex-direction: column;
+}
+.card-slot + .card-slot {
+  margin-top: 4px;
+}
+
+/* On the side it sits on, a card meets its neighbour as two bubbles do. Physical sides, as theirs. */
+.card-slot:not(:first-child) > .card-surface {
+  border-top-left-radius: var(--radius-bubble-joined);
+}
+.card-slot:not(:last-child) > .card-surface {
+  border-bottom-left-radius: var(--radius-bubble-joined);
+}
+
+.card-surface {
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.card-surface:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--ring);
+}
+
+/* A part that starts under a hairline. */
+.card-part {
+  border-top: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
+}
+
+/* A row you press: the whole width of the card. Its ring is drawn inside, clear of the rounded corners. */
+.card-row {
+  position: relative;
+}
+.card-row:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 4.5%, transparent);
+}
+.card-row:active:not(:disabled),
+.card-row[aria-pressed='true'],
+.card-row[aria-checked='true'],
+.card-row[data-chosen] {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+}
+.card-row:focus-visible::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border-radius: 14px;
+  box-shadow: 0 0 0 2px var(--ring);
+  pointer-events: none;
+}
+
+/* An answer to pick: a plain row, inset from the card's edge, that shows its own shape only under the pointer. */
+.card-choice {
+  border-radius: 13px;
+}
+.card-choice:focus-visible::after {
+  inset: 0;
+  border-radius: inherit;
+}
+
+/* The one button a card expects you to press, in the Bot's colour as Send is. A room has no Bot of its own and uses ink. */
+.card-primary {
+  background: var(--bot-accent, var(--primary));
+  color: var(--primary-foreground);
+}
+.bot-chat .card-primary {
+  color: var(--on-color);
+}
+.card-primary:hover {
+  background: color-mix(in srgb, var(--bot-accent, var(--primary)) 88%, var(--ink));
+}
+
+/* A long command's first lines fade into the button that shows the rest. */
+.card-code-folded {
+  max-height: 124px;
+  overflow: hidden;
+  mask-image: linear-gradient(to bottom, black 68%, transparent);
+}
+
+@media (forced-colors: active) {
+  .card-surface,
+  .card-primary {
+    border: 1px solid CanvasText;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes card-part-in {
+    from {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+  }
+  /* What you opened inside a card, and what it says about your answer. */
+  .card-part-in {
+    animation: card-part-in 0.18s cubic-bezier(0.25, 1, 0.5, 1) backwards;
+  }
+  .card-row {
+    transition: background-color 0.1s ease-out;
+  }
+}

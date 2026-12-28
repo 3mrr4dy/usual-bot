@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { act, type ReactNode, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter, type NavigateFunction, useLocation, useNavigate } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { sessionGroups, sessionRow } from '@/features/sessions/sessionList'
+import { sessionGroups, sessionRow, shortWhen } from '@/features/sessions/sessionList'
 import type { ShellUI } from '@/features/shell/ShellContext'
 import type { ChatThread } from '@/model/chat/ChatThread'
 import { chatKeeps } from '@/model/chat/chatKeeps'
@@ -12,17 +13,21 @@ import type { Contact } from '@/model/contact'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
 import { Observable } from '@/model/observable'
 
-const mocks = vi.hoisted(() => ({ list: vi.fn(), askNewChat: vi.fn(), showContinueSession: vi.fn(), showEarlierChat: vi.fn() }))
+const mocks = vi.hoisted(() => ({ list: vi.fn(), askNewChat: vi.fn(), showContinueSession: vi.fn(), reader: vi.fn(), hits: new Map<string, unknown>() }))
 vi.mock('@/model/chat/sessionCatalog', () => ({
   readSessionList: async () => ({ sessions: await mocks.list(), problem: null }),
   sessionListLimit: 500
 }))
 vi.mock('@/features/sessions/ContinueSession', () => ({ showContinueSession: mocks.showContinueSession }))
-vi.mock('@/features/sessions/HistorySearch', () => ({
-  HistorySearch: ({ entries, onOpen }: { entries: SessionEntry[]; onOpen: (entry: SessionEntry) => void }) => <button onClick={() => onOpen(entries[1])}>Found in messages</button>
+vi.mock('@/features/sessions/useHistorySearch', () => ({ useHistorySearch: (...[, , , query]: string[]) => ({ hits: query ? mocks.hits : new Map(), searching: false, problem: null, limits: [], retry: () => undefined }) }))
+vi.mock('@/features/thread/NewChat', () => ({
+  askNewChat: mocks.askNewChat,
+  EarlierChatSheet: (props: Record<string, unknown>) => {
+    mocks.reader(props)
+    return null
+  }
 }))
-vi.mock('@/features/thread/NewChat', () => ({ askNewChat: mocks.askNewChat, showEarlierChat: mocks.showEarlierChat }))
-import { showSessions } from '@/features/sessions/Sessions'
+import { showSessions, useSessionsOpening } from '@/features/sessions/Sessions'
 
 const now = new Date(2026, 11, 29, 15)
 const daysAgo = (days: number) => new Date(2026, 11, 29 - days, 12).getTime()
@@ -54,6 +59,21 @@ describe('the list', () => {
     }
   })
 
+  it('finds a chat by the day it was used, in English and Arabic', () => {
+    const rows = [sessionRow(entry('today', { preview: 'مرحبا' }), {}), sessionRow(entry('yesterday', { preview: 'خطة السفر', endedAt: daysAgo(1) }), {}), sessionRow(entry('march', { preview: 'Marker', endedAt: new Date(2026, 2, 3).getTime() }), {})]
+    const found = (query: string) => sessionGroups(rows, { query, archivedOnly: false, now, locale: 'en-US' }).flatMap((group) => group.rows.map((row) => row.entry.id))
+    for (const query of ['yesterday', 'yest', 'أمس', 'امبارح', 'monday', 'الاثنين', 'امبارح سفر']) expect(found(query), query).toEqual(['yesterday'])
+    expect(found('النهارده')).toEqual(['today'])
+    expect(found('مارس 2026')).toEqual(['march'])
+    expect(found('امبارح مرحبا')).toEqual([])
+  })
+
+  it('says when as briefly as it can', () => {
+    const when = (days: number) => shortWhen(daysAgo(days), now, 'en-US')
+    expect([when(0), when(1), when(3), when(60), when(400)]).toEqual(['12:00 PM', 'Yesterday', 'Saturday', 'Oct 30', 'Nov 24, 2025'])
+    expect(shortWhen(0, now)).toBeNull()
+  })
+
   it('names a chat by its label, then its title, then its last message', () => {
     const chat = entry('a', { title: 'Plan', preview: 'Done' })
     expect(sessionRow(chat, { name: 'Mine' })).toMatchObject({ title: 'Mine', preview: 'Done' })
@@ -68,13 +88,34 @@ describe('the dialog', () => {
   let show: (render: (close: () => void) => ReactNode) => void
   const contact = { id: 'scout', name: 'Scout', kind: 'agent' } as Contact
 
+  let search = ''
+  let go: NavigateFunction
+  let linked: { gateway: GatewayModel; thread: ChatThread } | null = null
+
   function Host() {
     const [render, setRender] = useState<((close: () => void) => ReactNode) | null>(null)
     show = (next) => setRender(() => next)
-    return render?.(() => setRender(null)) ?? null
+    search = useLocation().search
+    go = useNavigate()
+    return (
+      <>
+        {linked && <Linked {...linked} />}
+        {render?.(() => setRender(null))}
+      </>
+    )
   }
+  function Linked({ gateway, thread }: { gateway: GatewayModel; thread: ChatThread }) {
+    useSessionsOpening({ isPhone: false, showDialog: show } as unknown as ShellUI, gateway, contact, thread)
+    return null
+  }
+  const draw = (at = '/chat') =>
+    root.render(
+      <MemoryRouter key={at} initialEntries={[at]}>
+        <Host />
+      </MemoryRouter>
+    )
 
-  async function open(options: { running?: boolean; offline?: boolean; empty?: boolean } = {}) {
+  async function open(options: { running?: boolean; offline?: boolean; empty?: boolean; link?: string } = {}) {
     const gateway = Object.assign(new Observable(), { id: 'gw', isDemo: !options.offline, onlineLink: null, events: { on: () => undefined } }) as unknown as GatewayModel
     labels = sessionLabels(gateway)
     const thread = Object.assign(new Observable(), {
@@ -87,6 +128,11 @@ describe('the dialog', () => {
       sidebar: { line: null }
     }) as unknown as ChatThread
     if (!options.empty) chatKeeps(gateway).setEarlier('scout', [{ id: 'kept', endedAt: daysAgo(40), startedAt: null, preview: 'Kept here' }])
+    if (options.link) {
+      linked = { gateway, thread }
+      await act(async () => draw(options.link))
+      return settle()
+    }
     await act(async () => showSessions({ isPhone: false, showDialog: show } as unknown as ShellUI, gateway, contact, thread))
   }
 
@@ -118,7 +164,9 @@ describe('the dialog', () => {
     vi.clearAllMocks()
     mocks.list.mockResolvedValue([entry('now', { title: 'Now talking', current: true }), entry('one', { title: 'رحلة' })])
     root = createRoot(document.body.appendChild(document.createElement('div')))
-    act(() => root.render(<Host />))
+    linked = null
+    mocks.hits = new Map()
+    act(() => draw())
   })
   afterEach(() => {
     act(() => root.unmount())
@@ -126,34 +174,50 @@ describe('the dialog', () => {
     vi.unstubAllGlobals()
   })
 
-  it('marks the current chat and reads an earlier one in the dialog’s place, then comes back', async () => {
+  const readerProps = () => mocks.reader.mock.lastCall?.[0] as { earlier: SessionEntry; find: string; close: () => void; onUseContext: (text: string) => void }
+  const openRow = (id: string) => act(async () => document.querySelector<HTMLElement>(`[data-session-open="${id}"]`)!.click())
+
+  it('marks the current chat, and reads an earlier one over the list, with Back to return', async () => {
     await open()
     expect(document.querySelector('[aria-current="true"]')?.textContent).toContain('Now talking')
     expect([...document.querySelectorAll('[dir="rtl"]')].map((found) => found.textContent)).toEqual(['رحلة'])
-    await act(async () => [...document.querySelectorAll<HTMLElement>('[data-session-open]')][1].click())
-    await settle()
-    expect(mocks.showEarlierChat.mock.calls[0][3]).toMatchObject({ id: 'one' })
+    expect(search).toBe('?sessions=')
+    await openRow('one')
+    expect(readerProps().earlier).toMatchObject({ id: 'one' })
+    expect(search).toBe('?sessions=one')
+    await act(async () => void go(-1))
+    expect(search).toBe('?sessions=')
+    expect(dialog()).not.toBeNull()
+    await act(async () => void go(-1))
+    expect(search).toBe('')
     expect(dialog()).toBeNull()
-    const [reader] = mocks.showEarlierChat.mock.calls[0]
-    let closeReader = () => undefined as void
-    await act(async () => (reader as ShellUI).showDialog((close) => ((closeReader = close), null)))
-    await act(async () => closeReader())
-    await settle()
-    expect(document.activeElement).toBe(document.querySelector('[data-session-open="one"]'))
   })
 
-  it('looks inside chats while searching, and keeps the search after reading one', async () => {
+  it('opens the chat a link names, and closes to the chat behind it', async () => {
+    await open({ link: '/chat?sessions=one' })
+    expect(readerProps().earlier).toMatchObject({ id: 'one' })
+    await act(async () => readerProps().close())
+    expect(search).toBe('?sessions=')
+    await click('Close')
+    expect(search).toBe('')
+    expect(dialog()).toBeNull()
+  })
+
+  it('shows what was said in a chat its name doesn’t match, and finds it there once opened', async () => {
+    mocks.hits = new Map([['one', { sessionId: 'one', author: 'you', snippet: 'Ask about the visa', matches: [{ start: 14, end: 18 }], count: 1 }]])
     await open()
-    expect(() => button('Found in messages')).toThrow()
-    await type(document.querySelector<HTMLInputElement>('[type="search"]')!, 'visa')
-    await click('Found in messages')
-    await settle()
-    const [reader, , , entry] = mocks.showEarlierChat.mock.calls[0]
-    expect(entry).toMatchObject({ id: 'one' })
-    let closeReader = () => undefined as void
-    await act(async () => (reader as ShellUI).showDialog((close) => ((closeReader = close), null)))
-    await act(async () => closeReader())
+    const field = document.querySelector<HTMLInputElement>('[type="search"]')!
+    await type(field, 'visa')
+    expect(document.querySelector('[aria-label="Messages in earlier chats"]')?.textContent).toContain('You: Ask about the visa')
+    // Return opens the first result.
+    await key(field, 'Enter')
+    expect(readerProps()).toMatchObject({ earlier: { id: 'one' }, find: 'visa' })
+    await act(async () => readerProps().close())
     expect(document.querySelector<HTMLInputElement>('[type="search"]')!.value).toBe('visa')
+    await act(async () => readerProps().onUseContext('some words'))
+    await settle()
+    expect(mocks.showContinueSession.mock.calls[0].slice(4)).toMatchObject([{ id: 'one' }, 'some words'])
+    expect(dialog()).toBeNull()
   })
 
   it('reads the index only once when the browser has no earlier chats', async () => {
@@ -166,7 +230,7 @@ describe('the dialog', () => {
   it('says when the list stops at the most recent chats', async () => {
     await open()
     expect(dialog()?.textContent).not.toContain('most recent sessions')
-    await act(async () => root.render(<Host key="again" />))
+    await act(async () => draw('/again'))
     mocks.list.mockResolvedValue(Array.from({ length: 500 }, (_, index) => entry(`${index}`, { current: index === 0 })))
     await open()
     expect(dialog()?.textContent).toContain('Only the 500 most recent sessions')
@@ -223,8 +287,10 @@ describe('the dialog', () => {
     expect(mocks.askNewChat).toHaveBeenCalledOnce()
     expect(dialog()).toBeNull()
     await open({ running: true })
-    expect((button('New Chat') as HTMLButtonElement).disabled).toBe(true)
-    expect(dialog()?.textContent).toContain('Scout is still working.')
+    expect(button('New Chat').getAttribute('aria-disabled')).toBe('true')
+    await click('New Chat')
+    expect(mocks.askNewChat).toHaveBeenCalledOnce()
+    expect(document.querySelector('[role="status"]')?.textContent).toContain('Scout is still working.')
   })
 
   it('closes, gives focus back to what opened it, then continues the chosen chat', async () => {
@@ -237,9 +303,7 @@ describe('the dialog', () => {
       focused = document.activeElement
       shown = dialog()
     })
-    expect(button('Continue… رحلة').getAttribute('aria-description')).toContain('Nothing is sent.')
-    await click('Continue… رحلة')
-    await settle()
+    await choose('رحلة', 'Continue in Current Chat')
     expect(mocks.showContinueSession.mock.calls[0][4]).toMatchObject({ id: 'one' })
     expect(shown).toBeNull()
     expect(focused).toBe(opener)

@@ -17,11 +17,11 @@ async function open(page: Page, width: number, chat = 'tutor') {
   return { main, name, panel, edge: panel.getByRole('separator', { name: 'Resize Panel' }), backdrop: page.locator('[data-panel-backdrop]'), widthOf }
 }
 
-for (const width of [700, 760, 837]) {
+for (const width of [700, 760, 766]) {
   test(`at ${width}px the panel lies over the chat, and Esc or a click outside closes it`, async ({ page }) => {
     const { main, name, panel, backdrop, widthOf } = await open(page, width)
     await expect(backdrop).toBeVisible()
-    await expect.poll(() => widthOf(main)).toBe(width - 88)
+    await expect.poll(() => widthOf(main)).toBe(width - 87)
     await expect(main).toHaveAttribute('inert')
     await expect(panel).toBeFocused()
     await page.keyboard.press('Escape')
@@ -36,12 +36,12 @@ for (const width of [700, 760, 837]) {
   })
 }
 
-test('from 838px the panel is beside the chat, which keeps its least width', async ({ page }) => {
+test('from 767px the panel is beside the chat, which keeps its least width', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('usualbot.profileWidth', '480'))
-  const { main, panel, backdrop, widthOf } = await open(page, 838)
+  const { main, panel, backdrop, widthOf } = await open(page, 767)
   await expect(backdrop).toHaveCount(0)
   await expect.poll(() => widthOf(main)).toBe(360)
-  expect(await widthOf(panel)).toBe(390)
+  expect(await widthOf(panel)).toBe(320)
   await expect(main).not.toHaveAttribute('inert')
   // The width you chose comes back with the room for it.
   await page.setViewportSize({ width: 1200, height: 800 })
@@ -61,9 +61,9 @@ test('the edge drags from both sides of its line, and by keyboard', async ({ pag
   }
   await edge.focus()
   await page.keyboard.press('Home')
-  await expect.poll(() => widthOf(panel)).toBe(390)
+  await expect.poll(() => widthOf(panel)).toBe(320)
   await page.keyboard.press('ArrowLeft')
-  await expect.poll(() => widthOf(panel)).toBe(406)
+  await expect.poll(() => widthOf(panel)).toBe(336)
   await page.keyboard.press('End')
   await expect.poll(() => widthOf(panel)).toBe(480)
 })
@@ -76,18 +76,34 @@ test('Close by keyboard gives focus back to the name', async ({ page }) => {
   await expect(name).toBeFocused()
 })
 
-test('Esc closes a menu opened from the panel, not the panel over the chat with it', async ({ page }) => {
+test('Esc goes back from the panel’s settings to its gear, then closes the panel', async ({ page }) => {
   const { panel, edge } = await open(page, 760)
-  await panel.getByRole('button', { name: 'Edit Bot' }).focus()
+  const gear = panel.getByRole('button', { name: 'Bot Settings' })
+  await gear.focus()
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('menu')).toBeVisible()
+  await expect(panel.getByRole('heading', { level: 2, name: 'Settings' })).toBeVisible()
+  await expect(panel.getByRole('region', { name: 'This Chat' })).toBeVisible()
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('menu')).toHaveCount(0)
+  await expect(panel.getByRole('heading', { level: 2, name: 'Settings' })).toHaveCount(0)
   await expect(panel).toBeVisible()
-  // The menu gives focus back to its button, whose tip would take the next Esc: go on from the edge.
-  await expect(panel.getByRole('button', { name: 'Edit Bot' })).toBeFocused()
+  // The gear has focus again, and its tip would take the next Esc: go on from the edge.
+  await expect(gear).toBeFocused()
   await edge.focus()
   await expect(page.getByRole('tooltip')).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(panel).toHaveCount(0)
+})
+
+test('Instructions left unsaved are still there on coming back, and Save keeps them', async ({ page }) => {
+  const { panel } = await open(page, 1200)
+  await panel.getByRole('button', { name: /^Instructions/ }).click()
+  const text = panel.getByRole('textbox')
+  await text.fill('Explain one step at a time.')
+  await page.keyboard.press('Escape')
+  await panel.getByRole('button', { name: /^Instructions Not saved/ }).click()
+  await expect(text).toHaveValue('Explain one step at a time.')
+  await panel.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(panel.getByText('Saved', { exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(panel.getByRole('button', { name: 'Instructions', exact: true })).toBeVisible()
 })

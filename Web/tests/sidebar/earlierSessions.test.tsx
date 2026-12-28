@@ -13,6 +13,9 @@ import type { EarlierChat } from '@/model/chat/earlierChat'
 import { sessionLabels } from '@/model/chat/sessionLabels'
 import { AppProvider } from '@/model/react'
 
+// The Bot's tools bring the screen viewer, which needs a real page.
+vi.mock('@/features/shell/ChatTools', () => ({ useTools: () => [] }))
+
 // The theme asks for it as it's imported, and jsdom has none.
 vi.hoisted(() => {
   window.matchMedia = (() => ({ matches: false, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia

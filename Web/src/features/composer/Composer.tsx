@@ -8,12 +8,14 @@
  * It brings its own margins (20 px at the sides and below; 12 px on a phone, above the home bar), so
  * put it flush under the conversation.
  */
-import { useEffect, useRef } from 'react'
+import { type ReactNode, useEffect, useRef } from 'react'
+import { useLocation } from 'react-router'
 import { botAccent } from '@/features/composer/accent'
+import { activityChip, connectionChip, planLimitChip } from '@/features/composer/activityChips'
+import { ActivityRow } from '@/features/composer/ActivityRow'
 import { composerAccessories } from '@/features/composer/accessories'
-import { approvalPlaceholder } from '@/features/composer/approvalKeys'
 import { ChatDropZone } from '@/features/composer/ChatDropZone'
-import { type ComposerBar, ComposerBars, ComposerFloor, composerFrameRoom } from '@/features/composer/ComposerBars'
+import { type ComposerBar, ComposerFloor, composerFrameRoom } from '@/features/composer/ComposerBars'
 import { composerShown, type ComposerState, useComposerState } from '@/features/composer/composerState'
 import { ConnectionNotice, useConnectionNoticed } from '@/features/composer/ConnectionNotice'
 import { MessageBox } from '@/features/composer/MessageBox'
@@ -25,10 +27,12 @@ import { StopFailedBar } from '@/features/composer/StopFailedBar'
 import { pageSelection, selectionQuote } from '@/features/composer/selectionReply'
 import '@/features/composer/ChatModelSection'
 import { useChatPreferences } from '@/features/settings/chatPreferences'
+import { useShellNavigation } from '@/features/shell/navigation'
 import { useShell } from '@/features/shell/ShellContext'
 import { useShortcut } from '@/features/shell/useShortcuts'
-import { PlanLimitNotice, usePlanLimitShown } from '@/features/usage/PlanLimits'
+import { PlanLimitNotice, usePlanLimitCrossed, usePlanLimitShown } from '@/features/usage/PlanLimits'
 import { cn } from '@/lib/utils'
+import { pausesOf } from '@/model/bots/pauses'
 import type { ChatThread } from '@/model/chat/ChatThread'
 import { isPasted } from '@/model/chat/pastedText'
 import { needsConfirmation } from '@/model/chat/threadEdit'
@@ -36,12 +40,13 @@ import type { TranscriptItem } from '@/model/chat/transcriptItem'
 import type { Contact } from '@/model/contact'
 import type { DraftEntry } from '@/model/drafts'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
+import { useModel } from '@/model/observable'
 import { useDraft, useGateway, useThread } from '@/model/react'
 import { roomIdOf } from '@/model/rooms/room'
 import { chatWarningText } from '@/model/usage/planLimit'
 
 export function Composer({ gatewayId, contactId }: { gatewayId: string; contactId: string }) {
-  // The box for this chat is the one on screen: the chat before it lets go of its files and edit.
+  // The box for this chat is the one on screen: the chat before it lets go of its edit.
   useEffect(() => composerShown(gatewayId, contactId), [gatewayId, contactId])
   return (
     <ComposerFrame>
@@ -54,10 +59,10 @@ export function Composer({ gatewayId, contactId }: { gatewayId: string; contactI
  * The column the box sits in: as wide as the conversation's, with the box's own margins. In a wide
  * window 16 px from the bottom edge (PR #178), and the room above as `composerFrameRoom` says.
  */
-export function ComposerFrame({ children }: { children: React.ReactNode }) {
+export function ComposerFrame({ children }: { children: ReactNode }) {
   const { isPhone } = useShell()
   return (
-    <div className={cn('relative w-full shrink-0', isPhone ? 'px-3 pb-[max(8px,env(safe-area-inset-bottom))]' : 'px-5 pb-4', composerFrameRoom(isPhone))}>
+    <div className={cn('relative w-full shrink-0', isPhone ? 'px-3 pb-[max(8px,calc(env(safe-area-inset-bottom)-var(--visible-bottom,0px)))]' : 'px-5 pb-4', composerFrameRoom(isPhone))}>
       <ComposerFloor />
       <div className="mx-auto flex w-full max-w-[var(--column-max)] flex-col gap-1.5">{children}</div>
     </div>
@@ -84,10 +89,8 @@ function editLabel(thread: ChatThread, item: TranscriptItem): string {
 export function composerPlaceholder(thread: ChatThread, agentName: string): string {
   // The word the gateway's capsule, the chat's header and the profile use meanwhile.
   if (!thread.isAttached) return thread.canHold ? 'Connecting… Messages wait to send' : 'Connecting…'
-  if (thread.approvals.length > 0) return approvalPlaceholder
-  if (thread.questionTheBoxAnswers) return `Answer ${agentName}`
-  if (thread.state.isRunning) return `Tell ${agentName} more`
-  return `Ask ${agentName}`
+  if (thread.questionTheBoxAnswers) return 'Type your answer'
+  return `Message ${agentName}`
 }
 
 function ChatBox({ gateway, thread, draft, contact }: { gateway: GatewayModel; thread: ChatThread; draft: DraftEntry; contact: Contact }) {
@@ -147,39 +150,51 @@ function ChatBox({ gateway, thread, draft, contact }: { gateway: GatewayModel; t
 
   const approval = thread.approvals[0]
   const placeholder = composerPlaceholder(thread, agentName)
-  // With a goal at work, the box's Stop ends only the reply: the goal bar's Stop Goal ends the goal.
+  // With a goal at work, the box's Stop ends only the reply: the goal panel's Stop Goal ends the goal.
   const stopLabel = thread.goalPhase === 'working' ? 'Stop this reply. The goal carries on.' : `Stop ${agentName}`
   // Offline or reconnecting, a message waits in the chat and goes once it's back (`threadOutbox.ts`).
   const cantSend = thread.canSend || thread.canHold ? null : `${agentName}’s chat is reconnecting. What you wrote stays here; send it once it’s back.`
   const warning = thread.planLimitWarning
   const editing = composer.editing !== null
 
-  // The goal, the queue, background work, branches and notices float above the box (`ComposerBar`).
+  // Everything between the conversation and the box is one row of chips (`ActivityRow`).
+  const location = useLocation()
+  const navigation = useShellNavigation()
+  useModel(pausesOf(gateway))
+  const accessoryProps = { gateway, contact, thread }
   const bars: ComposerBar[] = []
+  const add = (key: string, kind: string, node: ReactNode) => {
+    const chip = activityChip(kind, accessoryProps, () => navigation.openScreen('computer'))
+    if (chip) bars.push({ key, kind, chip, node })
+  }
   const connectionNoticed = useConnectionNoticed(gateway.linkState)
-  const planLimitShown = usePlanLimitShown(warning)
+  const planLimitShown = usePlanLimitShown(warning, usePlanLimitCrossed(contact.id, thread.hasPlanLimits, warning))
   if (connectionNoticed) {
+    const retry = () => gateway.reconnect()
     bars.push({
       key: 'connection',
       kind: 'connection',
-      node: <ConnectionNotice state={gateway.linkState} subject={`${agentName}’s chat`} asOf={thread.detachedAt} onRetry={() => gateway.reconnect()} />
+      chip: connectionChip(gateway.linkState, retry),
+      node: <ConnectionNotice state={gateway.linkState} subject={`${agentName}’s chat`} asOf={thread.detachedAt} onRetry={retry} />
     })
   }
-  if (planLimitShown && warning) bars.push({ key: 'planLimit', kind: 'planLimit', node: <PlanLimitNotice warning={warning} text={chatWarningText(warning, agentName)} /> })
-  const accessoryProps = { gateway, contact, thread }
+  if (planLimitShown && warning) {
+    const text = chatWarningText(warning, agentName)
+    bars.push({ key: 'planLimit', kind: 'planLimit', chip: planLimitChip(warning, text), node: <PlanLimitNotice warning={warning} text={text} /> })
+  }
   for (const accessory of composerAccessories()) {
     if (accessory.shows && !accessory.shows(accessoryProps)) continue
-    bars.push({ key: accessory.id, kind: accessory.kind?.(accessoryProps) ?? accessory.id, node: <accessory.render {...accessoryProps} /> })
+    add(accessory.id, accessory.kind?.(accessoryProps) ?? accessory.id, <accessory.render {...accessoryProps} />)
   }
   // What you wrote offline shows in the chat instead (`OutboxBubbles`).
-  if (thread.queuedOnGateway.length > 0) bars.push({ key: 'queue', kind: 'queue', node: <QueuedMessages thread={thread} /> })
-  if (thread.stopFailure !== null) bars.push({ key: 'stopFailed', kind: 'stopFailed', node: <StopFailedBar thread={thread} /> })
+  if (thread.queuedOnGateway.length > 0) add('queue', 'queue', <QueuedMessages thread={thread} />)
+  if (thread.stopFailure !== null) add('stopFailed', 'stopFailed', <StopFailedBar thread={thread} />)
 
   return (
     <>
       <ChatDropZone enabled onDrop={(files) => composer.addAttachments(files)} />
       {composerAccessories().map((accessory) => accessory.watch && <accessory.watch key={`${accessory.id}-watch`} {...accessoryProps} />)}
-      <ComposerBars bars={bars} phone={shell.isPhone} chatId={contact.id} />
+      <ActivityRow key={contact.id} bars={bars} phone={shell.isPhone} place={location.pathname} />
       {(thread.canHold || thread.outbox.length > 0) && composer.attachments.some((file) => !isPasted(file.name)) && (
         // Long pastes alone go as their text, which can wait (`pastesGoAsText`).
         // Files go up to the gateway before their message, so they can't wait with it, nor go ahead of what does.
@@ -205,6 +220,7 @@ function ChatBox({ gateway, thread, draft, contact }: { gateway: GatewayModel; t
           update: (attachment) => composer.replaceAttachment(attachment),
           canSend: thread.takesAttachments,
           isUploading: thread.isUploading,
+          uploads: thread.uploads,
           takesVoiceNotes: true,
           send: (text, files) => thread.sendWithAttachments(text, files),
           sent: (files) => composer.sent(files)
@@ -217,7 +233,6 @@ function ChatBox({ gateway, thread, draft, contact }: { gateway: GatewayModel; t
         transcriptionContactId={contact.id}
         commands={{ list: thread.commands, load: () => void thread.loadCommands() }}
         prefill={{ text: thread.prefill, take: () => (thread.prefill = null), ahead: !editing }}
-        opensForTyping
         // An edit replaces the message and what follows it; it isn't one to queue.
         queue={thread.canQueue && !editing ? (text) => thread.enqueue(text) : null}
         send={send}

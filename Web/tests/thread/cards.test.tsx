@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ApprovalCard } from '@/features/thread/cards/ApprovalCard'
+import { CardDeck, type CardSlot } from '@/features/thread/cards/CardDeck'
 import { ConnectCard } from '@/features/thread/cards/ConnectCard'
 import { QuestionCard } from '@/features/thread/cards/QuestionCard'
 import { SecretCard, VaultCard } from '@/features/thread/cards/SecretCards'
@@ -89,7 +90,17 @@ describe('question card', () => {
     expect(answer).not.toHaveBeenCalled()
     act(() => button('Nightly').click())
     expect(answer).toHaveBeenCalledExactlyOnceWith({ one: ['Nightly'] })
-    expect(host.querySelector('h3 span')?.getAttribute('dir')).toBe('rtl')
+    expect(host.querySelector('h3')?.getAttribute('dir')).toBe('rtl')
+  })
+
+  it('answers with a letter or number only while the focus is on a choice', () => {
+    const answer = vi.fn()
+    show(<QuestionCard prompt={prompt} agentName="Scribe" answersFromBox onAnswer={answer} onSkip={vi.fn()} />)
+    press(host.querySelector('section')!, 'b')
+    press(button('Skip the question'), '2')
+    expect(answer).not.toHaveBeenCalled()
+    press(button('Stable'), 'b')
+    expect(answer).toHaveBeenCalledExactlyOnceWith({ one: ['Beta'] })
   })
 
   it('shows your own words replacing a single choice, and lets one press pick it again', () => {
@@ -180,5 +191,26 @@ describe('while the gateway is away', () => {
     expect(skip).not.toHaveBeenCalled()
     submit()
     expect(answer).toHaveBeenCalledOnce()
+  })
+})
+
+describe('several cards', () => {
+  const slot = (id: string, isPrivate = false): CardSlot => ({ id, isPrivate, card: <section>{`Card ${id}`}</section> })
+
+  it('takes an answered card away without folding when motion is reduced', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }))
+    show(<CardDeck cards={[slot('a'), slot('b')]} />)
+    show(<CardDeck cards={[slot('b')]} />)
+    expect(host.querySelector('[inert]')?.textContent).toBe('Card a')
+    await act(() => new Promise((done) => setTimeout(done, 5)))
+    expect(host.textContent).toBe('Card b')
+  })
+
+  it('never keeps a private card on the page while its place folds', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+    Element.prototype.animate ??= () => ({ finished: new Promise(() => {}), cancel() {} }) as unknown as Animation
+    show(<CardDeck cards={[slot('secret', true), slot('b')]} />)
+    show(<CardDeck cards={[slot('b')]} />)
+    expect(host.textContent).toBe('Card b')
   })
 })

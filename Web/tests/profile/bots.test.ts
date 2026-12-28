@@ -6,7 +6,7 @@ import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BotProfiles, soul } from '@/model/bots/botProfiles'
 import { middleSquare } from '@/model/bots/botPictureFile'
-import { createBot, deleteBot, hideBot, removeBotPicture, renameBot, setBotPicture, showBot } from '@/model/bots/editing'
+import { createBot, deleteBot, describeBot, hideBot, readInstructions, removeBotPicture, renameBot, saveInstructions, setBotLook, setBotPicture, showBot } from '@/model/bots/editing'
 import { GatewayModel } from '@/model/gateway/GatewayModel'
 import { OfflineCache } from '@/model/offline/OfflineCache'
 import { profileFeatures } from '@/model/profile/ProfileFeatures'
@@ -203,5 +203,44 @@ describe('running routines in the sidebar', () => {
     await settle()
     expect(model.runningRoutineProfiles.size).toBe(0)
     expect(profileFeatures(model).running.profiles.size).toBe(0)
+  })
+})
+
+describe('a Bot’s face, description and instructions', () => {
+  it('saves a colour and shape beside what the Bot already keeps', async () => {
+    const { model, link, rows } = gateway()
+    await online(model, link)
+    await setBotLook(model, model.contact('scout')!, { shape: 'arch', tint: '#1FB8B0' })
+    expect((rows[1]!.ui_meta as Record<string, unknown>)['hermes-bots']).toMatchObject({ color: '#1FB8B0', usualShape: 'arch' })
+    expect(model.contact('scout')).toMatchObject({ tint: '#1FB8B0', shape: 'arch' })
+  })
+
+  it('puts the old face back when the gateway refuses', async () => {
+    const { model, link } = gateway()
+    await online(model, link)
+    const before = model.contact('scout')!.shape
+    link.answers['profiles.configure'] = () => {
+      throw new Error('disk full')
+    }
+    await expect(setBotLook(model, model.contact('scout')!, { shape: 'drop' })).rejects.toThrow()
+    expect(model.contact('scout')!.shape).toBe(before)
+  })
+
+  it('sends the description and instructions as typed, and reads the instructions back', async () => {
+    const { model, link } = gateway()
+    await online(model, link)
+    let soulText = 'Old'
+    const sent: Array<Record<string, unknown>> = []
+    link.answers['profiles.describe'] = () => ({ name: 'scout', soul: soulText })
+    link.answers['profiles.configure'] = (params) => {
+      sent.push(params as Record<string, unknown>)
+      if (typeof params.soul === 'string') soulText = params.soul
+      return { applied: { soul: true, description: true } }
+    }
+    const scout = model.contact('scout')!
+    await describeBot(model, scout, 'Finds leads')
+    await saveInstructions(model, scout, 'Be brief.\n')
+    expect(sent).toEqual([expect.objectContaining({ name: 'scout', description: 'Finds leads' }), expect.objectContaining({ name: 'scout', soul: 'Be brief.\n' })])
+    expect(await readInstructions(model, scout)).toBe('Be brief.\n')
   })
 })

@@ -1460,6 +1460,11 @@ read at Hermes `2bd378ed1b`.
   revision changes, and once per connection. `profiles.set_asset` alone doesn't bump the revision, so a picture change
   also writes `imageKind` (`photo`, or `shape` when removed) through `profiles.configure`, as the
   desktop's `saveBotMeta` does. That write is what makes other clients read the new picture.
+- The web's Edit Profile and New Bot also pick a drawn face. The colour is the official `color` in
+  `ui_meta['hermes-bots']`, so every client shows it. The shape is our own `usualShape` beside it, as
+  `shape` there is always the desktop's `cloud`; only the web reads it so far. The main Bot keeps its
+  fixed face. `profiles.configure` takes `description` and `soul`, and the web reads the instructions
+  again before replacing them, to not write over a change made elsewhere.
 
 ## Managing Bots
 

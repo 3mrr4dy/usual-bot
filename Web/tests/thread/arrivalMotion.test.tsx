@@ -44,13 +44,16 @@ describe('useArrivalMotion', () => {
   const glide = vi.fn()
   let root: Root
 
-  function Rows({ now, card = false, reduced = false, follows = true }: { now: Shown; card?: boolean; reduced?: boolean; follows?: boolean }) {
+  function Rows({ now, card = false, unsent = [], reduced = false, follows = true }: { now: Shown; card?: boolean; unsent?: string[]; reduced?: boolean; follows?: boolean }) {
     const content = useRef<HTMLDivElement>(null)
     useArrivalMotion({ ...now, content, follows, reduced, glideToEnd: glide })
     return (
       <div ref={content}>
         {now.items.map(({ id }) => (
           <div key={id} id={`row${id}`} data-row-id={id} />
+        ))}
+        {unsent.map((id) => (
+          <div key={id} id={id} data-outbox-row />
         ))}
         <div data-row-live>{card && <div id="card" />}</div>
       </div>
@@ -93,6 +96,16 @@ describe('useArrivalMotion', () => {
     show({ now: first })
     show({ now: first, card: true })
     expect(animated).toEqual(['card'])
+  })
+
+  it('raises a message that waits to be sent once, and not the ones waiting on opening', () => {
+    const waiting = { ...first, hasOutbox: true }
+    show({ now: waiting, unsent: ['old'] })
+    show({ now: waiting, unsent: ['old', 'new'] })
+    expect(new Set(animated)).toEqual(new Set(['new']))
+    animated.length = 0
+    show({ now: waiting, unsent: ['old', 'new'] })
+    expect(animated).toEqual([])
   })
 
   it('leaves the scroll alone while you read further up', () => {

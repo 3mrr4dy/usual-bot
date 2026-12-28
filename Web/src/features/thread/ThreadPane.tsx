@@ -9,7 +9,6 @@
  * the whole page on a phone. Opening one closes the profile, and the profile opening closes it: the
  * chat has room for one panel.
  */
-import { LoaderCircle } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Composer } from '@/features/composer/Composer'
@@ -23,6 +22,7 @@ import { local } from '@/lib/storage'
 import { useGateway, useThread } from '@/model/react'
 import { useShortcut } from '@/features/shell/useShortcuts'
 import { ChatFindingBars } from '@/features/thread/ChatFindBars'
+import { ChatSkeleton } from '@/features/thread/ChatSkeleton'
 import { ChatFinder, ChatFinderContext } from '@/features/thread/chatFinder'
 import { Conversation } from '@/features/thread/Conversation'
 import { roomIdOf } from '@/model/rooms/room'
@@ -46,10 +46,9 @@ export function ThreadPane({ gatewayId, contactId }: { gatewayId: string; contac
         if (!thread) return <Centred>No messages yet</Centred>
         if (thread.phase === 'loading') {
           return (
-            <Centred>
-              <LoaderCircle role="status" aria-label={`Loading ${contact.name}’s chat`} className="size-4 animate-spin text-secondary-ink" />
+            <ChatSkeleton label={`Loading ${contact.name}’s chat`}>
               <SlowLoadingNote name={contact.name} since={thread.loadingSince} />
-            </Centred>
+            </ChatSkeleton>
           )
         }
         if (thread.phase === 'failed') return <LoadFailed text={thread.failure ?? `${contact.name}’s chat didn’t load.`} onRetry={() => thread.open()} />
@@ -66,7 +65,6 @@ export function ConversationFrame({ gatewayId, contactId, children }: { gatewayI
   const navigation = useShellNavigation()
   const [file, setFile] = useState<ViewedFile | null>(null)
   const panelShown = routeHasPanel(route)
-  const gateway = useGateway(gatewayId)
   const finder = useFinderShortcuts()
 
   // The profile or the room's details opening takes the file's place.
@@ -83,10 +81,10 @@ export function ConversationFrame({ gatewayId, contactId, children }: { gatewayI
   return (
     <div className="flex h-full min-h-0">
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="relative min-h-0 flex-1">
+        <div className="chat-frame relative min-h-0 flex-1">
           <ChatFinderContext.Provider value={finder}>
             {children(openFile)}
-            {gateway && <ChatFindingBars gateway={gateway} contactId={contactId} isRoom={roomIdOf(contactId) !== null} />}
+            <ChatFindingBars isRoom={roomIdOf(contactId) !== null} />
           </ChatFinderContext.Provider>
         </div>
         <Composer gatewayId={gatewayId} contactId={contactId} />

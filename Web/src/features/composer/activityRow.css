@@ -1,0 +1,249 @@
+/*
+ * The one row between a conversation and its message box (ActivityRow.tsx): 34 px at every width.
+ * Colours only through the tokens in src/styles.css.
+ */
+.status-row {
+  position: relative;
+  display: flex;
+  height: 34px;
+  min-width: 0;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding-inline: 4px;
+}
+
+.status-chip,
+.status-line {
+  --status-fill: color-mix(in srgb, var(--ink) 5.5%, var(--pane));
+  display: flex;
+  height: 28px;
+  flex: none;
+  align-items: center;
+  border-radius: 999px;
+  background-color: var(--status-fill);
+  color: var(--secondary-ink);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.status-chip,
+.status-words,
+.status-action {
+  position: relative;
+  cursor: pointer;
+  outline: none;
+  user-select: none;
+  transition:
+    background-color 0.12s ease-out,
+    color 0.12s ease-out,
+    scale 0.1s ease-out;
+}
+
+.status-chip {
+  gap: 6px;
+  padding-inline: 9px 10px;
+}
+
+.status-chip > svg,
+.status-words > svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.status-count {
+  color: var(--ink);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (hover: hover) {
+  .status-chip:hover {
+    background-color: color-mix(in srgb, var(--ink) 10%, var(--pane));
+    color: var(--ink);
+  }
+  .status-words:hover {
+    background-color: color-mix(in srgb, var(--ink) 6%, transparent);
+  }
+  .status-action:hover:not(:disabled) {
+    background-color: color-mix(in srgb, var(--ink) 16%, transparent);
+  }
+}
+
+.status-chip[data-state='open'] {
+  background-color: color-mix(in srgb, var(--ink) 13%, var(--pane));
+  color: var(--ink);
+}
+
+.status-chip:active,
+.status-action:active:not(:disabled) {
+  scale: 0.97;
+}
+
+.status-chip:focus-visible,
+.status-words:focus-visible,
+.status-action:focus-visible {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 50%, transparent);
+}
+
+.status-chip > svg[data-tone='attention'],
+.status-words > svg[data-tone='attention'] {
+  color: var(--needs-you-ink);
+}
+.status-chip > svg[data-tone='bad'],
+.status-words > svg[data-tone='bad'] {
+  color: var(--danger);
+}
+.status-chip > svg[data-tone='good'] {
+  color: var(--online);
+}
+
+/* What blocks you or went wrong: its sentence and one action, and it alone gives way when narrow. */
+.status-line {
+  min-width: 0;
+  flex: 0 1 auto;
+  color: var(--ink);
+}
+.status-words {
+  display: flex;
+  height: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 7px;
+  border-radius: inherit;
+  padding-inline: 9px 10px;
+}
+.status-words > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.status-action {
+  display: flex;
+  height: 22px;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  margin-inline-end: 3px;
+  border-radius: 999px;
+  background-color: color-mix(in srgb, var(--ink) 9%, transparent);
+  padding-inline: 10px;
+  font-weight: 600;
+}
+.status-action:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+/* `fitRow` says which chips lose their words and which wait behind "+N". Measured with all of it showing. */
+.status-row:not([data-measuring]) > .status-chip[data-compact] > .status-label,
+.status-row:not([data-measuring]) > .status-chip[data-folded] {
+  display: none;
+}
+.status-row[data-measuring] > .status-line {
+  flex-shrink: 0;
+}
+.status-more {
+  justify-content: center;
+  min-width: 38px;
+  font-weight: 500;
+}
+
+/* 44 px to a finger, though the chip is 28. */
+@media (pointer: coarse) {
+  .status-chip::after,
+  .status-words::after,
+  .status-action::after {
+    position: absolute;
+    inset: -8px 0;
+    content: '';
+  }
+  .status-action::after {
+    inset-block: -11px;
+  }
+  .status-chip {
+    min-width: 44px;
+    justify-content: center;
+  }
+}
+
+/* The panels. A wide window's popover brings the surface; a card from elsewhere gives up its own. */
+.status-panel [data-panel='computerAsk'] > section,
+.status-panel [data-panel='allowed'] > div {
+  background: none;
+  box-shadow: none;
+}
+.status-sheet {
+  overflow: hidden;
+  touch-action: pan-y;
+}
+.status-grip {
+  display: flex;
+  height: 22px;
+  width: 100%;
+  flex: none;
+  cursor: grab;
+  touch-action: none;
+  align-items: center;
+  justify-content: center;
+  outline: none;
+}
+.status-grip::before {
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background-color: color-mix(in srgb, var(--ink) 22%, transparent);
+  content: '';
+}
+.status-grip:focus-visible::before {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 50%, transparent);
+}
+.status-grip::after {
+  position: absolute;
+  inset: 0 25% auto;
+  height: 32px;
+  content: '';
+}
+
+/* Gone at once: its panel has nothing left to show while it would fade. */
+.status-panel[data-emptied][data-state='closed'] {
+  animation: none;
+  opacity: 0;
+}
+
+.status-row [data-leaving] {
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes status-in {
+    from {
+      opacity: 0;
+      transform: translateY(5px) scale(0.94);
+    }
+  }
+  @keyframes status-out {
+    to {
+      opacity: 0;
+      transform: scale(0.94);
+    }
+  }
+  .status-row [data-arrived] {
+    animation: status-in 0.18s cubic-bezier(0.25, 1, 0.5, 1) backwards;
+  }
+  .status-row [data-leaving] {
+    animation: status-out 0.12s ease-out forwards;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status-chip,
+  .status-words,
+  .status-action {
+    transition: none;
+  }
+  .status-chip:active,
+  .status-action:active:not(:disabled) {
+    scale: 1;
+  }
+}

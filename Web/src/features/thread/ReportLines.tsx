@@ -169,7 +169,7 @@ function OneBotAnswer({ answer }: { answer: BotAnswer }) {
         <div className="flex flex-col gap-1.5">
           <FoldedRow icon={CircleAlert} opens={false} label={`${name} finished, but its reply didn’t come through`} />
           {contact && directory && (
-            <CardButton className="h-7 w-fit px-3 text-[12.5px]" onClick={() => directory.open(contact.id)}>
+            <CardButton tone="soft" className="w-fit" onClick={() => directory.open(contact.id)}>
               Open {contact.name}’s Chat
             </CardButton>
           )}

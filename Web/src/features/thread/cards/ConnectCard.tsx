@@ -10,7 +10,7 @@ import { type ConnectionCard as Card, connectionOffer, isList } from '@/model/ch
 import type { ConnectionTarget } from '@/model/apps/connectionTarget'
 import { textDirection } from '@/lib/bidi'
 import { cn } from '@/lib/utils'
-import { CardActions, CardButton, CardNote, CardStatus, CardSurface, CardTitle } from '@/features/thread/cards/Card'
+import { CardActions, CardButton, type CardButtonTone, CardHeader, CardNote, CardOffline, CardStatus, CardSurface } from '@/features/thread/cards/Card'
 
 const listFormat = new Intl.ListFormat(undefined, { type: 'conjunction' })
 
@@ -34,48 +34,61 @@ function openSignIn(url: string) {
 export function ConnectCard({ thread, card, agentName }: { thread: ChatThread; card: Card; agentName: string }) {
   const request = card.request
   const canAnswer = thread.isAttached
-  return (
-    <CardSurface label={cardTitle(card, agentName)}>
-      <CardTitle icon={Link2}>{cardTitle(card, agentName)}</CardTitle>
-      {isList(request) ? (
-        <>
-          {request.suggested && request.suggested.length > 0 && <p className="text-[13px] text-ink">Suggested: {listFormat.format(request.suggested)}</p>}
-          <CardNote>Connect them on {agentName}’s Apps page, then choose Done.</CardNote>
-        </>
-      ) : (
-        <>
-          <ul className="flex flex-col divide-y divide-border rounded-[14px] bg-pane ring-1 ring-ink/6 ring-inset">
-            {request.targets.map((target) => (
-              <ConnectRow
-                key={target.name}
-                target={target}
-                isOpened={card.opened.includes(target.name)}
-                isBusy={card.busy.includes(target.name)}
-                canAnswer={canAnswer}
-                connect={() => {
-                  const url = thread.connect(target)
-                  if (url) openSignIn(url)
-                }}
-                retry={() => thread.retryConnection(target)}
-              />
-            ))}
-          </ul>
-          <CardNote>{cardNote(card, agentName)}</CardNote>
-        </>
-      )}
-      {!canAnswer && <CardStatus tone="waiting">Reconnecting to the gateway. You can answer once it’s back.</CardStatus>}
+  const title = cardTitle(card, agentName)
+  const alone = request.targets.length === 1
+  const notes = (
+    <>
+      {!canAnswer && <CardOffline />}
       {card.problem && <CardStatus tone="problem">{card.problem}</CardStatus>}
-      <CardActions>
-        {isList(request) ? (
-          <CardButton prominent disabled={!canAnswer} onClick={() => thread.finishConnecting()}>
+    </>
+  )
+  // One answer for the whole request, so among several apps it stands under their buttons, not in a row of one.
+  const notNow = (
+    <CardButton disabled={!canAnswer} aria-description={`${agentName} goes on without ${alone ? 'this app' : 'these apps'}`} onClick={() => thread.skipConnection()}>
+      Not now
+    </CardButton>
+  )
+  if (isList(request)) {
+    return (
+      <CardSurface label={title}>
+        <CardHeader icon={Link2} title={title}>
+          {request.suggested && request.suggested.length > 0 && <CardNote className="text-ink">Suggested: {listFormat.format(request.suggested)}</CardNote>}
+          <CardNote>Connect them on {agentName}’s Apps page, then choose Done.</CardNote>
+        </CardHeader>
+        {notes}
+        <CardActions>
+          <CardButton tone="primary" disabled={!canAnswer} onClick={() => thread.finishConnecting()}>
             Done
           </CardButton>
-        ) : (
-          <CardButton disabled={!canAnswer} aria-description={`${agentName} goes on without these apps`} onClick={() => thread.skipConnection()}>
-            Not now
-          </CardButton>
-        )}
-      </CardActions>
+        </CardActions>
+      </CardSurface>
+    )
+  }
+  return (
+    <CardSurface label={title}>
+      <CardHeader icon={Link2} title={title}>
+        <CardNote>{cardNote(card, agentName)}</CardNote>
+      </CardHeader>
+      <ul>
+        {request.targets.map((target) => (
+          <ConnectRow
+            key={target.name}
+            target={target}
+            tone={alone ? 'primary' : 'soft'}
+            isOpened={card.opened.includes(target.name)}
+            isBusy={card.busy.includes(target.name)}
+            canAnswer={canAnswer}
+            beside={alone && notNow}
+            connect={() => {
+              const url = thread.connect(target)
+              if (url) openSignIn(url)
+            }}
+            retry={() => thread.retryConnection(target)}
+          />
+        ))}
+      </ul>
+      {(!canAnswer || card.problem) && <div className="pt-1">{notes}</div>}
+      {!alone && <CardActions>{notNow}</CardActions>}
     </CardSurface>
   )
 }
@@ -105,7 +118,7 @@ function status(target: ConnectionTarget, isOpened: boolean): string | null {
 }
 
 /** One app on the card: its name, where it's at, and the one thing you can do about it. */
-function ConnectRow({ target, isOpened, isBusy, canAnswer, connect, retry }: { target: ConnectionTarget; isOpened: boolean; isBusy: boolean; canAnswer: boolean; connect: () => void; retry: () => void }) {
+function ConnectRow({ target, tone, isOpened, isBusy, canAnswer, beside, connect, retry }: { target: ConnectionTarget; /** Filled when it's the only app; several alike stay soft. */ tone: CardButtonTone; isOpened: boolean; isBusy: boolean; canAnswer: boolean; /** Stands before the row's button. */ beside: React.ReactNode; connect: () => void; retry: () => void }) {
   const offer = connectionOffer(target)
   const isProblem = target.state === 'failed' || target.state === 'expired'
   const line = status(target, isOpened)
@@ -113,37 +126,42 @@ function ConnectRow({ target, isOpened, isBusy, canAnswer, connect, retry }: { t
   if (isBusy) action = <LoaderCircle className="size-4 animate-spin text-secondary-ink motion-reduce:animate-none" role="img" aria-label="Sending" />
   else if (offer.kind === 'signIn')
     action = (
-      <CardButton prominent={!isOpened} disabled={!canAnswer} aria-label={isOpened ? `Open ${target.title} sign-in again` : `Connect ${target.title}`} onClick={connect}>
+      <CardButton tone={isOpened ? 'quiet' : tone} disabled={!canAnswer} aria-label={isOpened ? `Open ${target.title} sign-in again` : `Connect ${target.title}`} onClick={connect}>
         {isOpened ? 'Open Again' : 'Connect'}
       </CardButton>
     )
   else if (offer.kind === 'approve')
     action = (
-      <CardButton prominent disabled={!canAnswer} aria-label={`Connect ${target.title}`} onClick={connect}>
+      <CardButton tone={tone} disabled={!canAnswer} aria-label={`Connect ${target.title}`} onClick={connect}>
         Connect
       </CardButton>
     )
   else if (offer.kind === 'retry')
     action = (
-      <CardButton disabled={!canAnswer} aria-label={`Try connecting ${target.title} again`} onClick={retry}>
+      <CardButton tone="soft" disabled={!canAnswer} aria-label={`Try connecting ${target.title} again`} onClick={retry}>
         Try Again
       </CardButton>
     )
   else if (offer.kind === 'preparing') action = <LoaderCircle className="size-4 animate-spin text-secondary-ink motion-reduce:animate-none" role="img" aria-label="Working" />
-  else if (target.state === 'connected') action = <CircleCheck className="size-5 text-online" aria-hidden="true" />
+  else if (target.state === 'connected') action = <CircleCheck className="me-1 size-[18px] text-online" aria-hidden="true" />
   return (
-    <li className="flex flex-wrap items-center gap-2.5 px-3 py-2.5">
-      <span aria-hidden="true" className="flex size-7 shrink-0 items-center justify-center rounded-[8px] bg-selection text-[13px] font-semibold text-ink">
+    <li className="card-part flex min-h-[46px] flex-wrap items-center gap-2.5 py-1.5 ps-3.5 pe-2.5">
+      <span aria-hidden="true" className="flex size-6 shrink-0 items-center justify-center rounded-[7px] bg-ink/8 text-[12px] font-semibold text-ink">
         {[...target.title][0]}
       </span>
       {/* Its words keep a readable width: in a narrow card the button goes under them. */}
       <span className="flex min-w-0 flex-[1_1_8rem] flex-col">
-        <span dir={textDirection(target.title)} className="text-[14px] leading-5 font-medium text-ink">{target.title}</span>
-        <span aria-live="polite" dir={line ? textDirection(line) : undefined} className={cn('text-[12.5px] leading-[1.45]', isProblem ? 'text-danger' : 'text-secondary-ink')}>
+        <span dir={textDirection(target.title)} className="text-[14px] leading-5 text-ink max-sm:text-[16px]">{target.title}</span>
+        <span aria-live="polite" dir={line ? textDirection(line) : undefined} className={cn('text-[12.5px] leading-[18px] max-sm:text-[14px]', isProblem ? 'text-danger' : 'text-secondary-ink')}>
           {line}
         </span>
       </span>
-      {action && <span className="ml-auto flex shrink-0 items-center">{action}</span>}
+      {(action || beside) && (
+        <span className="ml-auto flex shrink-0 items-center gap-1.5">
+          {beside}
+          {action}
+        </span>
+      )}
     </li>
   )
 }

@@ -2,7 +2,7 @@
  * Port of UsualUI/Avatar/AgentAvatar.swift and AvatarArt.swift.
  *
  * A Bot's avatar: the picture it was given in the official app, or else its glyph, a free-standing
- * form in its colour with two eyes (`BotGlyph`). The main Bot, Hermes, has a form of its own. A working
+ * shape in its colour with two eyes (`BotGlyph`). The main Bot, Hermes, is the round one. A working
  * Bot wears a green dot with a ring growing out of it, one that needs you an amber dot. Sizes are in
  * CSS pixels; the browser's zoom grows them.
  */
@@ -45,7 +45,7 @@ export function AgentAvatar({
   cutOut = false,
   className
 }: {
-  contact: Pick<Contact, 'id' | 'tint' | 'activity' | 'kind' | 'details'>
+  contact: Pick<Contact, 'id' | 'tint' | 'shape' | 'activity' | 'kind' | 'details'>
   size?: number
   /** Off where a badge has the corner, or the row around it already says the Bot is at work. */
   showsStatus?: boolean
@@ -62,12 +62,12 @@ export function AgentAvatar({
       {shown ? (
         <>
           {cutOut && <span className="absolute -inset-[2px] rounded-full bg-window" />}
-          <span className="absolute inset-0 overflow-hidden rounded-full bg-pane">
+          <span className="bot-picture absolute inset-0 overflow-hidden rounded-full bg-pane">
             <img src={shown} alt="" draggable={false} className="size-full object-cover" />
           </span>
         </>
       ) : (
-        <BotGlyph id={contact.id} tint={contact.tint} main={isMainBot(contact as Contact)} working={contact.activity === 'working'} cutOut={cutOut} />
+        <BotGlyph id={contact.id} tint={contact.tint} shape={contact.shape} main={isMainBot(contact as Contact)} working={contact.activity === 'working'} cutOut={cutOut} size={size} />
       )}
       {showsStatus && <StatusDot activity={contact.activity} avatar={size} />}
     </span>

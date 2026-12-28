@@ -5,13 +5,15 @@
  * the box shows what it holds.
  *
  * Quotes live in the chat's draft (`DraftEntry.quotes`), as on the Mac, so they wait with its text.
- * Files don't: they go when you leave the chat, as the Mac's do.
+ * Files wait here, so they're still in the box when you come back to the chat; the Mac's go when you
+ * leave it. A reload loses them, as a browser can't keep files with the draft.
  */
 import type { Attachment } from '@/model/chat/attachment'
 import type { ChatThread } from '@/model/chat/ChatThread'
 import { editableText, needsConfirmation } from '@/model/chat/threadEdit'
 import type { TranscriptItem } from '@/model/chat/transcriptItem'
 import type { DraftQuote, Drafts } from '@/model/drafts'
+import { GatewayStore } from '@/model/gateway/store'
 import { Observable, useModel } from '@/model/observable'
 import { addingQuote } from '@/features/composer/quotes'
 import type { RewindRequest } from '@/features/composer/rewind'
@@ -143,19 +145,21 @@ export class ComposerState extends Observable {
     this.changed()
   }
 
-  /** Leaving the chat: its files and any edit go, as the Mac's box lets them go when the chat changes. */
-  reset() {
-    if (this.editing === null && this.attachments.length === 0 && this.rewind === null && this.editText === '') return
+  /** Leaving the chat: an edit goes, as the Mac's box lets it go when the chat changes. Files stay with the draft. */
+  leave() {
+    if (this.editing === null && this.rewind === null && this.editText === '') return
     this.editing = null
     this.editText = ''
-    this.attachments = []
     this.rewind = null
     this.changed()
   }
 }
 
 const states = new Map<string, ComposerState>()
-/** The chat whose box was last shown on each gateway, to let go of the one before. */
+GatewayStore.onWipe((gatewayId) => {
+  for (const [key, state] of states) if (state.gatewayId === gatewayId) states.delete(key)
+})
+/** The chat whose box was last shown on each gateway, to let go of the edit in the one before. */
 const shown = new Map<string, string>()
 
 /** The message box's state for a chat or room. */
@@ -171,9 +175,9 @@ export function useComposerState(gatewayId: string, contactId: string): Composer
   return useModel(composerState(gatewayId, contactId))
 }
 
-/** @internal The box for `contactId` is on screen: the chat shown before it lets go of its files and edit. */
+/** @internal The box for `contactId` is on screen: the chat shown before it lets go of its edit. */
 export function composerShown(gatewayId: string, contactId: string) {
   const before = shown.get(gatewayId)
   shown.set(gatewayId, contactId)
-  if (before !== undefined && before !== contactId) states.get(`${gatewayId}\n${before}`)?.reset()
+  if (before !== undefined && before !== contactId) states.get(`${gatewayId}\n${before}`)?.leave()
 }

@@ -16,7 +16,6 @@ test('backs up a Bot and restores the file as a new Bot', async ({ page }, testI
   await download.saveAs(saved)
 
   await page.getByRole('button', { name: 'New Bot or Room' }).click()
-  await page.getByRole('menuitem', { name: /New Bot/ }).click()
   const choosing = page.waitForEvent('filechooser')
   await page.getByRole('button', { name: 'Restore from a Backup…' }).click()
   await (await choosing).setFiles(saved)

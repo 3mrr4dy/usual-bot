@@ -3,7 +3,8 @@
  * and Forge's three of the fixed page, so the picture viewer has a chat to step through. Drawn
  * here, so the demo needs no files.
  */
-import { registerDemoFile } from '@/features/files/fileSource'
+import { FileProblem, registerDemoFile } from '@/features/files/fileSource'
+import { demoMedia } from '@/demo/media'
 import type { HistoryMessage } from '@/model/chat/transcriptItem'
 
 const markedPath = '/home/hermes/shared/search-phone-marked.png'
@@ -25,6 +26,47 @@ export const picturesTurn: HistoryMessage[] = [
     reactions: []
   }
 ]
+
+const gonePath = '/home/hermes/.hermes/profiles/scribe/cache/screenshots/launch-old.png'
+const postPictures = ['launch-wide', 'launch-square', 'launch-story', 'launch-card'].map((name) => `/home/hermes/.hermes/profiles/scribe/work/${name}.png`)
+const arabicBriefPath = '/home/hermes/.hermes/profiles/scribe/work/ملخص إطلاق البحث للفريق.docx'
+const numbersPath = '/home/hermes/.hermes/profiles/scribe/work/search-launch-numbers-by-country-and-plan-october-2026.csv'
+const kitPath = '/home/hermes/.hermes/profiles/scribe/work/launch-kit.zip'
+const sentPictures = ['/home/hermes/shared/booth-front.png', '/home/hermes/shared/booth-side.png']
+
+/** Scribe's launch pictures and files: several pictures you sent, a run of four with one that's gone, a clip and files of three kinds, one named in Arabic. */
+export const launchFilesTurn: HistoryMessage[] = [
+  { role: 'user', text: `Make pictures for the launch post in these colours.\n\n${sentPictures.map((path) => `@image:${path}`).join('\n')}`, reactions: [] },
+  { role: 'tool', name: 'image_generate', context: 'Launch pictures, 4 shapes', reactions: [] },
+  { role: 'assistant', text: `Four shapes, all from your colours. The old one is there to compare.\n${[...postPictures, gonePath].map((path) => `MEDIA:${path}`).join('\n')}`, reactions: [] },
+  { role: 'user', text: 'والملفات؟ ابعتهم هنا', reactions: [] },
+  { role: 'assistant', text: `الفيديو والملفات جاهزة، والملخص بالعربي للفريق.\nMEDIA:${demoMedia.clipPath}\nMEDIA:${arabicBriefPath}\nMEDIA:${numbersPath}\nMEDIA:${kitPath}`, reactions: [] }
+]
+
+/** A launch picture: two colours, a soft sun and a search bar. */
+async function launchPicture(width: number, height: number, from: string, to: string): Promise<Blob | null> {
+  if (typeof document === 'undefined') return null
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const context = canvas.getContext('2d')
+  if (!context) return null
+  const sky = context.createLinearGradient(0, 0, width, height)
+  sky.addColorStop(0, from)
+  sky.addColorStop(1, to)
+  context.fillStyle = sky
+  context.fillRect(0, 0, width, height)
+  context.fillStyle = 'rgba(255, 255, 255, 0.22)'
+  context.beginPath()
+  context.arc(width * 0.72, height * 0.34, Math.min(width, height) * 0.24, 0, Math.PI * 2)
+  context.fill()
+  const bar = Math.min(width * 0.7, 520)
+  context.fillStyle = 'rgba(255, 255, 255, 0.94)'
+  context.beginPath()
+  context.roundRect((width - bar) / 2, height * 0.62, bar, 64, 32)
+  context.fill()
+  return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))
+}
 
 /**
  * A search page: a bar, a search field, a filter button and result rows. Unfixed, the filter
@@ -80,3 +122,21 @@ registerDemoFile(markedPath, () => page(390, 844, false))
 registerDemoFile(desktopPath, () => page(1280, 800, true))
 registerDemoFile(tabletPath, () => page(640, 860, true))
 registerDemoFile(phonePath, () => page(390, 844, true))
+
+const coral = 'rgb(240, 98, 106)'
+const amber = 'rgb(245, 177, 88)'
+const violet = 'rgb(126, 87, 232)'
+const shapes: [number, number][] = [
+  [1200, 675],
+  [900, 900],
+  [720, 1280],
+  [1000, 720]
+]
+postPictures.forEach((path, index) => registerDemoFile(path, () => launchPicture(...shapes[index], index % 2 ? violet : coral, index > 1 ? violet : amber)))
+registerDemoFile(sentPictures[0], () => launchPicture(1000, 750, coral, amber))
+registerDemoFile(sentPictures[1], () => launchPicture(750, 1000, amber, coral))
+registerDemoFile(gonePath, () => Promise.reject(new FileProblem('The file isn’t on the gateway anymore, or this Bot can’t see it.')))
+registerDemoFile(numbersPath, async () => new Blob(['Country,Plan,Searches\nNetherlands,Team,18240\nEgypt,Pro,9120\nJapan,Team,7455\n'], { type: 'text/csv' }))
+// Not files another app would open: the demo only shows how they look in a chat.
+registerDemoFile(arabicBriefPath, async () => new Blob([new Uint8Array(48_200)]))
+registerDemoFile(kitPath, async () => new Blob([new Uint8Array(3_400_000)]))

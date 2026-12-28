@@ -1,7 +1,7 @@
 /**
- * Port of UsualUI/Thread/SideCards.swift and GoalBar.swift: what the activity toolbar over the
- * message box opens. A side question (`/btw`) and its answer, the background tasks (`/bg`) still
- * running, and the chat's goal. The toolbar owns the triggers and the popover's surface; these are
+ * Port of UsualUI/Thread/SideCards.swift and GoalBar.swift: what the chips in the row above
+ * the message box open. A side question (`/btw`) and its answer, the background tasks (`/bg`) still
+ * running, and the chat's goal. The row (`ActivityRow`) owns the chips and the surface; these are
  * only what's inside, padding included.
  */
 import { CircleCheck, CirclePause, CircleStop, Hourglass, Layers, LoaderCircle, type LucideIcon, MessageCircleQuestion, Play, Square, Target, Trash2, WifiOff, X } from 'lucide-react'
@@ -9,6 +9,8 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { CopyButton } from '@/components/CopyButton'
 import { IconButton } from '@/components/IconButton'
 import { Button } from '@/components/ui/button'
+import type { ChipTone } from '@/features/composer/activityChips'
+import { panelButton, PanelHeading } from '@/features/composer/ActivityPanel'
 import { registerAboveComposer } from '@/features/composer/accessories'
 import type { ChatThread } from '@/model/chat/ChatThread'
 import type { Goal, GoalPhase } from '@/model/chat/goal'
@@ -18,39 +20,11 @@ import { cn } from '@/lib/utils'
 import { type GoalAction, goalActionHint, goalActionLabel, goalActionSpoken, goalActions, goalDetails, goalTitle, mainGoalAction } from '@/features/thread/goalWording'
 import { MessageMarkdown } from '@/features/thread/MessageText'
 
-/** 400px, or the width of a small window less its margins. */
-const panel = 'flex w-[min(400px,calc(100vw-24px))] max-w-full min-w-0 flex-col text-left text-ink'
+const panel = 'flex min-w-0 flex-col text-start text-ink'
 /** What scrolls in a panel, so its heading and buttons stay in reach. */
 const scroller = 'thin-scroll min-h-0 overflow-y-auto overscroll-contain outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50'
 /** Words someone wrote: whole, in their own direction, with a long address or path broken. */
 const words = 'min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] text-start select-text'
-
-type Tone = 'plain' | 'good' | 'attention' | 'bad'
-
-const toneLook: Record<Tone, string> = {
-  plain: 'bg-ink/[0.06] text-ink',
-  good: 'bg-online/15 text-online',
-  attention: 'bg-needs-you-fill text-needs-you-ink',
-  bad: 'bg-danger/10 text-danger'
-}
-
-/** A panel's heading: what it is, and in a line how it stands. */
-function PanelHeading({ icon: Icon, spins = false, tone = 'plain', title, note, children }: { icon: LucideIcon; spins?: boolean; tone?: Tone; title: string; note: string; children?: ReactNode }) {
-  return (
-    <div className="flex items-center gap-3">
-      <span aria-hidden="true" className={cn('flex size-9 shrink-0 items-center justify-center rounded-full', toneLook[tone])}>
-        <Icon className={cn('size-[17px]', spins && 'animate-spin motion-reduce:animate-none')} strokeWidth={1.9} />
-      </span>
-      <div className="min-w-0 flex-1">
-        <h3 className="text-[14px] leading-5 font-semibold">{title}</h3>
-        <p role="status" className="text-[12px] leading-4 text-secondary-ink">
-          {note}
-        </p>
-      </div>
-      {children}
-    </div>
-  )
-}
 
 // MARK: - Side questions
 
@@ -148,7 +122,7 @@ export function BackgroundTasksBar({ tasks }: { tasks: readonly BackgroundTask[]
 
 // MARK: - The goal
 
-const goalMark: Record<GoalPhase, { icon: LucideIcon; tone: Tone; note: string }> = {
+const goalMark: Record<GoalPhase, { icon: LucideIcon; tone: ChipTone; note: string }> = {
   working: { icon: Target, tone: 'plain', note: 'In progress' },
   waiting: { icon: Hourglass, tone: 'plain', note: 'Goes on by itself' },
   notRunning: { icon: CirclePause, tone: 'attention', note: 'Ready to continue' },
@@ -272,7 +246,6 @@ function GoalButtons({ thread, phase }: { thread: ChatThread; phase: GoalPhase }
   const ready = (action: GoalAction) => thread.canChangeGoal && (action !== 'carryOn' || !thread.state.isRunning)
   const offline = !thread.isAttached
   const hint = offline ? 'Reconnect to your gateway to change the goal.' : main === 'carryOn' && thread.state.isRunning ? 'You can continue the goal when this reply ends.' : goalActionHint[main]
-  const size = 'h-9 rounded-full px-4 text-[13px] has-[>svg]:px-3.5 pointer-coarse:h-11'
 
   return (
     <div className="flex flex-col gap-3 border-t border-ink/10 px-4 pt-3 pb-4">
@@ -282,10 +255,10 @@ function GoalButtons({ thread, phase }: { thread: ChatThread; phase: GoalPhase }
             <span className="font-semibold">Clear this goal?</span> <span className="text-secondary-ink">{offline ? hint : 'You’d have to set it again. The conversation stays.'}</span>
           </p>
           <div className="flex flex-wrap gap-2">
-            <Button ref={keep} type="button" variant="secondary" className={cn(size, 'bg-ink/[0.07] hover:bg-ink/[0.12]')} onClick={() => setAsking(false)}>
+            <Button ref={keep} type="button" variant="secondary" className={cn(panelButton, 'bg-ink/[0.07] hover:bg-ink/[0.12]')} onClick={() => setAsking(false)}>
               Keep Goal
             </Button>
-            <Button type="button" variant="destructive" className={size} disabled={!ready('clear')} onClick={() => run('clear')}>
+            <Button type="button" variant="destructive" className={panelButton} disabled={!ready('clear')} onClick={() => run('clear')}>
               {thread.isChangingGoal && <LoaderCircle className="animate-spin" aria-hidden="true" />}
               Clear Goal
             </Button>
@@ -310,7 +283,7 @@ function GoalButtons({ thread, phase }: { thread: ChatThread; phase: GoalPhase }
                   aria-label={goalActionSpoken[action]}
                   disabled={!ready(action)}
                   onClick={() => run(action)}
-                  className={cn(size, action !== 'carryOn' && (action === main ? 'bg-ink/[0.07] hover:bg-ink/[0.12]' : 'text-secondary-ink'))}
+                  className={cn(panelButton, action !== 'carryOn' && (action === main ? 'bg-ink/[0.07] hover:bg-ink/[0.12]' : 'text-secondary-ink'))}
                 >
                   <Icon className={cn('size-3.5', busy && 'animate-spin')} aria-hidden="true" />
                   {goalActionLabel[action]}
@@ -345,7 +318,7 @@ registerAboveComposer({
   id: 'sideQuestions',
   order: 40,
   shows: ({ thread }) => thread.sideQuestions.length > 0,
-  // An answer waiting to be read goes near the top of a phone's strip.
+  // An answer waiting to be read comes before the work under way.
   kind: ({ thread }) => (thread.sideQuestions.some((question) => question.answer.kind !== 'waiting') ? 'sideQuestionAnswered' : 'sideQuestions'),
   render: ({ thread }) => <SideQuestions questions={thread.sideQuestions} onDismiss={(id) => thread.dismissSideQuestion(id)} />
 })

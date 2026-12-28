@@ -46,7 +46,7 @@ import { ThreadOpening } from '@/model/chat/threadOpening'
 import { ThreadOutbox } from '@/model/chat/threadOutbox'
 import { ThreadPrompts } from '@/model/chat/threadPrompts'
 import { ThreadQueue } from '@/model/chat/threadQueue'
-import { ThreadSending } from '@/model/chat/threadSending'
+import { ThreadSending, type UploadState } from '@/model/chat/threadSending'
 import { ThreadSideWork } from '@/model/chat/threadSideWork'
 import { applyMixins, type DemoThreadState, StreamSignal, type ThreadContext, type ThreadPhase } from '@/model/chat/threadContext'
 import { type BackgroundResult, ThreadState } from '@/model/chat/threadState'
@@ -139,6 +139,8 @@ export class ChatThread extends Observable {
   transcriptLoad = 0
   /** Attachments are on their way to the gateway; the message goes out once they're there. */
   isUploading = false
+  /** How far each file has got, by its ID, while they go up; after one couldn't, which and why, until the next try. */
+  uploads: ReadonlyMap<string, UploadState> = new Map()
   /** Images sent from this page, by their path on the gateway, so your messages can show them. Not cached. */
   sentImages = new Map<string, Blob>()
   /** Skills and commands this chat's `/` menu offers; loaded by `loadCommands()`. */

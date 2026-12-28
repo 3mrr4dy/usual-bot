@@ -95,7 +95,7 @@ test.describe('wide page', () => {
     await page.goto('/g/demo-work/c/forge')
     await expect(row(page, 'Forge')).toBeVisible()
     await page.keyboard.press(`${appKey}+s`)
-    await expect(sidebar(page)).toHaveCSS('width', '88px')
+    await expect(sidebar(page)).toHaveCSS('width', '87px')
     // Pinned first, then each section in order: Atlas, Scribe, Forge, Ops…
     await page.keyboard.press('Alt+ArrowDown')
     await expect(page).toHaveURL(/\/c\/ops$/)
@@ -105,7 +105,7 @@ test.describe('wide page', () => {
     await page.keyboard.press('Alt+ArrowUp')
     await expect(page).toHaveURL(/\/c\/scout$/)
     await page.keyboard.press(`${appKey}+s`)
-    await expect(sidebar(page)).toHaveCSS('width', '280px')
+    await expect(sidebar(page)).toHaveCSS('width', '250px')
   })
 
   test('opens Settings over the chat and closes it with Esc', async ({ page }) => {

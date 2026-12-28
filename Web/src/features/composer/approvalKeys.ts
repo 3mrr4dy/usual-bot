@@ -13,9 +13,6 @@ export interface ApprovalKeys {
   answer: (choice: ApprovalChoice) => void
 }
 
-/** What the empty message box says while an approval waits in its chat or room. Short: Allow once's button shows that Return picks it. */
-export const approvalPlaceholder = 'Answer the card above'
-
 const picks: Record<string, ApprovalChoice> = { Enter: 'once', '1': 'once', '2': 'deny' }
 
 /**

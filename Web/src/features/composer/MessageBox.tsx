@@ -2,129 +2,47 @@
  * Port of UsualUI/Thread/MessageBox.swift, with ComposerLayout.swift, TypedLineBreak.swift and the
  * web's side of TypingFocus.swift and PastedAttachments.swift.
  *
- * The rounded message box shared by chats and rooms: a growing text field, Send, and Stop while
- * something runs and the box is empty. `/` offers skills and commands, and in rooms `@` suggests
- * members to mention. The text gets the box's whole width and the buttons a row below it while you
- * dictate, on a phone while you type in a chat, and on a wide page once your text wraps. A long
- * paste goes as a text file (`longPaste.ts`).
+ * The message box shared by chats and rooms: a pill with +, the text, the mic and the main button on
+ * one line. It opens into a rounded box, the text over the buttons, once the text wraps, a file, a
+ * quote or an edit joins it, or you type on a phone; the buttons keep their places at its foot. `/`
+ * offers skills and commands, and in rooms `@` suggests members to mention. A long paste goes as a
+ * text file (`longPaste.ts`).
  * InlinePredictions.swift isn't ported: the browser or the system offers its own.
  */
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { announce } from '@/components/announce'
+import { VisibleArea } from '@/components/ui/VisibleArea'
 import { DictationButton } from '@/features/voice/DictationButton'
 import { Snippets } from '@/features/snippets/Snippets'
 import { isAppleKeyboard } from '@/features/shell/keyboard'
-import { isEditable, useShortcut } from '@/features/shell/useShortcuts'
+import { useShortcut } from '@/features/shell/useShortcuts'
 import { cn } from '@/lib/utils'
-import { AttachButton, AttachmentChips } from '@/features/composer/AttachmentChips'
-import { attachmentsFrom, pastedFiles } from '@/features/composer/attachments'
+import { AttachButton } from '@/features/composer/AttachButton'
+import { AttachmentChips } from '@/features/composer/AttachmentChips'
 import { pastesGoAsText, puttingBack, useLongPaste, withPastes } from '@/features/composer/longPaste'
 import { addScreenSnapshot, canSnapshotScreen } from '@/features/composer/screenSnapshot'
-import { SendButtons, sendButtonKind } from '@/features/composer/ComposerButtons'
-import { type ApprovalKeys, approvalKeyChoice } from '@/features/composer/approvalKeys'
-import { fitField, useCapsule } from '@/features/composer/capsule'
+import { MainButton, mainButtonKind, offersQueue, QueueButton, type SendState } from '@/features/composer/ComposerButtons'
+import { approvalKeyChoice } from '@/features/composer/approvalKeys'
+import { fitField, tallestField, useCapsule, wrapsWithin } from '@/features/composer/capsule'
 import { useFieldDirection } from '@/features/composer/composerBidi'
 import { boxKeyDecision, usesTouch } from '@/features/composer/keys'
+import { ignoreHeldReturn, useBoxFocus, usePastedFiles, usePrefill } from '@/features/composer/messageBoxHooks'
+import type { MessageBoxProps } from '@/features/composer/messageBoxProps'
 import { QuoteChips, ReplyChip } from '@/features/composer/QuoteChips'
 import { hasReplies, quotedMessage } from '@/features/composer/quotes'
 import { useCommandReturn } from '@/features/composer/sendKey'
-import { complete, menuFor, menuText, type Mention, returnPicks, slashWord, type Suggestion, withoutSavedPromptsCommand } from '@/features/composer/slash'
+import { complete, menuFor, menuText, returnPicks, slashWord, type Suggestion, withoutSavedPromptsCommand } from '@/features/composer/slash'
 import { SuggestionMenu, suggestionOptionId } from '@/features/composer/SuggestionMenu'
 import { useVoiceNoteRecorder, VoiceNoteCancelButton, VoiceNoteLevels, VoiceNoteProblem, VoiceNoteStopButton } from '@/features/composer/VoiceNoteParts'
+import { isTooLarge } from '@/model/chat/attachment'
 import { pictureNotesMessage } from '@/model/chat/markup'
 import { VoiceNoteRecorder } from '@/model/voice/voiceNoteRecorder'
-import type { Attachment } from '@/model/chat/attachment'
-import type { SlashCommand } from '@/model/chat/slashCommand'
-import type { DraftQuote } from '@/model/drafts'
 import { useGateway } from '@/model/react'
 import '@/features/composer/composer.css'
 
-/** What a message box needs to send files with a message. Rooms have none: they take text only. */
-export interface AttachmentSending {
-  attachments: Attachment[]
-  add: (files: Attachment[]) => void
-  remove: (attachment: Attachment) => void
-  /** A file changed in the box: a long paste you edited. */
-  update: (attachment: Attachment) => void
-  /** Between turns, or into the queue behind a reply, and not already uploading. */
-  canSend: boolean
-  isUploading: boolean
-  /** Chats: Record Voice Note in the + menu. */
-  takesVoiceNotes?: boolean
-  send: (text: string, files: Attachment[]) => Promise<boolean>
-  sent: (files: Attachment[]) => void
-}
-
-export interface MessageBoxProps {
-  /** The chat or room this box writes to. */
-  conversation: string
-  gatewayId: string
-  /** What's typed and not sent: the conversation's draft, or the edit's text. */
-  text: string
-  onText: (text: string) => void
-  placeholder: string
-  isRunning: boolean
-  canSend: boolean
-  /** Why nothing can be sent right now, in words: greyed Send says it. */
-  cantSend: string | null
-  stopLabel: string
-  /** The Bot's colour on Send and the call; `null` in a room. */
-  accent: string | null
-  mentions?: Mention[]
-  attaching?: AttachmentSending | null
-  /** Messages you're replying to and words you added from them, quoted in front of yours. */
-  quotes: DraftQuote[]
-  onQuotes: (quotes: DraftQuote[]) => void
-  /** Chats only: you're rewriting a message of yours; Send replaces it. */
-  editing?: { label: string; stop: () => void } | null
-  startCall?: (() => void) | null
-  /** While a call runs it has the microphone, so the box offers no mic or call. */
-  inCall?: boolean
-  /** Whose speech-to-text hears dictation: the chat's Bot, or `null` in a room (the gateway's own). */
-  transcriptionContactId: string | null
-  /** Skills and commands to offer after `/`; reloaded each time the menu opens. */
-  commands?: { list: SlashCommand[]; load: () => void } | null
-  /** Text given back to the box (`/retry`, a queued message's Edit, a failed room message). */
-  prefill?: { text: string | null; take: () => void; ahead: boolean } | null
-  /** Chats only: on a phone the box opens up while you type. */
-  opensForTyping?: boolean
-  /** Chats only, while a reply runs: queues the message for when the reply ends, where Send steers it. */
-  queue?: ((text: string) => void) | null
-  send: (text: string) => void
-  stop: () => void
-  /** Goes up when something wants the box focused: a quote added, Edit. */
-  focusRequests: number
-  phone: boolean
-  /** The oldest approval waiting above, which Return, 1 and 2 answer while the box is empty (`approvalKeys.ts`). */
-  approvalKeys?: ApprovalKeys | null
-}
-
 /** Up to eight lines, then a scroll bar. */
 const maxLines = 8
-
-/**
- * The dictation controls in the box's own look: the mic is a grey disc, edged on the Mac (`composer.css`) and plain on
- * a phone, the box's size, rather than a floating button; while it listens it stays filled.
- */
-function dictationLook(phone: boolean): string {
-  return phone
-    ? '[&_button]:size-[34px] [&_button]:shadow-none [&_button:not([aria-pressed=true])]:bg-ink/8'
-    : '[&_button]:size-7 [&_button]:shadow-none [&_button:not([aria-pressed=true])]:text-secondary-ink [&_button:not([aria-pressed=true]):hover]:text-ink'
-}
-
-/** The Return that opens Saved Prompts, still held, mustn't choose a prompt there: its repeats stop here until a key goes up or another down. */
-function ignoreHeldReturn() {
-  const listener = (event: KeyboardEvent) => {
-    if (event.type === 'keydown' && event.repeat && event.key === 'Enter') {
-      event.preventDefault()
-      event.stopPropagation()
-      return
-    }
-    window.removeEventListener('keydown', listener, true)
-    window.removeEventListener('keyup', listener, true)
-  }
-  window.addEventListener('keydown', listener, true)
-  window.addEventListener('keyup', listener, true)
-}
+const noUploads = new Map<string, never>()
 
 export function MessageBox(props: MessageBoxProps) {
   const { text, onText, attaching, quotes, editing, phone } = props
@@ -139,7 +57,7 @@ export function MessageBox(props: MessageBoxProps) {
   const [dismissedText, setDismissedText] = useState<string | null>(null)
   const [focused, setFocused] = useState(false)
   const [dictating, setDictating] = useState(false)
-  /** The text has wrapped, so it keeps the box's whole width until the box empties: the wider field would otherwise unwrap it and close the box again. */
+  /** The text is more than fits on one line beside the buttons. */
   const [wrapped, setWrapped] = useState(false)
   /** The next text change puts the cursor at its end, so you type on where a pick or prefill ended. */
   const cursorToEnd = useRef(false)
@@ -153,31 +71,52 @@ export function MessageBox(props: MessageBoxProps) {
   /** The text Saved Prompts opened for: leaving that chat, gateway or edit closes it. */
   const promptsKey = JSON.stringify([props.gatewayId, props.conversation, !!editing])
   const [promptsFor, setPromptsFor] = useState<string | null>(null)
-  /** What's current when an upload ends, rather than when it began. */
-  const latest = useRef(props)
+  /** What's current for this conversation when an upload ends, rather than when it began; and what it last was once you're in another. */
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const latest = useMemo(() => ({ current: props }), [promptsKey])
   useLayoutEffect(() => {
     latest.current = props
   })
 
+  const queueTip = `Send when this reply ends (${isAppleKeyboard() ? '⌥↵' : 'Alt+Enter'})`
   const fontSize = phone ? 17 : 15
   const lineHeight = phone ? 24 : 22
   const buttonSize = phone ? 34 : 28
+  const buttonGap = phone ? 10 : 8
   // Wide: 8 around the buttons with the box's 1 px edge, so one line is 44 px, roomier than the header's (PR #178).
   const inset = phone ? 6 : 7
   const cornerRadius = buttonSize / 2 + (phone ? inset : inset + 1)
   const fieldPadding = phone ? 5 : 3
   const voiceNotes = useVoiceNoteRecorder(props.conversation, props.gatewayId, props.transcriptionContactId)
   const recordingNote = voiceNotes.recorder.isRecording
-  const expanded = dictating || recordingNote || (phone ? focused && !!props.opensForTyping : wrapped)
 
   const canOpenPrompts = !!gateway && !dictating && !recordingNote
   const menu = menuFor(text, { commands: props.commands?.list ?? null, mentions: props.mentions ?? [], dismissedText, savedPrompts: canOpenPrompts })
   const shownHighlight = Math.min(highlighted, Math.max(menu.length - 1, 0))
   const isEmpty = text.trim() === ''
+  const recording = dictating || recordingNote
   const hasNothingToSay = isEmpty && !hasReplies(quotes)
   const hasAttachments = (attaching?.attachments.length ?? 0) > 0
   const pastesAsText = !!attaching && !editing && pastesGoAsText(attaching.attachments, props.isRunning, attaching.canSend)
-  const canSubmit = !dictating && !voiceNotes.recorder.isSending && (pastesAsText ? props.canSend : hasAttachments ? !!attaching?.canSend : props.canSend && !hasNothingToSay)
+  const tooLarge = editing ? undefined : attaching?.attachments.find(isTooLarge)
+  const canSubmit = !dictating && !voiceNotes.recorder.isSending && !tooLarge && (pastesAsText ? props.canSend : hasAttachments && !editing ? !!attaching?.canSend : props.canSend && !hasNothingToSay)
+  const cantSend = dictating ? 'Wait for your words to arrive.' : tooLarge ? `${tooLarge.name} is too large to send. Remove it first.` : props.cantSend
+  /** An empty box that hears you is all levels: the field, still focused, steps aside until there are words. */
+  const fieldAside = recording && text === ''
+  /** The text over the buttons, rather than between them. */
+  const opened = !fieldAside && (recording || wrapped || (phone && focused) || quotes.length > 0 || !!editing || hasAttachments)
+  const hasLead = (!!attaching || !!gateway) && !dictating
+  const sendState: SendState = {
+    isUploading: !!attaching?.isUploading || voiceNotes.recorder.isSending,
+    isRunning: props.isRunning,
+    // Pastes going as text are words to send: they steer a reply rather than wait for it.
+    hasNothingToSay: hasNothingToSay && !pastesAsText,
+    hasAttachments: hasAttachments && !pastesAsText,
+    dictating,
+    inCall: !!props.inCall,
+    canCall: !!props.startCall,
+    canQueue: !!props.queue
+  }
   const apple = isAppleKeyboard()
 
   const focus = () => field.current?.focus()
@@ -222,12 +161,13 @@ export function MessageBox(props: MessageBoxProps) {
     apple
   })
 
-  // Grows with the text, up to eight lines; on a wide page, wrapping opens the box.
+  // Grows with the text. Text that wraps beside the buttons gets the whole width, over them; the same
+  // measure takes it back, so the box never goes to and fro over a word.
   const fit = () => {
-    if (!field.current) return
-    const full = fitField(field.current, box.current, maxLines * lineHeight + fieldPadding * 2)
-    if (text === '') setWrapped(false)
-    else if (full > lineHeight + fieldPadding * 2 + 4) setWrapped(true)
+    if (!field.current || !box.current) return
+    const beside = [hasLead, offersQueue(sendState), !props.inCall, true].filter(Boolean).length * (buttonSize + buttonGap)
+    setWrapped(wrapsWithin(field.current, box.current, box.current.clientWidth - inset * 2 - beside, lineHeight + fieldPadding * 2))
+    fitField(field.current, box.current, tallestField(maxLines, lineHeight, fieldPadding))
   }
   useCapsule({ box, surface, field }, { conversation: promptsKey, lineHeight, padding: fieldPadding, refit: fit })
   useLayoutEffect(() => {
@@ -246,7 +186,7 @@ export function MessageBox(props: MessageBoxProps) {
     }
     // `fit` reads only what's listed here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [text, lineHeight, fieldPadding, expanded])
+  }, [text, lineHeight, fieldPadding, opened, fieldAside])
 
   const shownMenuText = menuText(text)
   useEffect(() => {
@@ -263,60 +203,9 @@ export function MessageBox(props: MessageBoxProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slashOpen])
 
-  // Opening a chat is for typing in it; on a phone that would raise the keyboard. A chat opened
-  // from the sidebar's rows leaves focus there, so ↑/↓ goes on moving through the chats; typing
-  // still lands here (the shell's useTypingFocus), as on the Mac.
-  useEffect(() => {
-    if (phone || usesTouch()) return
-    if (document.activeElement instanceof Element && document.activeElement.closest('[data-contact-id]')) return
-    field.current?.focus({ preventScroll: true })
-  }, [phone, props.conversation])
-
-  // Replying, adding words you selected, or Edit is for typing on.
-  const quoteCount = quotes.length
-  const previousQuotes = useRef(quoteCount)
-  useEffect(() => {
-    if (quoteCount > previousQuotes.current) field.current?.focus()
-    previousQuotes.current = quoteCount
-  }, [quoteCount])
-  useEffect(() => {
-    if (props.focusRequests > 0) {
-      cursorToEnd.current = true
-      field.current?.focus()
-    }
-  }, [props.focusRequests])
-
-  // Text given back: ahead of anything typed since, so neither is lost; an edit starts from it alone.
-  // Taking it changes nothing the page watches, so the same words given twice still arrive: each
-  // render's `prefill` is taken at most once.
-  const prefill = props.prefill
-  const taken = useRef<MessageBoxProps['prefill']>(null)
-  useEffect(() => {
-    if (!prefill || prefill.text === null || taken.current === prefill) return
-    taken.current = prefill
-    const given = prefill.text
-    prefill.take()
-    replaceText(isEmpty || !prefill.ahead ? given : given + '\n\n' + text)
-    field.current?.focus()
-  })
-
-  // ⌘V of a copied file or picture attaches it, in the box or while nothing else takes typing.
-  const canAttach = !!attaching
-  const add = attaching?.add
-  useEffect(() => {
-    if (!canAttach) return
-    const listener = (event: ClipboardEvent) => {
-      if (event.defaultPrevented || !event.clipboardData) return
-      if (event.target !== field.current && isEditable(event.target)) return
-      const files = pastedFiles(event.clipboardData)
-      if (!files) return
-      event.preventDefault()
-      void attachmentsFrom(files, true).then((picked) => add?.(picked))
-      field.current?.focus()
-    }
-    window.addEventListener('paste', listener)
-    return () => window.removeEventListener('paste', listener)
-  }, [canAttach, add])
+  useBoxFocus(field, { conversation: props.conversation, phone, quoteCount: quotes.length, requests: props.focusRequests, toEnd: () => (cursorToEnd.current = true) })
+  usePrefill(field, props.prefill, text, replaceText)
+  usePastedFiles(field, attaching?.add)
 
   const pick = (item: Suggestion) => {
     if (item.kind === 'command' && item.local) longPaste.forgetUndo()
@@ -335,7 +224,10 @@ export function MessageBox(props: MessageBoxProps) {
       openPrompts()
       return
     }
-    if (!canSubmit) return
+    if (!canSubmit) {
+      if ((!hasNothingToSay || hasAttachments) && cantSend) announce(cantSend)
+      return
+    }
     if (attaching && pastesAsText) {
       // Long pastes that can't go as files now go as text: to wait offline, or to steer.
       const pastes = attaching.attachments
@@ -438,23 +330,20 @@ export function MessageBox(props: MessageBoxProps) {
     event.preventDefault()
   }
 
-  const kind = sendButtonKind({
-    isUploading: !!attaching?.isUploading || voiceNotes.recorder.isSending,
-    isRunning: props.isRunning,
-    // Pastes going as text are words to send: they steer a reply rather than wait for it.
-    hasNothingToSay: hasNothingToSay && !pastesAsText,
-    hasAttachments: hasAttachments && !pastesAsText,
-    dictating,
-    inCall: !!props.inCall,
-    canCall: !!props.startCall,
-    canQueue: !!props.queue,
-    canSubmit
-  })
-  const hasLead = (!!attaching || !!gateway) && !dictating
+  const kind = mainButtonKind(sendState)
+  const main = {
+    uploading: { label: 'Sending', run: () => undefined },
+    stop: { label: props.stopLabel, tip: `${props.stopLabel} (${apple ? '⌘.' : 'Ctrl+.'})`, run: props.stop },
+    call: { label: 'Start a voice call', run: () => props.startCall?.() },
+    queue: { label: 'Queue', tip: queueTip, run: () => submit(true) },
+    send: { label: 'Send', run: () => submit() }
+  }[kind]
+  const mainGreyed = (kind === 'send' || kind === 'queue') && !canSubmit
   const placeholder = quotes.length > 0 ? 'Reply…' : props.placeholder
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="relative">
+      {phone && focused && <VisibleArea />}
       {menu.length > 0 && <SuggestionMenu id={listId} items={menu} highlighted={shownHighlight} highlight={setHighlighted} pick={pick} />}
       <div className={cn('composer-box relative', !phone && 'composer-wide')}>
         <div ref={surface} aria-hidden="true" className="composer-capsule" style={{ borderRadius: cornerRadius }} />
@@ -473,13 +362,18 @@ export function MessageBox(props: MessageBoxProps) {
         >
           {quotes.length > 0 && <QuoteChips quotes={quotes} onChange={props.onQuotes} focusBox={focus} />}
           {editing && <ReplyChip text={editing.label} cancelLabel="Stop editing" onCancel={() => (editing.stop(), focus())} />}
-          {attaching && hasAttachments && (
+          {attaching && hasAttachments && !editing && (
             <>
               <AttachmentChips
+                key={promptsKey}
                 attachments={attaching.attachments}
-                onRemove={attaching.remove}
+                onRemove={(file) => {
+                  attaching.remove(file)
+                  if (!usesTouch()) focus()
+                }}
                 voiceNotes={voiceNotes.recorder}
-                onReplace={editing ? null : attaching.update}
+                uploads={attaching.uploads ?? noUploads}
+                onReplace={attaching.update}
                 pastes={{
                   save: (file, words) => {
                     longPaste.forgetUndo()
@@ -504,19 +398,15 @@ export function MessageBox(props: MessageBoxProps) {
           )}
           <div
             className="grid items-end gap-x-2 gap-y-1"
-            style={
-              expanded
-                ? {
-                    gridTemplateColumns: 'auto 1fr auto',
-                    gridTemplateAreas: dictating ? '"text text text" "trail trail trail"' : recordingNote ? '"text text text" "lead note trail"' : '"text text text" "lead . trail"'
-                  }
-                : { gridTemplateColumns: hasLead ? 'auto 1fr auto' : '1fr auto', gridTemplateAreas: hasLead ? '"lead text trail"' : '"text trail"' }
-            }
+            style={{
+              gridTemplateColumns: 'auto minmax(0, 1fr) auto',
+              gridTemplateAreas: [opened && '"text text text"', dictating ? '"trail trail trail"' : recordingNote ? '"lead note trail"' : opened ? '"lead . trail"' : hasLead ? '"lead text trail"' : '"text text trail"'].filter(Boolean).join(' ')
+            }}
           >
             {hasLead && (
-              <div style={{ gridArea: 'lead' }}>
+              <div className="flex" style={{ gridArea: 'lead' }}>
                 {recordingNote ? (
-                  <VoiceNoteCancelButton recorder={voiceNotes.recorder} phone={phone} size={buttonSize} done={focus} />
+                  <VoiceNoteCancelButton recorder={voiceNotes.recorder} size={buttonSize} done={focus} />
                 ) : (
                   <AttachButton
                     phone={phone}
@@ -524,7 +414,11 @@ export function MessageBox(props: MessageBoxProps) {
                     onAdd={attaching?.add ?? null}
                     onVoiceNote={
                       attaching?.takesVoiceNotes && !props.inCall && !editing && !VoiceNoteRecorder.hasNote(attaching.attachments)
-                        ? () => voiceNotes.start((files) => latest.current.attaching?.add(files))
+                        ? () => {
+                            voiceNotes.start((files) => latest.current.attaching?.add(files))
+                            // Return then stops it. A phone's keyboard stays down.
+                            if (!usesTouch()) setTimeout(focus)
+                          }
                         : null
                     }
                     onScreen={attaching && !phone && !editing && canSnapshotScreen() ? () => addScreenSnapshot(attaching.attachments, (files) => latest.current.attaching?.add(files), focus) : null}
@@ -564,41 +458,31 @@ export function MessageBox(props: MessageBoxProps) {
                 setFocused(false)
                 leftAt.current = { text: event.target.value, at: event.target.selectionEnd }
               }}
-              className={cn('thin-scroll min-w-0 resize-none bg-transparent text-ink outline-none placeholder:text-secondary-ink', expanded ? 'px-2' : hasLead ? 'pr-1' : 'pl-3')}
-              style={{ gridArea: 'text', fontSize, lineHeight: `${lineHeight}px`, paddingTop: fieldPadding, paddingBottom: fieldPadding }}
+              className={cn('thin-scroll min-w-0 resize-none bg-transparent text-ink outline-none placeholder:text-secondary-ink/85', opened ? 'px-2' : !hasLead && 'pl-3', fieldAside && 'pointer-events-none absolute opacity-0')}
+              style={{ gridArea: fieldAside ? undefined : 'text', fontSize, lineHeight: `${lineHeight}px`, paddingTop: fieldPadding, paddingBottom: fieldPadding }}
             />
-            <div className={cn('flex items-center gap-1.5', dictating && 'min-w-0')} style={{ gridArea: 'trail', justifySelf: dictating ? 'stretch' : 'end' }}>
-              {recordingNote && <VoiceNoteStopButton recorder={voiceNotes.recorder} phone={phone} size={buttonSize} done={focus} />}
-              {!props.inCall && !recordingNote && (
-                <div className={cn('composer-dictation flex min-w-0 items-center', dictationLook(phone), dictating && 'flex-1 [&>[data-slot=dictation]]:flex-1')}>
-                  <DictationButton
-                    gatewayId={props.gatewayId}
-                    contactId={props.transcriptionContactId}
-                    text={text}
-                    onChange={onText}
-                    onText={onText}
-                    onActiveChange={setDictating}
+            <div className="flex min-w-0 items-center" style={{ gridArea: 'trail', gap: buttonGap }}>
+              {recordingNote ? (
+                <VoiceNoteStopButton recorder={voiceNotes.recorder} size={buttonSize} done={focus} />
+              ) : (
+                <>
+                  {/* Another chat's buttons come as they are, without the change. */}
+                  <QueueButton key={`queue ${promptsKey}`} shown={offersQueue(sendState)} size={buttonSize} tip={queueTip} disabled={!canSubmit} onClick={() => submit(true)} />
+                  {!props.inCall && (
+                    <DictationButton gatewayId={props.gatewayId} size={buttonSize} contactId={props.transcriptionContactId} text={text} onChange={onText} onText={onText} onActiveChange={setDictating} />
+                  )}
+                  <MainButton
+                    key={promptsKey}
+                    kind={kind}
+                    accent={props.accent}
+                    phone={phone}
+                    size={buttonSize}
+                    label={main.label}
+                    tip={mainGreyed ? (cantSend ?? undefined) : 'tip' in main ? main.tip : undefined}
+                    disabled={mainGreyed || kind === 'uploading'}
+                    onClick={main.run}
                   />
-                </div>
-              )}
-              {!recordingNote && (
-                <SendButtons
-                  // Another chat's button comes as it is, without the change.
-                  key={props.conversation}
-                  kind={kind}
-                  accent={props.accent}
-                  phone={phone}
-                  size={buttonSize}
-                  canSubmit={canSubmit}
-                  cantSend={dictating ? 'Wait for your words to arrive.' : props.cantSend}
-                  stopLabel={props.stopLabel}
-                  stopTip={`${props.stopLabel} (${apple ? '⌘.' : 'Ctrl+.'})`}
-                  queueTip={`Send when this reply ends (${apple ? '⌥↵' : 'Alt+Enter'})`}
-                  onStop={props.stop}
-                  onCall={() => props.startCall?.()}
-                  onSend={() => submit()}
-                  onQueue={() => submit(true)}
-                />
+                </>
               )}
             </div>
           </div>

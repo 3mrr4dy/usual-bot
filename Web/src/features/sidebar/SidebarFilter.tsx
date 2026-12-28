@@ -29,7 +29,7 @@ export function filterEntries(gateway: GatewayModel): MenuEntry[] {
 }
 
 /** The Filter button: in the wide sidebar's top pill and beside New on a phone. Filled while the filter is on. */
-export function FilterButton({ gateway, look = 'plain', size = 32 }: { gateway: GatewayModel; look?: 'plain' | 'round'; size?: number }) {
+export function FilterButton({ gateway, look = 'plain', size = 32, className }: { gateway: GatewayModel; look?: 'plain' | 'round'; size?: number; className?: string }) {
   const filter = useUnreadOnly()
   const [open, setOpen] = useState(false)
   return (
@@ -44,7 +44,8 @@ export function FilterButton({ gateway, look = 'plain', size = 32 }: { gateway: 
               className={cn(
                 'inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
                 look === 'round' ? 'bg-floating shadow-float hover:bg-selection' : 'hover:bg-selection hover:text-ink',
-                filter.on ? 'text-ink' : look === 'round' ? 'text-ink' : 'text-secondary-ink'
+                filter.on ? 'text-ink' : look === 'round' ? 'text-ink' : 'text-secondary-ink',
+                className
               )}
               style={{ width: size, height: size }}
             >

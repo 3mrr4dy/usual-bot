@@ -1,33 +1,29 @@
-/* The quiet lines between messages (FoldedLines.tsx): what a Bot is doing, its steps, to-dos and helpers. */
+/* The quiet lines between messages (FoldedLines.tsx, StepLines.tsx, WorkingLine.tsx): what a Bot is doing, its steps, to-dos and helpers. */
 
-/* The rail hangs from the middle of the line's icon, or of the working avatar when the line has one. */
+/* The rail hangs from the middle of the line's icon. */
 .activity-rows {
   margin-inline-start: 7px;
   border-inline-start: 1px solid color-mix(in srgb, var(--secondary-ink) 30%, transparent);
 }
 
-.activity-line:has(> .activity-head .working-row) > .activity-rows {
-  margin-inline-start: 20px;
-}
-
 /* A line cut short reads whole once it's open, and always when it can't open. */
-.activity-line[data-whole='true'] > .activity-head .truncate,
-.working-row > .truncate {
+.activity-line[data-whole='true'] > .activity-head .truncate {
   overflow: visible;
   overflow-wrap: anywhere;
   white-space: normal;
 }
 
-.activity-line[data-whole='false'] > .activity-head .working-row > .truncate {
-  overflow: hidden;
-  white-space: nowrap;
+/* A row of the conversation with nothing in it leaves no gap, so the finished message lands exactly where it was written. */
+[data-row-id]:empty,
+[data-row-live]:empty {
+  display: none;
 }
 
 .activity-chevron:dir(rtl) {
   transform: scaleX(-1);
 }
 
-.activity-line[data-open='true'] > .activity-head .activity-chevron {
+.activity-line[data-open='true'] > :first-child .activity-chevron {
   transform: rotate(90deg);
 }
 
@@ -37,6 +33,11 @@
 
 .activity-progress:dir(rtl) > span {
   transform-origin: right;
+}
+
+/* What went stays hidden when nothing moves. */
+.activity-words-out {
+  opacity: 0;
 }
 
 /* Each of these plays once, when something opens, arrives or moves on. */
@@ -50,7 +51,21 @@
 
   @keyframes activity-words-in {
     from {
-      opacity: 0.35;
+      opacity: 0;
+      transform: translateY(5px);
+    }
+  }
+
+  @keyframes activity-out {
+    to {
+      opacity: 0;
+    }
+  }
+
+  @keyframes activity-words-out {
+    to {
+      opacity: 0;
+      transform: translateY(-5px);
     }
   }
 
@@ -60,11 +75,15 @@
   }
 
   .activity-words {
-    animation: activity-words-in 0.2s ease-out;
+    animation: activity-words-in 0.22s cubic-bezier(0.25, 1, 0.5, 1) backwards;
   }
 
-  .activity-step {
-    transition: background-color 0.2s ease-out;
+  .activity-words-out {
+    animation: activity-words-out 0.14s ease-in forwards;
+  }
+
+  .working-leaves {
+    animation: activity-out 0.14s ease-in forwards;
   }
 
   .activity-chevron {

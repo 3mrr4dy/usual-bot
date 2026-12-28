@@ -31,6 +31,18 @@ function mediaPath(value: string): string | null {
   return path === '' ? null : path
 }
 
+/** The path in a line that's only a Markdown picture on the gateway (`![alt](/path.png)`); `null` for anything else. */
+function pictureLine(line: string): string | null {
+  const path = /^!\[[^\]]*\]\((\/[^)\s]+)\)$/.exec(line)?.[1]
+  if (!path) return null
+  try {
+    return decodeURI(path)
+  } catch {
+    // `50%off.png` isn't an escape.
+    return path
+  }
+}
+
 // A chat's views render again on every change to it: parsing every message each time made long chats slow.
 const parsed = new Map<string, MessageBlock[]>()
 const keep = 500
@@ -62,7 +74,8 @@ export function parseBlocks(raw: string): MessageBlock[] {
     const trimmed = line.trim()
     if (trimmed.startsWith('```') || trimmed.startsWith('~~~')) inFence = !inFence
     const widget = inFence ? null : parseWidgetDirective(trimmed)
-    const media = !inFence && trimmed.startsWith('MEDIA:') ? mediaPath(trimmed.slice('MEDIA:'.length)) : null
+    // A picture on a line of its own is delivered like any other, so it stands with them.
+    const media = inFence ? null : trimmed.startsWith('MEDIA:') ? mediaPath(trimmed.slice('MEDIA:'.length)) : pictureLine(trimmed)
     const bare = inFence ? null : mediaPath(trimmed)
     if (!inFence && isDeliveryMarker(trimmed)) continue
     if (widget) {

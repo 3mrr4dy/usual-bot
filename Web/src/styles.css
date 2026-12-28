@@ -28,6 +28,12 @@
   --bubble-top: #f6f3ee;
   --bubble-bottom: #f0ece5;
   --bubble-stroke: rgb(70 50 20 / 0.07);
+  /* A switch, a check and a slider that are on, and off; a field's fill; the raised choice of a segmented control; a red button. */
+  --switch-on: #0073d6;
+  --switch-off: #dcd7ce;
+  --field: #ffffff;
+  --segment: #ffffff;
+  --danger-fill: #c9291c;
   --needs-you-fill: #fff1d6;
   --needs-you-ink: #8a5300;
   --new-line: #1f5fd6;
@@ -76,11 +82,11 @@
   --sidebar-primary-foreground: var(--primary-foreground);
   --sidebar-ring: var(--ring);
 
-  /* Rows and highlights 12, a Bot's bubbles 20, yours 19, cards 20. */
+  /* Rows and highlights 12, bubbles 18 (a line's bubble is a full pill), 4 where two meet, cards 20. */
   --radius: 12px;
-  --radius-bubble: 20px;
+  --radius-bubble: 19px;
   --radius-bubble-mine: 19px;
-  --radius-bubble-joined: 6px;
+  --radius-bubble-joined: 4px;
   --radius-card: 20px;
   --bubble-max: 560px;
   --column-max: 768px;
@@ -104,6 +110,10 @@
   --bubble-top: #232323;
   --bubble-bottom: #1c1c1c;
   --bubble-stroke: rgb(255 255 255 / 0.05);
+  --switch-off: #3a3a3a;
+  --field: #1f1f1f;
+  --segment: #3a3a3a;
+  --danger-fill: #d1362b;
   --needs-you-fill: #3a2a0a;
   --needs-you-ink: #f5c36b;
   --new-line: #5b95f5;
@@ -167,6 +177,11 @@
   --color-selection: var(--selection);
   --color-user-bubble: var(--user-bubble);
   --color-user-bubble-ink: var(--user-bubble-ink);
+  --color-switch-on: var(--switch-on);
+  --color-switch-off: var(--switch-off);
+  --color-field: var(--field);
+  --color-segment: var(--segment);
+  --color-danger-fill: var(--danger-fill);
   --color-needs-you-fill: var(--needs-you-fill);
   --color-needs-you-ink: var(--needs-you-ink);
   --color-new-line: var(--new-line);
@@ -201,6 +216,11 @@
   #root {
     height: 100%;
   }
+  /* Every bar is thin and keeps out of the way, as the Mac's overlay scrollers do. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--ink) 22%, transparent) transparent;
+  }
   body {
     @apply bg-window text-foreground font-sans antialiased;
     font-size: 14px;
@@ -209,17 +229,18 @@
   :where(span[dir], input[dir], textarea[dir]) {
     text-align: start;
   }
-  /* Messages: 15 px, line height 1.5, letter-spacing 0.2 (Theme.swift); 18 on phones. */
+  /* Messages: 15 px on 22 px lines, letter-spacing 0.2; 17 px on phones. */
   .message-text {
     font-size: 15px;
-    line-height: 1.5;
+    line-height: 1.467;
     letter-spacing: 0.2px;
   }
-  /* Arabic joins must not inherit the extra tracking of Latin chat text. */
+  /* Arabic joins must not inherit the extra tracking of Latin chat text. Its lines are as tall as
+     Latin ones, so a message with both reads evenly. */
   .message-text:dir(rtl),
   .message-text :where([dir]):dir(rtl) {
     letter-spacing: normal;
-    line-height: 1.65;
+    line-height: 1.533;
   }
   @media (max-width: 640px) {
     .message-text {
@@ -292,7 +313,7 @@
 }
 /* Only ever darker than the colour itself, so white keeps its contrast all the way down. */
 .message-text.bg-user-bubble {
-  background-image: linear-gradient(to bottom, transparent, rgb(0 0 0 / 0.1));
+  background-image: linear-gradient(to bottom, transparent, rgb(0 0 0 / 0.05));
 }
 
 @media (min-width: 700px) {

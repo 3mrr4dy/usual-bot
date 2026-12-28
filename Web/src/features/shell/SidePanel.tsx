@@ -8,7 +8,7 @@
 import { ChevronLeft, X } from 'lucide-react'
 import { type ReactNode, useCallback, useRef, useState } from 'react'
 import { IconButton } from '@/components/IconButton'
-import { panelSlide, type Slide, type SlideKind, type SwipeBack } from '@/features/shell/slide'
+import type { Slide, SwipeBack } from '@/features/shell/slide'
 import { SwipeBackEdge } from '@/features/shell/SwipeBackEdge'
 import { cn } from '@/lib/utils'
 import { local } from '@/lib/storage'
@@ -23,8 +23,8 @@ export interface PanelSpec {
   closeTitle: string
 }
 
-export const profilePanel: PanelSpec = { key: 'profileWidth', ideal: 390, min: 390, max: 480, closeTitle: 'Close Profile' }
-export const roomPanel: PanelSpec = { key: 'roomDetailsWidth', ideal: 300, min: 260, max: 400, closeTitle: 'Close Room Details' }
+export const profilePanel: PanelSpec = { key: 'profileWidth', ideal: 320, min: 320, max: 480, closeTitle: 'Close Profile' }
+export const roomPanel: PanelSpec = { key: 'roomDetailsWidth', ideal: 320, min: 280, max: 400, closeTitle: 'Close Room Details' }
 
 /** A width kept between the panel's least and most. */
 export function clampedWidth(spec: PanelSpec, width: number): number {
@@ -45,9 +45,6 @@ export function panelFit(spec: PanelSpec, wanted: number, windowWidth: number): 
   const max = Math.max(spec.min, Math.min(spec.max, whole - (over ? overlayMargin : chatMinWidth)))
   return { over, max, width: Math.min(clampedWidth(spec, wanted), max) }
 }
-
-/** Over the chat, which keeps its width, so nothing beside the panel moves. */
-export const overlaySlide: SlideKind = { ...panelSlide, under: () => 0 }
 
 export function storedPanelWidth(spec: PanelSpec): number {
   const value = Number(local.get(spec.key))

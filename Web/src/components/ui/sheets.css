@@ -1,13 +1,15 @@
 /*
- * Sheets: the forms in SheetForm and the panels in sheet.tsx. Outside Tailwind's layers, as
- * surfaces.css is, so these win over DialogContent's own placing. `--visible-*` come from
- * VisibleArea while a phone's keyboard is up.
+ * Sheets: the forms in SheetForm, the panels in sheet.tsx, and every dialog on a phone. Outside
+ * Tailwind's layers, as surfaces.css is, so these win over DialogContent's own placing.
+ * `--visible-*` come from VisibleArea while a phone's keyboard is up.
  */
-.ui-sheet-form {
-  --sheet-margin: max(1rem, env(safe-area-inset-top), env(safe-area-inset-bottom));
+@media (min-width: 640px) {
+  .ui-sheet-form {
+    --sheet-margin: max(1rem, env(safe-area-inset-top), env(safe-area-inset-bottom));
 
-  top: calc(var(--visible-top, 0px) + var(--visible-height, 100dvh) / 2);
-  max-height: min(640px, calc(var(--visible-height, 100dvh) - 2 * var(--sheet-margin)));
+    top: calc(var(--visible-top, 0px) + var(--visible-height, 100dvh) / 2);
+    max-height: min(640px, calc(var(--visible-height, 100dvh) - 2 * var(--sheet-margin)));
+  }
 }
 
 .ui-side-sheet {
@@ -19,18 +21,122 @@
   padding-top: env(safe-area-inset-top);
 }
 
-.ui-side-sheet:is([data-side='left'], [data-side='right'], [data-side='bottom']) {
+.ui-side-sheet:is([data-side='left'], [data-side='right']) {
   bottom: var(--visible-bottom, 0px);
   padding-bottom: env(safe-area-inset-bottom);
 }
 
+/* A sheet comes in from the edge it's fixed to and leaves by it, from wherever a finger let it go. */
+.ui-side-sheet[data-side='right'] {
+  --sheet-away: 100% 0;
+}
+.ui-side-sheet[data-side='left'] {
+  --sheet-away: -100% 0;
+}
+.ui-side-sheet[data-side='top'] {
+  --sheet-away: 0 -100%;
+}
+.ui-side-sheet[data-side='bottom'] {
+  --sheet-away: 0 100%;
+}
+
+@keyframes ui-sheet-in {
+  from {
+    translate: var(--sheet-away);
+  }
+}
+
+@keyframes ui-sheet-out {
+  to {
+    translate: var(--sheet-away);
+  }
+}
+
+.ui-side-sheet[data-state='open'] {
+  animation: ui-sheet-in 240ms var(--float-ease);
+}
+
+.ui-side-sheet[data-state='closed'] {
+  pointer-events: none;
+  animation: ui-sheet-out 160ms ease-in forwards;
+}
+
+.ui-grabber {
+  display: none;
+}
+
+/* Fixed to the bottom, with room for the home indicator under it. A border, as each dialog has its own padding. */
+.ui-side-sheet[data-side='bottom'] {
+  bottom: var(--visible-bottom, 0px);
+  border-bottom: env(safe-area-inset-bottom) solid transparent;
+}
+
+@media (max-width: 639.98px) {
+  .ui-phone-sheet:not(.shadow-none) {
+    --sheet-away: 0 100%;
+
+    top: auto;
+    right: 0;
+    bottom: var(--visible-bottom, 0px);
+    left: 0;
+    width: 100%;
+    max-width: none;
+    max-height: calc(var(--visible-height, 100dvh) - env(safe-area-inset-top) - 24px);
+    border-radius: 20px 20px 0 0;
+    border-bottom: env(safe-area-inset-bottom) solid transparent;
+    translate: none;
+  }
+
+  /* One you search in keeps its height while the list gets shorter, so the field stays put. */
+  .ui-phone-sheet:not(.shadow-none):has([cmdk-root]) {
+    height: calc(var(--visible-height, 100dvh) - env(safe-area-inset-top) - 24px);
+  }
+
+  .ui-phone-sheet:not(.shadow-none)[data-state='open'] {
+    animation: ui-sheet-in 240ms var(--float-ease);
+  }
+
+  .ui-phone-sheet:not(.shadow-none)[data-state='closed'] {
+    animation: ui-sheet-out 160ms ease-in forwards;
+  }
+}
+
+/* The bar at a bottom sheet's top: there to drag, over the sheet's own padding. */
+@media (max-width: 639.98px) {
+  .ui-phone-sheet:not(.shadow-none) > .ui-grabber {
+    display: grid;
+  }
+}
+
+.ui-side-sheet[data-side='bottom'] > .ui-grabber {
+  display: grid;
+}
+
+.ui-grabber {
+  position: absolute;
+  z-index: 1;
+  inset: 0 25% auto;
+  height: 16px;
+  place-items: center;
+  cursor: grab;
+  touch-action: none;
+}
+
+.ui-grabber::before {
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ink) 24%, transparent);
+  content: '';
+}
+
 @media (pointer: coarse) {
   /* Smaller text makes iOS zoom the page when a field is tapped. */
-  .ui-sheet-form :is(input, textarea, select) {
+  :is(.ui-sheet-form, .ui-phone-sheet, .ui-side-sheet) :is(input, textarea, select) {
     font-size: 16px;
   }
 
-  .ui-sheet-footer [data-slot='button'] {
+  :is(.ui-sheet-footer, [data-slot='dialog-footer'], [data-slot='alert-dialog-footer']) [data-slot='button'] {
     min-height: 44px;
   }
 }

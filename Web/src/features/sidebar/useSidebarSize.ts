@@ -46,7 +46,7 @@ export function useSidebarSize(panelWidth: number): SidebarWidthControl & { togg
   }, [rail, canLeaveRail, expanded, list])
 
   return useMemo(
-    () => ({ width, isRail: rail, canLeaveRail: rail && canLeaveRail, isDragging: dragging !== null, drag: setDragging, settle, toggle }),
-    [width, rail, canLeaveRail, dragging, settle, toggle]
+    () => ({ width, isRail: rail, canLeaveRail: rail && canLeaveRail, drag: setDragging, settle, toggle }),
+    [width, rail, canLeaveRail, settle, toggle]
   )
 }

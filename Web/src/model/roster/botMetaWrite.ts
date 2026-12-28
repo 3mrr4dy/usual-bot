@@ -15,6 +15,12 @@ export interface ContactPlacement {
   name?: string
 }
 
+/** A Bot's drawn face: `#RRGGBB` and a `GlyphForm`. What's absent isn't changed. */
+export interface BotLook {
+  tint?: string
+  shape?: string
+}
+
 type Meta = Record<string, unknown>
 
 export const BotMetaWrite = {
@@ -40,6 +46,17 @@ export const BotMetaWrite = {
   setPictureKind(rpc: RPC, profile: string, isPhoto: boolean) {
     return update(rpc, profile, (meta) => {
       meta.imageKind = isPhoto ? 'photo' : 'shape'
+    })
+  },
+
+  /**
+   * The drawn face's colour and shape. The colour is the official app's own key. The shape has one
+   * of ours, as the official app keeps names of its own under `shape` that Usual Bot can't draw.
+   */
+  setLook(rpc: RPC, profile: string, look: BotLook) {
+    return update(rpc, profile, (meta) => {
+      if (look.tint !== undefined) meta.color = look.tint
+      if (look.shape !== undefined) meta.usualShape = look.shape
     })
   },
 

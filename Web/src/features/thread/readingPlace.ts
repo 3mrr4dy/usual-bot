@@ -20,7 +20,7 @@ interface Place {
 const openingTime = 500
 
 /** The top of what you can see, below the chat's name when the conversation runs behind it. */
-function visibleTop(scroller: Element): number {
+export function visibleTop(scroller: Element): number {
   return scroller.getBoundingClientRect().top + (parseFloat(getComputedStyle(scroller).scrollPaddingTop) || 0)
 }
 

@@ -7,32 +7,75 @@
   --composer-edge: var(--border);
   --composer-ground: var(--floating);
 }
-/* The Mac's compact box in dark: #202020 with a #464646 hairline. */
-.dark .composer-wide {
-  --composer-edge: color-mix(in srgb, var(--ink) 18.3%, var(--bubble));
-  --composer-ground: var(--bubble);
+/* A step over the page in dark, with a quiet hairline: it's always there, so it mustn't call. */
+.dark .composer-box {
+  --composer-edge: color-mix(in srgb, var(--ink) 12.5%, var(--surface));
+  --composer-ground: var(--surface);
 }
 @media (prefers-contrast: more) {
-  .dark .composer-wide {
+  .dark .composer-box {
     --composer-edge: var(--border);
   }
 }
 
-/* + and the mic sit in discs of their own on a wide page: #303030 in dark, with a clear light edge. */
-.composer-wide .composer-disc,
-.composer-wide .composer-dictation button:not([aria-pressed='true']) {
-  border: 1px solid color-mix(in srgb, var(--ink) 10%, transparent);
-  background-color: color-mix(in srgb, var(--ink) 7.7%, var(--composer-ground));
+/* +, the mic, ✕ and Queue: quiet discs a little lighter than the box. */
+.composer-disc {
+  color: var(--secondary-ink);
+  background-color: color-mix(in srgb, var(--ink) 8%, var(--composer-ground, transparent));
 }
 @media (hover: hover) {
-  .composer-wide .composer-disc:hover:not(:disabled),
-  .composer-wide .composer-dictation button:hover:not(:disabled, [aria-pressed='true']) {
-    background-color: color-mix(in srgb, var(--ink) 13%, var(--composer-ground));
+  .composer-disc:hover:not(:disabled, [aria-disabled='true']) {
+    color: var(--ink);
+    background-color: color-mix(in srgb, var(--ink) 14%, var(--composer-ground, transparent));
   }
 }
-.composer-wide .composer-dictation button[aria-pressed='false'] > svg {
-  width: 15px;
-  height: 15px;
+.composer-disc[aria-expanded='true'] {
+  color: var(--ink);
+  background-color: color-mix(in srgb, var(--ink) 14%, var(--composer-ground, transparent));
+}
+
+/*
+ * The main button: a call, Send, Stop and Queue are one disc whose icon changes, so it holds its place.
+ * The icons lie over each other and cross as one goes and the other comes, from wherever they are.
+ */
+.composer-main {
+  color: var(--composer-on-fill);
+  background-color: var(--composer-fill);
+}
+.composer-main[aria-disabled='true']:not([data-kind='uploading']) {
+  color: var(--secondary-ink);
+  background-color: color-mix(in srgb, var(--ink) 8%, var(--composer-ground));
+}
+@media (hover: hover) {
+  .composer-main:hover:not([aria-disabled='true']) {
+    filter: brightness(1.1);
+  }
+}
+.composer-main-icon {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  visibility: hidden;
+  transform: scale(0.5);
+  transition:
+    opacity 0.1s ease-out,
+    transform 0.16s cubic-bezier(0.2, 0, 0, 1),
+    visibility 0s 0.16s;
+}
+.composer-main-icon[data-shown] {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition:
+    opacity 0.16s ease-out,
+    transform 0.2s cubic-bezier(0.2, 0, 0, 1),
+    visibility 0s;
+}
+/* Only the spinner on show spins. */
+.composer-main-icon:not([data-shown]) > svg {
+  animation: none;
 }
 
 /* Drawn apart from what's in the box, so its edge can ease while the page is laid out once (`capsule.ts`). */
@@ -50,16 +93,22 @@
 }
 @media (hover: hover) {
   .composer-box:hover > .composer-capsule {
-    border-color: color-mix(in srgb, var(--ink) 7%, var(--composer-edge));
+    border-color: color-mix(in srgb, var(--ink) 5%, var(--composer-edge));
   }
 }
 .composer-box:has(textarea:focus) > .composer-capsule {
-  border-color: color-mix(in srgb, var(--ink) 12%, var(--composer-edge));
+  border-color: color-mix(in srgb, var(--ink) 7%, var(--composer-edge));
+}
+
+/* What the empty box says stays on its one line, however narrow the phone and long the Bot's name. */
+.composer-box textarea::placeholder {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* A pressed button gives a little (RoundButton: 0.86 in 0.15 s). */
-.composer-press,
-.composer-dictation button {
+.composer-press {
   transition:
     transform 0.15s cubic-bezier(0.2, 0, 0, 1),
     background-color 0.15s ease-out,
@@ -67,53 +116,130 @@
     opacity 0.15s ease-out,
     filter 0.15s ease-out;
 }
-.composer-press:active:not(:disabled, [aria-disabled='true']),
-.composer-dictation button:active:not(:disabled) {
+.composer-press:active:not(:disabled, [aria-disabled='true']) {
   transform: scale(0.86);
 }
+/* By touch a button takes a finger's width of presses, more than it shows. */
+@media (pointer: coarse) {
+  .composer-press::after {
+    content: '';
+    position: absolute;
+    inset: min(0px, calc((100% - 44px) / 2));
+  }
+}
 
-/*
- * Stop, the call and Send taking each other's place (`mainEntrance`). Only what differs moves: between
- * two filled buttons the disc stays and the icon changes. The new one takes clicks from the start.
- */
-@keyframes composer-glyph {
-  from {
-    opacity: 0;
-    transform: scale(0.6);
-  }
-}
-@keyframes composer-fill {
-  from {
-    background-color: transparent;
-  }
-}
-@keyframes composer-unfill {
-  from {
-    background-color: var(--composer-fill);
-  }
-}
+/* Queue, and a file that joins others in the box. */
 @keyframes composer-pop {
   from {
     opacity: 0;
     transform: scale(0.8);
   }
 }
-.composer-enter-glyph > svg,
-.composer-enter-fill > svg,
-.composer-enter-unfill > svg {
-  animation: composer-glyph 0.16s cubic-bezier(0.2, 0, 0, 1);
-}
-.composer-enter-fill {
-  animation: composer-fill 0.16s ease-out;
-}
-.composer-enter-unfill {
-  animation: composer-unfill 0.16s ease-out;
-}
-.composer-enter-pop {
+.composer-pop {
   animation: composer-pop 0.16s cubic-bezier(0.2, 0, 0, 1);
 }
 
-/* The suggestions settle just above the box as they open; typing on only changes the rows. */
+/* What you're answering: dim words beside a thin bar, in line with the text under them. */
+.composer-quote {
+  position: relative;
+}
+.composer-quote::before {
+  content: '';
+  position: absolute;
+  inset-block: 5px;
+  left: 8px;
+  width: 2px;
+  border-radius: 1px;
+  background-color: color-mix(in srgb, var(--ink) 28%, transparent);
+}
+
+/*
+ * Files waiting in the box: tiles of one height in a row that scrolls. The row reaches over the box's
+ * padding, so a tile's ✕ isn't cut, and a tile that runs on is cut at the box's edge.
+ */
+.composer-files {
+  display: flex;
+  gap: 8px;
+  margin: -7px -7px 0;
+  padding: 8px 8px 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-padding-inline: 8px;
+  border-radius: 21px 21px 0 0;
+}
+/* Under a quote it keeps clear of it. */
+.composer-files:not(:first-child) {
+  margin-top: 0;
+  padding-top: 4px;
+  border-radius: 0;
+}
+.composer-tile {
+  height: 64px;
+  border-radius: 14px;
+  overflow: hidden;
+  background-color: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+@media (hover: hover) {
+  button.composer-tile:hover {
+    background-color: color-mix(in srgb, var(--ink) 10%, transparent);
+  }
+}
+.composer-remove {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  cursor: pointer;
+  border-radius: 999px;
+  outline: none;
+  color: var(--ink);
+  background-color: color-mix(in srgb, var(--composer-ground) 88%, transparent);
+}
+.composer-remove:focus-visible {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 50%, transparent);
+}
+.composer-pencil {
+  position: absolute;
+  bottom: 4px;
+  left: 4px;
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border-radius: 999px;
+  color: var(--ink);
+  background-color: color-mix(in srgb, var(--composer-ground) 88%, transparent);
+}
+/* With a pointer, the pencil shows as you reach for the picture. */
+@media (hover: hover) {
+  .composer-pencil {
+    opacity: 0;
+    transition: opacity 0.12s ease-out;
+  }
+  button:is(:hover, :focus-visible) > .composer-pencil {
+    opacity: 1;
+  }
+}
+/* On a picture's corner a finger's width would cover the whole of it, and marking it up with it. */
+@media (pointer: coarse) {
+  .composer-remove::after {
+    inset: -6px -6px -12px -12px;
+  }
+}
+.composer-upload {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  color: var(--ink);
+  background-color: color-mix(in srgb, var(--composer-ground) 62%, transparent);
+}
+
+/* The suggestions float over what's above the box, and settle just over it as they open; typing on only changes the rows. */
 @keyframes composer-menu {
   from {
     opacity: 0;
@@ -121,22 +247,54 @@
   }
 }
 .composer-menu {
-  animation: composer-menu 0.12s ease-out;
+  --row: 36px;
+  position: absolute;
+  z-index: 20;
+  inset-inline: 0;
+  bottom: calc(100% + 8px);
+  max-height: min(calc(var(--rows) * var(--row) + 8px), calc(var(--visible-height, 100dvh) * 0.5));
+  overflow-y: auto;
+  padding: 4px;
+  border-radius: 16px;
+  background-color: var(--floating);
+  animation: composer-menu 0.14s cubic-bezier(0.2, 0, 0, 1);
+}
+.composer-menu-row {
+  min-height: var(--row);
+  border-radius: 12px;
+}
+@media (pointer: coarse) {
+  .composer-menu {
+    --row: 44px;
+  }
+}
+
+/*
+ * A phone's keyboard lies over the page without making it shorter. While you type in the box, the
+ * page is what shows above the keyboard (`VisibleArea`), so the box sits on it and the header stays.
+ */
+@media (pointer: coarse) {
+  html:has(.composer-box textarea:focus) #root {
+    position: fixed;
+    inset-inline: 0;
+    top: var(--visible-top, 0px);
+    height: var(--visible-height, 100%);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .composer-capsule,
   .composer-press,
-  .composer-dictation button {
+  .composer-pencil,
+  .composer-main-icon,
+  .composer-main-icon[data-shown] {
     transition: none;
   }
-  .composer-press:active:not(:disabled, [aria-disabled='true']),
-  .composer-dictation button:active:not(:disabled) {
+  .composer-press:active:not(:disabled, [aria-disabled='true']) {
     transform: none;
   }
   .composer-menu,
-  [class*='composer-enter-'],
-  [class*='composer-enter-'] > svg:not(.animate-spin) {
+  .composer-pop {
     animation: none;
   }
 }

@@ -1,0 +1,57 @@
+/*
+ * The profile's own pieces. Its pages push and pop by the shell's `slide.ts`; the timing here is the
+ * same family (an ease-out quartic), short, and only opacity and transform move.
+ */
+
+/* A bar lies over its page's top: what scrolls under it fades out rather than being cut. */
+.profile-bar::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  content: '';
+  background: linear-gradient(to bottom, var(--profile-page) 62%, transparent);
+  opacity: 0;
+}
+
+.profile-bar[data-scrolled]::before {
+  opacity: 1;
+}
+
+.profile-bar-title {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+.profile-bar-title[data-shown] {
+  opacity: 1;
+  transform: none;
+}
+
+/* The last lines of a long description, until Show more. */
+.profile-about-cut {
+  -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent);
+  mask-image: linear-gradient(to bottom, #000 55%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .profile-bar::before {
+    transition: opacity 140ms ease-out;
+  }
+
+  .profile-bar-title {
+    transition:
+      opacity 140ms ease-out,
+      transform 180ms cubic-bezier(0.25, 1, 0.5, 1);
+  }
+
+  @keyframes profile-save-in {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+  }
+
+  .profile-save {
+    animation: profile-save-in 200ms cubic-bezier(0.25, 1, 0.5, 1);
+  }
+}

@@ -27,7 +27,7 @@ async function paste(page: Page, text: string) {
 test('a long paste goes as a file, and undo puts it back', async ({ page }) => {
   await page.goto('/g/demo-work/c/tutor')
   const main = chat(page, 'Tutor')
-  const box = main.getByRole('textbox', { name: 'Ask Tutor' })
+  const box = main.getByRole('textbox', { name: 'Message Tutor' })
   await box.fill('Why did it fail?')
   const log = Array.from({ length: 46 }, (_, line) => `line ${line + 1}`).join('\n')
   await paste(page, log)
@@ -44,7 +44,7 @@ test('a long paste goes as a file, and undo puts it back', async ({ page }) => {
 test('a pasted file opens to change or put back in the message', async ({ page }) => {
   await page.goto('/g/demo-work/c/tutor')
   const main = chat(page, 'Tutor')
-  const box = main.getByRole('textbox', { name: 'Ask Tutor' })
+  const box = main.getByRole('textbox', { name: 'Message Tutor' })
   await box.focus()
   await paste(page, 'x'.repeat(3_200))
   await main.getByRole('button', { name: /^Pasted text, 1 line,/ }).click()
@@ -74,7 +74,7 @@ test.describe('voice notes', () => {
 
     // The demo's speech-to-text answers after a moment.
     await expect(main.getByRole('img', { name: /^Voice note, 0:0\d\. “Can you check whether last night’s backup finished\?”$/ })).toBeVisible()
-    await main.getByRole('textbox', { name: 'Ask Tutor' }).fill('Did I say this right?')
+    await main.getByRole('textbox', { name: 'Message Tutor' }).fill('Did I say this right?')
     await page.keyboard.press('Enter')
     const sent = main.getByRole('article', { name: /^You, / }).last()
     await expect(sent.getByRole('group', { name: 'Voice memo' })).toBeVisible()
@@ -121,7 +121,7 @@ test('marks up a picture with a numbered note, sent with it as text', async ({ p
   await dialog.getByRole('button', { name: 'Done' }).click()
   await expect(dialog).toHaveCount(0)
 
-  await main.getByRole('textbox', { name: 'Ask Tutor' }).fill('The search page is off on a phone.')
+  await main.getByRole('textbox', { name: 'Message Tutor' }).fill('The search page is off on a phone.')
   await page.keyboard.press('Enter')
   await expect(main.getByRole('article', { name: /^You, / }).last()).toContainText('Notes on search.png: 1: the Filter button is cut off')
 })
@@ -132,7 +132,7 @@ test('adds a picture of what you share on screen', async ({ page }) => {
   await main.getByRole('button', { name: 'Attach' }).click()
   await page.getByRole('menuitem', { name: 'Add What’s on Screen…' }).click()
   await expect(main.getByRole('button', { name: /^Remove (Screen|Window|Browser tab)\.png$/ })).toBeVisible()
-  await expect(main.getByRole('textbox', { name: 'Ask Tutor' })).toBeFocused()
+  await expect(main.getByRole('textbox', { name: 'Message Tutor' })).toBeFocused()
 })
 
 test('holding the push-to-talk key sends what was heard to the chat on screen', async ({ page }) => {
@@ -140,7 +140,7 @@ test('holding the push-to-talk key sends what was heard to the chat on screen', 
   await page.addInitScript(() => window.localStorage.setItem('usualbot.pushToTalkKey', 'ControlRight'))
   await page.goto('/g/demo-work/c/tutor')
   const main = chat(page, 'Tutor')
-  await expect(main.getByRole('textbox', { name: 'Ask Tutor' })).toBeVisible()
+  await expect(main.getByRole('textbox', { name: 'Message Tutor' })).toBeVisible()
 
   await page.keyboard.down('ControlRight')
   await expect(page.getByRole('status').filter({ hasText: /^Listening for Tutor$/ })).toHaveCount(1)
@@ -155,7 +155,7 @@ test('holding the push-to-talk key sends what was heard to the chat on screen', 
 test('holding Right ⌥ to talk doesn’t show the sidebar’s numbers, as Left ⌥ does', async ({ page }) => {
   await page.addInitScript(() => window.localStorage.setItem('usualbot.pushToTalkKey', 'AltRight'))
   await page.goto('/g/demo-work/c/tutor')
-  await expect(chat(page, 'Tutor').getByRole('textbox', { name: 'Ask Tutor' })).toBeVisible()
+  await expect(chat(page, 'Tutor').getByRole('textbox', { name: 'Message Tutor' })).toBeVisible()
   const firstNumber = page.getByRole('complementary', { name: 'Chats' }).getByText(/^(⌥|Alt\+?)1$/)
 
   await page.keyboard.down('AltRight')
@@ -173,7 +173,7 @@ test('holding Right ⌥ to talk doesn’t show the sidebar’s numbers, as Left 
 test('Esc while holding the key sends nothing', async ({ page }) => {
   await page.addInitScript(() => window.localStorage.setItem('usualbot.pushToTalkKey', 'ControlRight'))
   await page.goto('/g/demo-work/c/tutor')
-  await expect(chat(page, 'Tutor').getByRole('textbox', { name: 'Ask Tutor' })).toBeVisible()
+  await expect(chat(page, 'Tutor').getByRole('textbox', { name: 'Message Tutor' })).toBeVisible()
   await page.keyboard.down('ControlRight')
   await expect(page.getByRole('status').filter({ hasText: /^Listening for Tutor$/ })).toHaveCount(1)
   await page.keyboard.press('Escape')

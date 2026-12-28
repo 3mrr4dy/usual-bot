@@ -279,4 +279,4 @@ function ContextRing({ percent, filling }: { percent: number; filling: boolean }
   )
 }
 
-registerProfileSection({ id: 'this-chat', render: ({ contact, layout, open }) => <ChatModelSection contact={contact} layout={layout} open={open} /> })
+registerProfileSection({ id: 'this-chat', inSettings: true, render: ({ contact, layout, open }) => <ChatModelSection contact={contact} layout={layout} open={open} /> })

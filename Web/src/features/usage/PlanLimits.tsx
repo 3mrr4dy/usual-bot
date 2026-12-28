@@ -4,16 +4,16 @@
  * Settings › Usage: how much of each subscription's limits is used, one section per login, when
  * the gateway reports any. Nothing shows for API keys, which have no such limits.
  *
- * Above the message box: a notice when the subscription a chat or room runs on is near a limit (90%
- * and up), or past it. The ✕ hides a warning until the next band (95%) or the limit resets; a
+ * Above the message box: a chip when the subscription a chat or room runs on is nearly out (95%
+ * and up) or past its limit, and from 90% in the chat that was open as it got there. Hide puts a
+ * warning away until the next band or the limit resets; a
  * used-up limit stays, since replies won't come until then. The message box stays usable: Hermes's
  * numbers can be minutes old, and a fallback model may still answer.
  */
-import { OctagonX, TriangleAlert, X } from 'lucide-react'
-import { useEffect, useSyncExternalStore } from 'react'
-import { chipTarget, StatusChip } from '@/features/composer/ComposerBars'
+import { OctagonX, TriangleAlert } from 'lucide-react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { NoticePanel } from '@/features/composer/ActivityPanel'
 import { local } from '@/lib/storage'
-import { cn } from '@/lib/utils'
 import type { Contact } from '@/model/contact'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
 import { useModel } from '@/model/observable'
@@ -97,8 +97,25 @@ function dismiss(key: string) {
   for (const listener of listeners) listener()
 }
 
-/** Whether `warning`'s strip shows: there is one, and ✕ hasn't hidden it. */
-export function usePlanLimitShown(warning: PlanLimitWarning | null): boolean {
+/** From here a limit is close enough to say in every chat on it. */
+const urgentPercent = 95
+/** Warnings that came while their chat was open (`chat|dismissKey`). */
+const crossed = new Set<string>()
+
+/**
+ * Whether this chat went past 90% while it was open: `known` once its limits have been read. One
+ * that was already there when you came says nothing until it's urgent; Settings › Usage has it.
+ */
+export function usePlanLimitCrossed(chatId: string, known: boolean, warning: PlanLimitWarning | null): boolean {
+  const wasClear = useRef(false)
+  const key = warning ? `${chatId}|${warning.dismissKey}` : null
+  if (key === null) wasClear.current ||= known
+  else if (wasClear.current) crossed.add(key)
+  return key !== null && crossed.has(key)
+}
+
+/** Whether `warning` shows: it's urgent or `isNew` (`usePlanLimitCrossed`), and Hide hasn't put it away. */
+export function usePlanLimitShown(warning: PlanLimitWarning | null, isNew = false): boolean {
   const keys = useSyncExternalStore(
     (listener) => {
       listeners.add(listener)
@@ -106,55 +123,28 @@ export function usePlanLimitShown(warning: PlanLimitWarning | null): boolean {
     },
     () => local.get(dismissedKey) ?? ''
   )
-  if (!warning) return false
+  if (!warning || (warning.limit.usedPercent < urgentPercent && !isNew)) return false
   return isUsedUp(warning.limit) || !String(keys).split('\n').includes(warning.dismissKey)
 }
 
-/**
- * The notice itself, for a chat (`chatWarningText`) or a room (`roomWarningText`): a chip with the
- * provider and how much is used while near the limit, and the whole sentence once it's used up.
- */
+/** The chip's panel, for a chat (`chatWarningText`) or a room (`roomWarningText`): the whole sentence, and Hide while the limit isn't used up. */
 export function PlanLimitNotice({ warning, text }: { warning: PlanLimitWarning; text: string }) {
-  const shown = usePlanLimitShown(warning)
-  if (!shown) return null
-  if (isUsedUp(warning.limit)) {
-    return (
-      <div role="status" data-notice-full="" className="flex items-start gap-2 rounded-[18px] border border-border bg-floating py-2 pr-3.5 pl-3.5 shadow-float">
-        <OctagonX className="mt-0.5 size-3.5 shrink-0 text-danger" aria-hidden="true" />
-        <p className="flex-1 text-[12.5px] text-ink">{text}</p>
-      </div>
-    )
-  }
+  const usedUp = isUsedUp(warning.limit)
   return (
-    <StatusChip
-      icon={TriangleAlert}
-      tint="text-needs-you-ink"
-      label={
-        <>
-          <span className="truncate">{warning.provider}</span>
-          {/* Rounded as the sentence rounds it. */}
-          <span className="shrink-0 text-secondary-ink tabular-nums">{Math.min(99, Math.floor(warning.limit.usedPercent))}% used</span>
-        </>
-      }
-      detail={text}
+    <NoticePanel
+      icon={usedUp ? OctagonX : TriangleAlert}
+      tone={usedUp ? 'bad' : 'attention'}
+      title={usedUp ? 'Plan limit used up' : 'Near a plan limit'}
+      note={warning.provider}
+      action={usedUp ? undefined : { label: 'Hide', spoken: 'Hide this warning', run: () => dismiss(warning.dismissKey) }}
     >
-      <button
-        type="button"
-        aria-label="Hide this warning"
-        className={cn('grid size-[26px] shrink-0 cursor-pointer place-items-center rounded-full text-secondary-ink transition-colors hover:bg-selection hover:text-ink motion-reduce:transition-none', chipTarget)}
-        onClick={() => dismiss(warning.dismissKey)}
-      >
-        <X className="size-3" aria-hidden="true" />
-      </button>
-    </StatusChip>
+      {text}
+    </NoticePanel>
   )
 }
 
-/**
- * A room's strip: the fullest limit any member is near, naming the members it stops. Put it just
- * above the room's message box. Reads the members' limits when the room opens.
- */
-export function RoomPlanLimitNotice({ gateway, members }: { gateway: GatewayModel; members: Contact[] }) {
+/** A room's: the fullest limit any member is near, naming the members it stops. Reads the members' limits when the room opens. */
+export function useRoomPlanLimit(gateway: GatewayModel, members: Contact[]): { warning: PlanLimitWarning; text: string } | null {
   const limits = useModel(profileFeatures(gateway).planLimits)
   const online = gateway.linkState.kind === 'online'
   const memberKey = members.map((member) => member.id).join('|')
@@ -164,6 +154,7 @@ export function RoomPlanLimitNotice({ gateway, members }: { gateway: GatewayMode
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [limits, online, memberKey])
   const found = limits.warning(members)
-  if (!found) return null
-  return <PlanLimitNotice warning={found.warning} text={roomWarningText(found.warning, found.members.map((member) => member.name))} />
+  const shown = usePlanLimitShown(found?.warning ?? null)
+  if (!found || !shown) return null
+  return { warning: found.warning, text: roomWarningText(found.warning, found.members.map((member) => member.name)) }
 }

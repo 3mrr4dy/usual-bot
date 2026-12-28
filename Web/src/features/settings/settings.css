@@ -1,0 +1,86 @@
+/* The shell owns the dialog, its scrim and close button. Only desktop Settings has this layout. */
+.overlay-in:has(.settings-window) {
+  /* Resizing from phone to desktop can mount the scrim after the open dialog. */
+  z-index: 41;
+  width: min(900px, 100% - 48px);
+  height: calc(100% - min(96px, 16dvh));
+  border: 0;
+  outline: 1px solid color-mix(in srgb, var(--pane) 60%, var(--border));
+  outline-offset: -1px;
+  background: var(--pane);
+}
+
+body:has(> .overlay-in .settings-window) > .bg-scrim\/80 {
+  background: rgb(from var(--scrim) r g b / 70%);
+}
+
+.overlay-in:has(.settings-window) > div:last-child > button:not(:hover, :focus-visible) {
+  background: transparent;
+  box-shadow: none;
+}
+
+.settings-window [role='tab'][aria-selected='true'] {
+  background: color-mix(in srgb, var(--selection) 75%, var(--pane));
+}
+
+.settings-panel {
+  --gutter: clamp(16px, 10vw - 62px, 32px);
+  scroll-padding-block: 60px 16px;
+}
+
+.settings-panel > h2 {
+  padding-inline: calc(var(--gutter) + 14px);
+}
+
+.settings-panel[data-scrolled] > h2 {
+  justify-content: center;
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+}
+
+.settings-form {
+  padding-inline: var(--gutter);
+}
+
+/* The shared grouped forms keep their phone spacing everywhere else. */
+.settings-form section > h3,
+.settings-form section > .divide-y + div {
+  padding-inline: 14px;
+}
+
+.settings-form section > h3 {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.settings-form section > .divide-y {
+  border-radius: 15px;
+}
+
+.dark .settings-form section > .divide-y {
+  border: 0;
+}
+
+.settings-form section > .divide-y > .min-h-11,
+.settings-form .divide-y > [role='radiogroup'] > [role='radio'] {
+  min-height: 56px;
+}
+
+.settings-form section > .divide-y > *,
+.settings-form .divide-y > [role='radiogroup'] > [role='radio'] {
+  border-block-width: 0;
+}
+
+.settings-form section > .divide-y > * + *,
+.settings-form .divide-y > [role='radiogroup'] > [role='radio'] + [role='radio'] {
+  background-image: linear-gradient(var(--border), var(--border));
+  background-position: center top;
+  background-repeat: no-repeat;
+  background-size: calc(100% - 28px) 1px;
+}
+
+.settings-form [data-slot='select-trigger'] {
+  border: 1px solid var(--input);
+}

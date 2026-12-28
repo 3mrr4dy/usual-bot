@@ -4,6 +4,7 @@
  * icon's badge (HermesKit/Push/AppBadge.swift); the Badging API does the icon where there is one.
  */
 import { badgedTitle } from '@/model/notifications/alerts'
+import { setFaviconDot } from '@/model/notifications/favicon'
 
 let base = 'Usual Bot'
 let count = 0
@@ -29,5 +30,6 @@ export function setTitleBadge(total: number, waiting: string | null) {
   if (total === count && waiting === lead) return
   count = total
   lead = waiting
+  setFaviconDot(total > 0)
   apply()
 }

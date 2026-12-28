@@ -7,40 +7,23 @@
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 export interface SlideKind {
+  /** Coming in, and going away, which is quicker. */
   duration: number
+  exit: number
   easing: string
-  /**
-   * Where what's beside or under the page is, in px, with `hidden` of the page out of sight (0–1).
-   * `opening` says which of the two layouts it has: the one with the page, or without.
-   */
-  under(hidden: number, opening: boolean, page: HTMLElement, under: HTMLElement): number
+  /** Where what's under the page is, in px, with `hidden` of the page out of sight (0–1). Without it, that stays where it is. */
+  under?(hidden: number, page: HTMLElement): number
 }
 
-/** The widest a chat's column gets (`--column-max`), and its least margin. */
-const columnMax = 768
-const columnMargin = 20
-
-/** How far the leading edge of the chat's centred column moves as a panel takes room beside it. */
-export function columnShift(whole: number, panel: number): number {
-  const leading = (chat: number) => Math.max(columnMargin, (chat - columnMax) / 2)
-  return Math.max(0, leading(whole) - leading(whole - panel))
-}
-
-/** The Mac's side panel: an ease-out quartic, most of the way in the first frames, then a long settle. */
-export const panelSlide: SlideKind = {
-  duration: 400,
-  easing: 'cubic-bezier(0.25, 1, 0.5, 1)',
-  under(hidden, opening, page, under) {
-    const shift = columnShift(under.parentElement?.clientWidth ?? 0, page.offsetWidth)
-    return opening ? hidden * shift : -(1 - hidden) * shift
-  }
-}
+/** The side panel: an ease-out quartic, most of the way in the first frames. The chat beside it moves by `useColumnGlide`. */
+export const panelSlide: SlideKind = { duration: 240, exit: 180, easing: 'cubic-bezier(0.25, 1, 0.5, 1)' }
 
 /** iPhone's push: the page comes from the trailing edge as the one under it moves a third as far. */
 export const pushSlide: SlideKind = {
-  duration: 420,
+  duration: 240,
+  exit: 200,
   easing: 'cubic-bezier(0.32, 0.72, 0, 1)',
-  under: (hidden, _opening, page) => -(1 - hidden) * 0.3 * page.offsetWidth
+  under: (hidden, page) => -(1 - hidden) * 0.3 * page.offsetWidth
 }
 
 /** Whether a swipe let go here goes back: past halfway, or flicked that way. `speed` is px/ms. */
@@ -72,9 +55,10 @@ const translate = (x: number | string) => `translateX(${typeof x === 'number' ? 
 
 /**
  * Slides `open` (a page's key, or null for none) in and out. `slidesBetween`: going straight from one
- * page to another pushes the new one; otherwise it takes the other's place where that is.
+ * page to another pushes the new one; otherwise it takes the other's place where that is. `still`:
+ * pages are simply there or not, as on a wide page.
  */
-export function useSlide(open: string | null, kind: SlideKind, { slidesBetween, onBack }: { slidesBetween: boolean; onBack: () => void }): Slide {
+export function useSlide(open: string | null, kind: SlideKind, { slidesBetween, still = false, onBack }: { slidesBetween: boolean; still?: boolean; onBack: () => void }): Slide {
   const [last, setLast] = useState(open)
   const [settled, setSettled] = useState(open)
   const [dragging, setDragging] = useState(false)
@@ -115,14 +99,15 @@ export function useSlide(open: string | null, kind: SlideKind, { slidesBetween, 
         return
       }
       const end = opening ? 0 : 1
-      const timing = { duration: kind.duration, easing: kind.easing }
+      const timing = { duration: opening ? kind.duration : kind.exit, easing: kind.easing }
       moving.current = element
       // Going away, it stays out of sight until React takes it down.
       const main = element.animate([{ transform: translate(`${start * 100}%`) }, { transform: translate(`${end * 100}%`) }], { ...timing, fill: opening ? 'none' : 'forwards' })
       animations.current = [main]
       const beside = under.current
-      if (beside) {
-        const x = (hidden: number) => translate(kind.under(hidden, opening, element, beside))
+      const moved = kind.under
+      if (beside && moved) {
+        const x = (hidden: number) => translate(moved(hidden, element))
         animations.current.push(beside.animate([{ transform: x(start) }, { transform: x(end) }], timing))
       }
       main.onfinish = () => {
@@ -138,7 +123,12 @@ export function useSlide(open: string | null, kind: SlideKind, { slidesBetween, 
     if (before === open) return
     was.current = open
     setDragging(false)
-    if (open === null) {
+    if (still) {
+      letGo()
+      moving.current = null
+      setLast(open)
+      setSettled(open)
+    } else if (open === null) {
       slide(hiddenNow(0), false, () => {
         setLast(null)
         setSettled(null)
@@ -149,7 +139,17 @@ export function useSlide(open: string | null, kind: SlideKind, { slidesBetween, 
     } else {
       slide(hiddenNow(1), true, () => setSettled(open))
     }
-  }, [open, slidesBetween, slide, hiddenNow])
+  }, [open, slidesBetween, still, slide, hiddenNow, letGo])
+
+  // The window grew or shrank past the phone's width in the middle of a slide: it ends there.
+  useLayoutEffect(() => {
+    if (!still) return
+    letGo()
+    moving.current = null
+    setDragging(false)
+    setLast(was.current)
+    setSettled(was.current)
+  }, [still, letGo])
 
   useEffect(() => () => clearTimeout(waiting.current), [])
 
@@ -186,9 +186,9 @@ export function useSlide(open: string | null, kind: SlideKind, { slidesBetween, 
     if (!element) return
     const hidden = Math.min(1, Math.max(0, wanted))
     element.style.transform = translate(`${hidden * 100}%`)
-    if (under.current) under.current.style.transform = translate(kind.under(hidden, true, element, under.current))
+    if (under.current && kind.under) under.current.style.transform = translate(kind.under(hidden, element))
   }
 
-  const shown = open ?? last
+  const shown = still ? open : (open ?? last)
   return { shown, leaving: open === null && shown !== null, covers: open !== null && settled === open && !dragging, page, under, swipe }
 }

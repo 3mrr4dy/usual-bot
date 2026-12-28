@@ -11,6 +11,7 @@
 import { type CollisionDetection, DndContext, type DragEndEvent, type DragOverEvent, DragOverlay, PointerSensor, pointerWithin, useDroppable, useSensor, useSensors } from '@dnd-kit/core'
 import { ArrowDown, ArrowUp, Pencil, Trash2 } from 'lucide-react'
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { toast } from 'sonner'
 import { describeError } from '@/gateway/errors'
 import { ContactAvatar } from '@/components/avatar/AgentAvatar'
@@ -30,6 +31,8 @@ import { contactMatches, neighbour } from '@/features/sidebar/chatOrder'
 import { ContactRow, type RowLayout } from '@/features/sidebar/ContactRow'
 import { drop, dropTarget, type DropTarget, type Over, sameTarget } from '@/features/sidebar/dropRules'
 import { useSlidingSelection } from '@/features/sidebar/SelectionPlate'
+import { playOrder, takeOrder } from '@/features/sidebar/sidebarMotion'
+import { Snapshot } from '@/features/sidebar/Snapshot'
 import { PinnedTiles } from '@/features/sidebar/PinnedTiles'
 import { rowMenuEntries } from '@/features/sidebar/rowMenu'
 import { SectionHeader, SectionNameField } from '@/features/sidebar/SectionHeader'
@@ -259,7 +262,7 @@ export function ContactList({ gateway, layout, query, selected, onOpen: open, on
     return <p className={cn('px-4 py-6 text-center text-[13px] text-secondary-ink', layout === 'phone' && 'text-[15px]')}>No chats match “{query.trim()}”</p>
   }
 
-  const waiting = searching ? null : <WaitingEntryRow gateway={gateway} layout={layout} openChat={onOpen} />
+  const waiting = searching ? null : <WaitingEntryRow gateway={gateway} layout={layout} list={listElement} openChat={onOpen} />
   if (filtering && !kept.length) {
     return (
       <>
@@ -271,15 +274,17 @@ export function ContactList({ gateway, layout, query, selected, onOpen: open, on
 
   const snoozedBlock: SidebarBlock = { id: 'snoozed', section: null, contacts: snoozed, isPinned: false, needsYou: false, unreadCount: snoozed.reduce((total, contact) => total + contact.unreadCount, 0), hasMarkedUnread: snoozed.some((contact) => contact.isMarkedUnread === true) }
   const pill = jump && (
-    <div className={cn('pointer-events-none sticky z-10 flex justify-center py-2.5', jump.isBelow ? 'bottom-0' : 'top-0')}>
+    <div className={cn('pointer-events-none sticky z-10 flex justify-center py-1.5', jump.isBelow ? 'bottom-5' : 'top-5')}>
       <UnreadPill jump={jump} compact={layout === 'rail'} onClick={() => scrollTo(jump.target)} />
     </div>
   )
 
   const list = (
-    <div ref={setListElement} onKeyDown={moveSelection} className={cn('isolate flex flex-col', layout === 'phone' ? 'pb-2' : layout === 'rail' ? 'gap-1 px-1.5 py-1.5' : 'gap-1 px-2.5 py-1.5')}>
+    <div ref={setListElement} onKeyDown={moveSelection} className={cn('isolate flex flex-col', layout === 'phone' ? 'pb-2' : layout === 'rail' ? 'gap-1 px-1.5 pt-3 pb-1.5' : 'gap-1 px-2.5 py-1.5')}>
+      {/* What's on show and where, so a chat that moves glides; another list or a search starts afresh. */}
+      <Snapshot key={`${gateway.id} ${layout} ${searching}`} stamp={[...visible.map((block) => block.id), ...shownIds, showsSnoozed].join(' ')} take={() => takeOrder(listElement)} play={(before) => !searching && playOrder(listElement, before)} />
       {jump && !jump.isBelow && pill}
-      {waiting && <div className={layout === 'phone' ? undefined : 'pb-1'}>{waiting}</div>}
+      {waiting}
       {filtering && layout !== 'rail' && <UnreadFilterBar phone={layout === 'phone'} />}
       {visible.map((block, index) => (
         <Block
@@ -308,7 +313,8 @@ export function ContactList({ gateway, layout, query, selected, onOpen: open, on
           ) : (
             <>
               {showsHeadings && !block.isPinned && heading(block)}
-              {layout === 'rail' && index > 0 && <hr className="mx-3 my-1 border-border" />}
+              {/* One line, between the pinned chats and the rest. */}
+              {layout === 'rail' && index === 1 && visible[0].isPinned && <hr data-words="" className="mx-auto my-3 w-[54px] border-border" />}
               {!isFolded(block) &&
                 (showsHeadings && !block.contacts.length ? (
                   <p className={cn('text-secondary-ink', layout === 'phone' ? 'px-4 py-2 text-[15px]' : 'px-2.5 py-2 text-[13px]')}>
@@ -346,7 +352,17 @@ export function ContactList({ gateway, layout, query, selected, onOpen: open, on
           }}
         >
           {list}
-          <DragOverlay dropAnimation={null}>{dragged ? <ContactAvatar contact={dragged} members={membersOf(dragged)} size={32} showsStatus={false} /> : null}</DragOverlay>
+          {/* On the page itself: the list's fade would cut it off. */}
+          {createPortal(
+            <DragOverlay dropAnimation={null} className="cursor-grabbing">
+              {dragged ? (
+                <span className="inline-flex drop-shadow-lg motion-safe:animate-in motion-safe:duration-150 motion-safe:zoom-in-90">
+                  <ContactAvatar contact={dragged} members={membersOf(dragged)} size={35} showsStatus={false} />
+                </span>
+              ) : null}
+            </DragOverlay>,
+            document.body
+          )}
         </DndContext>
       ) : (
         list
@@ -393,7 +409,7 @@ function Block({
 }) {
   const { setNodeRef } = useDroppable({ id: `block:${id}`, disabled: !enabled })
   return (
-    <div ref={setNodeRef} className={cn('flex flex-col rounded-[12px]', spaced && 'gap-1', highlighted && 'bg-selection', className)}>
+    <div ref={setNodeRef} className={cn('flex flex-col rounded-[12px]', spaced && 'gap-1', 'motion-safe:transition-colors motion-safe:duration-150', highlighted && 'bg-selection/70', className)}>
       {children}
     </div>
   )

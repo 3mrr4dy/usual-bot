@@ -13,7 +13,7 @@ import type { GatewayEvent } from '@vendor/hermes/gateway-events'
 import { atlasChat, dated, diskTurn, forgeChat, heldQueueChat, heldQueueMessages, ledgerEarlier, opsChat, pricingReply, voiceMemoTurn, homeChats } from '@/demo/chatScenes'
 import { addDemoSources, richRepliesTurn, tappableTextTurn } from '@/demo/richReplies'
 import { demoDocuments, demoMedia } from '@/demo/media'
-import { picturesTurn } from '@/demo/pictures'
+import { launchFilesTurn, picturesTurn } from '@/demo/pictures'
 import { demoProviders } from '@/demo/profileUsage'
 import { demoRoomFiles, keepDemoRoomFiles } from '@/demo/roomFiles'
 import { type DemoContext, registerDemo, transformDemoHistory } from '@/demo/registry'
@@ -240,7 +240,8 @@ function showWork(model: GatewayModel, context: DemoContext) {
 
   // Scribe's and Tutor's chats are long real ones, anonymized.
   const scribe = thread('scribe')
-  showChat(scribe, dated([{ role: 'assistant', text: 'Two headline options for the launch post', reactions: [] }], ago(95), ago(95)), undefined, { name: 'scribe', end: ago(100) })
+  // Pictures and files both ways, one of them gone (pictures.ts).
+  showChat(scribe, [...dated(launchFilesTurn, ago(99), ago(96)), ...dated([{ role: 'assistant', text: 'Two headline options for the launch post', reactions: [] }], ago(95), ago(95))], undefined, { name: 'scribe', end: ago(100) })
   scribe.questions = [
     {
       id: 'demo-question',

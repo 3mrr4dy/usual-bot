@@ -97,6 +97,13 @@ export function isFallback(payload: unknown): boolean {
   return /model fallback|provider fallback|switched to fallback|switching to fallback/i.test(str(field(payload, 'text')) ?? '')
 }
 
+/** Only the newest line shows, and only its start fits. Cut from its end: cut from its start, a long one would say something else with each word. */
+function keptReasoning(text: string): string {
+  if (text.length <= 600) return text
+  const line = text.slice(text.trimEnd().lastIndexOf('\n') + 1)
+  return line.length <= 600 ? line : line.slice(0, 599) + (line.endsWith('\n') ? '\n' : '')
+}
+
 export class LiveActivity {
   todos: Todo[] = []
   helpers: Helper[] = []
@@ -153,7 +160,7 @@ export class LiveActivity {
         break
       }
       case 'reasoning.delta':
-        this.reasoning = (this.reasoning + (str(field(payload, 'text')) ?? '')).slice(-600)
+        this.reasoning = keptReasoning(this.reasoning + (str(field(payload, 'text')) ?? ''))
         break
       case 'todo.updated':
         this.restoreTodos(payload)

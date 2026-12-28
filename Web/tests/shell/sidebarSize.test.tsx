@@ -41,11 +41,11 @@ it('keeps the saved width through a collapse and a reload', () => {
   open()
   expect(size.width).toBe(340)
   act(() => size.toggle())
-  expect(size.width).toBe(88)
+  expect(size.width).toBe(87)
   act(() => root.unmount())
 
   open()
-  expect(size.width).toBe(88)
+  expect(size.width).toBe(87)
   act(() => size.toggle())
   expect(size.width).toBe(340)
 })
@@ -54,7 +54,7 @@ it('leaves the saved width alone when the window has no room to expand', () => {
   storeWidth(340)
   window.innerWidth = 500
   open()
-  expect(size).toMatchObject({ width: 88, canLeaveRail: false })
+  expect(size).toMatchObject({ width: 87, canLeaveRail: false })
   act(() => size.toggle())
   act(() => {
     window.innerWidth = 1200

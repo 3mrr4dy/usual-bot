@@ -7,25 +7,30 @@
  * typed `application/octet-stream`, which a browser would only offer to save. Anything else is a
  * file to download.
  */
-import { Download, FileText, FileImage, FileAudio, FileVideo, File as FileIcon, LoaderCircle, RotateCw, X } from 'lucide-react'
+import { ArrowUpRight, Download, LoaderCircle, RotateCw, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Streamdown } from 'streamdown'
 import { Button } from '@/components/ui/button'
 import { CodeView } from '@/features/files/CodeView'
 import { fileKind, type FileKind } from '@/features/files/fileKind'
+import { fileLook } from '@/features/files/fileLook'
+import { FileName } from '@/features/files/FileName'
 import { loadFile, type ViewedFile } from '@/features/files/fileSource'
 import { describeError } from '@/gateway/errors'
+import { cn } from '@/lib/utils'
+import { byteCount, shownFileName } from '@/model/chat/pastedText'
 import { profileOf } from '@/model/contact'
 import { useGateway } from '@/model/react'
 
 /** Text past this shows its start, with a note: a browser can't lay out a gigabyte log. */
 const textLimit = 2 * 1024 * 1024
 
-type Phase = { kind: 'loading' } | { kind: 'ready'; url: string; text: string | null; cut: boolean } | { kind: 'failed'; message: string }
+type Phase = { kind: 'loading' } | { kind: 'ready'; url: string; text: string | null; cut: boolean; size: number } | { kind: 'failed'; message: string }
 
-const icons: Record<FileKind, typeof FileIcon> = { image: FileImage, pdf: FileText, markdown: FileText, text: FileText, audio: FileAudio, video: FileVideo, other: FileIcon }
+/** What a browser tab shows by itself, so it can have the whole window; the rest would only be downloaded again. */
+const opensInTab = new Set<FileKind>(['pdf', 'image', 'text', 'video'])
 
-export function FileViewer(props: { gatewayId: string; file: ViewedFile; onClose: () => void; contactId?: string | null }) {
+export function FileViewer(props: { gatewayId: string; file: ViewedFile; onClose: () => void; contactId?: string | null; /** Whose files its path names, where that isn't the chat's Bot. */ profile?: string | null }) {
   const { gatewayId, file, onClose } = props
   const gateway = useGateway(gatewayId)
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' })
@@ -34,7 +39,7 @@ export function FileViewer(props: { gatewayId: string; file: ViewedFile; onClose
   // Whose files a gateway path names: the chat's Bot, or the gateway's own in a room.
   const contactId = props.contactId === undefined ? (gateway?.visibleContactId ?? null) : props.contactId
   const contact = contactId ? (gateway?.contact(contactId) ?? null) : null
-  const profile = contact && contact.kind === 'agent' ? profileOf(contact) : null
+  const profile = props.profile ?? (contact && contact.kind === 'agent' ? profileOf(contact) : null)
   const sessionId = contact?.chatId ?? null
   const isDemo = gateway?.isDemo ?? false
   const key = useMemo(() => [file.path, file.url, file.name, profile, attempt].join('\u0000'), [file.path, file.url, file.name, profile, attempt])
@@ -53,7 +58,7 @@ export function FileViewer(props: { gatewayId: string; file: ViewedFile; onClose
         }
         if (controller.signal.aborted) return
         url = URL.createObjectURL(blob)
-        setPhase({ kind: 'ready', url, text, cut })
+        setPhase({ kind: 'ready', url, text, cut, size: blob.size })
       },
       (error: unknown) => {
         if (!controller.signal.aborted) setPhase({ kind: 'failed', message: describeError(error) })
@@ -67,14 +72,25 @@ export function FileViewer(props: { gatewayId: string; file: ViewedFile; onClose
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gatewayId, key, isDemo])
 
-  const Icon = icons[kind]
+  const { Icon, tone, word } = fileLook(file.name)
+  const title = shownFileName(file.name)
   return (
     <section aria-label={file.name} className="flex h-full min-h-0 flex-col bg-pane" data-slot="file-viewer">
-      <header className="flex min-h-12 items-center gap-2 border-b border-border py-1.5 pr-2 pl-4">
-        <Icon className="size-4 shrink-0 text-secondary-ink" aria-hidden="true" />
-        <h2 className="min-w-0 flex-1 truncate text-[14px] font-semibold text-ink" title={file.name}>
-          {file.name}
-        </h2>
+      <header className="flex min-h-12 items-center gap-2 border-b border-border py-1.5 pr-2 pl-3.5">
+        <Icon className={cn('size-[18px] shrink-0', tone)} strokeWidth={1.75} aria-hidden="true" />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <h2 className="min-w-0 text-[14px] leading-[18px] font-semibold text-ink">
+            <FileName name={title} />
+          </h2>
+          <span className="truncate text-[12px] leading-4 text-secondary-ink tabular-nums">{phase.kind === 'ready' ? `${word} · ${byteCount(phase.size)}` : word}</span>
+        </div>
+        {phase.kind === 'ready' && opensInTab.has(kind) && (
+          <Button asChild variant="ghost" size="icon-sm">
+            <a href={phase.url} target="_blank" rel="noopener" aria-label={`Open ${title} in a new tab`} title="Open in a new tab">
+              <ArrowUpRight aria-hidden="true" />
+            </a>
+          </Button>
+        )}
         {phase.kind === 'ready' && (
           <Button asChild variant="ghost" size="icon-sm">
             <a href={phase.url} download={file.name} aria-label={`Download ${file.name}`} title={`Download ${file.name}`}>

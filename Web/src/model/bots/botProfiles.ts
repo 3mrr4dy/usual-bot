@@ -47,6 +47,23 @@ export const BotProfiles = {
     await BotMetaWrite.setPictureKind(rpc, profile, false)
   },
 
+  /** What the Bot is for. `''` clears it. */
+  async setDescription(rpc: RPC, profile: string, description: string) {
+    await configure(rpc, profile, 'description', description)
+  },
+
+  /** The profile's SOUL.md. */
+  async instructions(rpc: RPC, profile: string): Promise<string> {
+    const result = await rpc.request<{ soul?: unknown }>('profiles.describe', { name: profile })
+    // Without it there's no telling an empty file from one that wasn't sent, and saving would replace it.
+    if (typeof result?.soul !== 'string') throw new Error('The gateway didn’t send them. Update Hermes and try again.')
+    return result.soul
+  },
+
+  async setInstructions(rpc: RPC, profile: string, text: string) {
+    await configure(rpc, profile, 'soul', text)
+  },
+
   /**
    * Deletes the profile and everything in its folder. Hermes stops the Bot's gateway first, which can
    * take ten seconds, then removes the folder. "Settlement pending" still answers ok: the folder is
@@ -55,6 +72,12 @@ export const BotProfiles = {
   async delete(http: GatewayHTTP, profile: string) {
     await http(`/api/profiles/${escapePart(profile)}`, { method: 'DELETE' })
   }
+}
+
+/** One section of `profiles.configure`, which answers for each section it was sent. */
+async function configure(rpc: RPC, profile: string, section: 'soul' | 'description', value: string) {
+  const result = await rpc.request<{ applied?: Record<string, unknown> }>('profiles.configure', { name: profile, [section]: value })
+  if (result?.applied?.[section] !== true) throw new Error('The gateway didn’t save it. Update Hermes and try again.')
 }
 
 /** The official app's starting SOUL.md (`composeSoul` with no SOUL of its own), less the messaging section the gateway now adds by itself (`bot_mode_protocol`). */

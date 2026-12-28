@@ -8,7 +8,7 @@ import './avatar.css'
 
 /** Marked unread, which has no count: Hermes keeps only that it's unread, not how much. */
 export function UnreadDot({ ringed = false }: { ringed?: boolean }) {
-  return <span role="img" aria-label="Unread" className={cn('inline-block size-3 shrink-0 rounded-full bg-primary', ringed && 'border-2 border-window')} />
+  return <span role="img" aria-label="Unread" className={cn('inline-block shrink-0 rounded-full bg-primary', ringed ? 'size-3 border-2 border-window' : 'size-2')} />
 }
 
 /** A Bot is waiting on you. A dot, so the preview keeps its room. */
@@ -38,7 +38,7 @@ export function AvatarBadge({ contact }: { contact: Contact }) {
       <span className="relative inline-flex">
         {contact.activity === 'working' && <span className="working-pulse bg-online" />}
         <span className="relative inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-window bg-primary px-1 text-[10.5px] leading-none font-semibold text-primary-foreground tabular-nums">
-          {contact.unreadCount}
+          {contact.unreadCount > 99 ? '99+' : contact.unreadCount}
         </span>
       </span>
     )
@@ -48,16 +48,20 @@ export function AvatarBadge({ contact }: { contact: Contact }) {
   return null
 }
 
-/** A dot for "needs you", or else the unread count, or a plain dot for a chat marked unread: on a row, and on a folded section for the rows it hides. */
-export function ContactIndicator({ needsYou, unreadCount, isMarkedUnread = false }: { needsYou: boolean; unreadCount: number; isMarkedUnread?: boolean }) {
+/** A dot for "needs you", or else the unread count, or a plain dot for a chat marked unread: on a row, and on a folded section for the rows it hides. `quiet` is a muted chat's: it counts without calling. */
+export function ContactIndicator({ needsYou, unreadCount, isMarkedUnread = false, quiet = false }: { needsYou: boolean; unreadCount: number; isMarkedUnread?: boolean; quiet?: boolean }) {
   if (needsYou) return <NeedsYouDot />
   if (unreadCount > 0) {
     return (
       <span
         aria-label={`${unreadCount} unread`}
-        className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-[11.5px] leading-none font-semibold text-primary-foreground tabular-nums"
+        role="img"
+        className={cn(
+          'inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full px-[5px] text-[11px] leading-none font-semibold tabular-nums',
+          quiet ? 'bg-ink/15 text-secondary-ink' : 'bg-primary text-primary-foreground'
+        )}
       >
-        {unreadCount}
+        {unreadCount > 99 ? '99+' : unreadCount}
       </span>
     )
   }

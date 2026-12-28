@@ -1,6 +1,7 @@
 /** Port of UsualUI/Thread/ActivitySummary.swift. */
 import type { LucideIcon } from 'lucide-react'
-import { CircleX, FileText, Globe, Pencil, Search, SquareTerminal, Wrench } from 'lucide-react'
+import { FileText, Globe, Pencil, Search, SquareTerminal, Wrench } from 'lucide-react'
+import { shownSeconds } from '@/model/chat/replyTime'
 import type { ToolStep } from '@/model/chat/transcriptItem'
 
 /** Words for a run of tool calls: "Hermes read 2 files, edited 1 and ran 3 commands · 48s". */
@@ -59,9 +60,8 @@ export function verb(tool: string): string {
   return kind === 'other' ? (otherVerbs[tool] ?? tool.replaceAll('_', ' ')) : kind
 }
 
-/** The icon before a run of steps: what kind of work it was, or that some of it failed. */
+/** The icon before a run of steps: what kind of work it was. One that failed on the way is said in words: the run went on. */
 export function symbol(steps: readonly ToolStep[]): LucideIcon {
-  if (steps.some((step) => step.state === 'failed')) return CircleX
   const kinds = new Set(steps.map((step) => category(step.name)))
   if (kinds.size !== 1) return Wrench
   const icons: Record<Category, LucideIcon> = { read: FileText, edit: Pencil, run: SquareTerminal, search: Search, web: Globe, other: Wrench }
@@ -86,14 +86,16 @@ export function doing(tool: string): string {
   }
 }
 
-/** What the Bot is doing right now, while a step runs. */
-export function current(steps: readonly ToolStep[]): string | null {
-  const step = steps.findLast((item) => item.state === 'running')
-  if (!step) return null
-  return [doing(step.name), step.progress].filter(Boolean).join(' · ')
+/** What a running step works on, in a few words: a file by its name, a command by its first line. */
+export function stepTarget(step: ToolStep): string | undefined {
+  const line = step.context.trim().split('\n')[0]
+  const kind = category(step.name)
+  const file = kind === 'read' || kind === 'edit' ? line.replace(/\/+$/, '').split('/').pop() : line
+  return file || undefined
 }
 
-export function activityLine(steps: readonly ToolStep[], agent: string): string {
+/** `took`: how long the whole reply took (seconds), which says more than its steps' own times together. */
+export function activityLine(steps: readonly ToolStep[], agent: string, took?: number): string {
   const counts = new Map<Category, number>()
   for (const step of steps) counts.set(category(step.name), (counts.get(category(step.name)) ?? 0) + 1)
   const pieces = categories.flatMap((kind) => {
@@ -101,10 +103,8 @@ export function activityLine(steps: readonly ToolStep[], agent: string): string 
     return count === undefined ? [] : [phrase(kind, count, counts.size > 1)]
   })
   let line = `${agent} ${joined(pieces)}`
-  const seconds = steps.reduce((total, step) => total + (step.duration ?? 0), 0)
+  const seconds = took ?? steps.reduce((total, step) => total + (step.duration ?? 0), 0)
   if (seconds >= 1) line += ' · ' + duration(seconds)
-  const failed = steps.filter((step) => step.state === 'failed').length
-  if (failed > 0) line += ` · ${failed} failed`
   return line
 }
 
@@ -133,6 +133,5 @@ function joined(pieces: string[]): string {
 }
 
 export function duration(seconds: number): string {
-  const total = Math.round(seconds)
-  return total < 60 ? `${total}s` : `${Math.floor(total / 60)}m ${total % 60}s`
+  return shownSeconds(Math.round(seconds))
 }

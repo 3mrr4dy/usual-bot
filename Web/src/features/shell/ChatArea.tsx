@@ -15,10 +15,11 @@ import { ChatHeader } from '@/features/shell/ChatHeader'
 import { useShellNavigation, useShellRoute } from '@/features/shell/navigation'
 import { routeHasPanel } from '@/features/shell/routes'
 import { useShell } from '@/features/shell/ShellContext'
-import { overlaySlide, panelFit, type PanelSpec, PhonePage, profilePanel, roomPanel, SidePanel } from '@/features/shell/SidePanel'
+import { panelFit, type PanelSpec, PhonePage, profilePanel, roomPanel, SidePanel } from '@/features/shell/SidePanel'
 import { ProfilePanel } from '@/features/profile/ProfilePanel'
 import { RoomInfoPanel } from '@/features/rooms/RoomInfoPanel'
 import { RoomPane } from '@/features/rooms/RoomPane'
+import { useColumnGlide } from '@/features/shell/columnGlide'
 import { panelSlide, pushSlide, useSlide } from '@/features/shell/slide'
 import { useWindowWidth } from '@/features/sidebar/useSidebarSize'
 import { FindingNotice } from '@/features/search/FindingNotice'
@@ -49,12 +50,14 @@ export function ChatArea({ gateway, contactId, panelWidth, setPanelWidth }: { ga
   // Where the window has no room for both, the panel lies over the chat, which waits under it.
   const over = !shell.isPhone && panelFit(spec, panelWidth, windowWidth).over
   const covered = over && panelShown
-  const slide = useSlide(panelShown ? contactId : null, shell.isPhone ? pushSlide : over ? overlaySlide : panelSlide, { slidesBetween: false, onBack: () => navigation.closeDetails() })
+  const slide = useSlide(panelShown ? contactId : null, shell.isPhone ? pushSlide : panelSlide, { slidesBetween: false, onBack: () => navigation.closeDetails() })
   // Sliding away, the panel keeps the page and width it had: the address and the shell have moved on.
   const [held, setHeld] = useState({ location, width: panelWidth })
   if (panelShown && (held.location !== location || held.width !== panelWidth)) setHeld({ location, width: panelWidth })
 
   const { page, under } = slide
+  // Over the chat, the panel leaves its width alone; on a phone each is a page.
+  useColumnGlide(under, shell.isPhone ? null : `${panelShown && !over}|${shell.isRail}`)
   // The panel over the chat takes the keyboard from it. This comes before the chat turns inert in
   // the browser's eyes, so what had focus is still known.
   useLayoutEffect(() => {
@@ -85,7 +88,7 @@ export function ChatArea({ gateway, contactId, panelWidth, setPanelWidth }: { ga
   const swipe = route.kind === 'chat' && route.profilePage ? null : slide.swipe
 
   // The conversation scrolls behind the name, except during a call, whose bar sits between them.
-  const underHeader = !shell.isPhone && shell.calling !== contact.id
+  const underHeader = shell.calling !== contact.id
 
   return (
     <div className="relative flex h-full min-w-0 flex-1 overflow-clip bg-pane">
@@ -99,7 +102,7 @@ export function ChatArea({ gateway, contactId, panelWidth, setPanelWidth }: { ga
         {/* Leave room for a wrapped search result, even with a card or a failed send at the top. */}
         <FindingNotice gatewayId={gateway.id} contactId={contact.id} />
         <div className="relative min-h-0 flex-1">
-          <div key={contact.id} className={shell.isPhone ? 'h-full' : 'chat-arrive h-full'}>
+          <div key={contact.id} className="h-full">
             {roomId ? <RoomPane gatewayId={gateway.id} roomId={roomId} /> : <ThreadPane gatewayId={gateway.id} contactId={contact.id} />}
           </div>
         </div>

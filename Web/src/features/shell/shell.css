@@ -21,7 +21,7 @@
 }
 
 .panel-slide-in {
-  animation: usual-panel-in 0.4s cubic-bezier(0.25, 1, 0.5, 1);
+  animation: usual-panel-in 0.24s cubic-bezier(0.25, 1, 0.5, 1);
 }
 
 /* The chat under a panel that has no room beside it. It fades as the panel slides. */
@@ -33,7 +33,7 @@
 
 .panel-backdrop {
   background: rgb(0 0 0 / 0.22);
-  animation: usual-backdrop-in 0.4s cubic-bezier(0.25, 1, 0.5, 1);
+  animation: usual-backdrop-in 0.24s cubic-bezier(0.25, 1, 0.5, 1);
 }
 
 /* On its way out it takes no clicks: the chat is live again. */
@@ -41,7 +41,7 @@
   opacity: 0;
   pointer-events: none;
   animation: none;
-  transition: opacity 0.4s cubic-bezier(0.25, 1, 0.5, 1);
+  transition: opacity 0.18s cubic-bezier(0.25, 1, 0.5, 1);
 }
 
 /* An overlay (Settings, a Bot's computer) fades and rises a little. */
@@ -73,7 +73,7 @@
 }
 
 .push-in {
-  animation: usual-push-in 0.25s cubic-bezier(0.25, 1, 0.5, 1);
+  animation: usual-push-in 0.24s cubic-bezier(0.25, 1, 0.5, 1);
 }
 
 /* A pushed page's edge over the one it slides across. */
@@ -81,24 +81,35 @@
   box-shadow: 0 0 24px rgb(0 0 0 / 0.16);
 }
 
-/* Another chat on a wide page is there at once, as on the Mac; its messages only settle in. */
-@keyframes usual-chat-arrive {
-  from {
-    opacity: 0.4;
-  }
-}
-
-.chat-arrive {
-  animation: usual-chat-arrive 0.12s ease-out;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .chat-arrive,
   .panel-slide-in,
   .panel-backdrop,
   .overlay-in,
   .push-in {
     animation: none;
     transition: none;
+  }
+}
+
+/* A chat that takes longer than a moment to load (ChatSkeleton): it waits before it shows. */
+@keyframes usual-skeleton-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes usual-skeleton-breathe {
+  50% {
+    opacity: 0.55;
+  }
+}
+.chat-skeleton {
+  animation:
+    usual-skeleton-in 0.2s ease-out 0.4s backwards,
+    usual-skeleton-breathe 1.8s ease-in-out 0.6s infinite;
+}
+/* Its wait still holds: only the fade and the breathing go. */
+@media (prefers-reduced-motion: reduce) {
+  .chat-skeleton {
+    animation: usual-skeleton-in 0s step-end 0.4s backwards;
   }
 }

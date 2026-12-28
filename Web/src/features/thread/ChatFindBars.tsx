@@ -1,18 +1,16 @@
 /**
  * Port of UsualUI/Thread/ChatFindBars.swift and ChatFinder.swift's `FindMark`: what sits under the
- * chat's name, over the conversation: the find bar, the way back from a quote, a note that a jump
- * couldn't happen, and the pinned messages. Chats and rooms alike.
+ * chat's name: the find bar, the way back from a quote, or a note that a jump couldn't happen, one
+ * at a time. The conversation starts and fades below it (`--chat-bars`, chatHeader.css), so it
+ * covers no words. Chats and rooms alike; the pinned messages are in the bar (PinnedMessages.tsx).
  */
-import { ChevronDown, ChevronUp, CornerLeftDown, Pin, PinOff, Search, X } from 'lucide-react'
-import { useEffect, useRef, useSyncExternalStore } from 'react'
-import { announce } from '@/components/announce'
+import { ChevronDown, ChevronUp, CornerLeftDown, Search, X } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import { IconButton } from '@/components/IconButton'
 import { type ChatFinder, useChatFinder } from '@/features/thread/chatFinder'
-import { chatKeeps } from '@/model/chat/chatKeeps'
-import type { PinnedMessage } from '@/model/chat/pinnedMessage'
-import type { GatewayModel } from '@/model/gateway/GatewayModel'
 import { textDirection } from '@/lib/bidi'
 import { useModel } from '@/model/observable'
+import '@/components/stateMotion.css'
 
 /** A bar in the margin beside a message Find matched: solid for the one shown, paler for the rest. Its own component, so a new query redraws these and not the messages. */
 export function FindMarkBar({ item }: { item: number }) {
@@ -29,42 +27,41 @@ export function FindMarkBar({ item }: { item: number }) {
 
 const noSubscribe = () => () => undefined
 
-export function ChatFindingBars({ gateway, contactId, isRoom }: { gateway: GatewayModel; contactId: string; isRoom: boolean }) {
+export function ChatFindingBars({ isRoom }: { isRoom: boolean }) {
   const finder = useModel(useChatFinder())
-  const keeps = useModel(chatKeeps(gateway))
-  const pins = keeps.pins(contactId)
-  const pinCount = pins.length
-  useEffect(() => {
-    finder?.resetPinShown()
-  }, [finder, pinCount])
-  if (!finder) return null
-  const shown = finder.isFinding || finder.back !== null || finder.notice !== null || pins.length > 0
-  if (!shown) return null
+  const anchor = useRef<HTMLSpanElement>(null)
+  const partial = !!finder?.isFinding && !finder.hasAll()
+  const lines = !finder ? 0 : partial ? 2 : finder.isFinding || finder.notice || finder.back !== null ? 1 : 0
+  const room = useRef(0)
+
+  // The conversation gets that much more room above it: what you were reading stays where it is.
+  useLayoutEffect(() => {
+    const log = anchor.current?.parentElement?.querySelector('[role="log"]')
+    if (!log) return
+    const now = parseFloat(getComputedStyle(log).scrollPaddingTop) || 0
+    if (room.current && log.scrollTop > 0) log.scrollTop += now - room.current
+    room.current = now
+  }, [lines])
+
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-1.5 z-10 flex justify-center px-5 max-[699.98px]:px-3">
-      <div className="flex w-full max-w-[560px] flex-col items-center gap-1.5">
-        {finder.isFinding && <FindBar finder={finder} isRoom={isRoom} partial={!finder.hasAll()} />}
-        {finder.back !== null && <BackFromQuote finder={finder} />}
-        {finder.notice && (
-          <p role="status" className="overlay-in pointer-events-auto rounded-full bg-floating px-3 py-1.5 text-[12.5px] text-secondary-ink shadow-float">
-            {finder.notice}
-          </p>
-        )}
-        {pins.length > 0 && (
-          <PinnedBar
-            finder={finder}
-            pins={pins}
-            unpin={(pin) => {
-              keeps.setPins(
-                contactId,
-                keeps.pins(contactId).filter((other) => other !== pin)
-              )
-              announce('Unpinned')
-            }}
-          />
-        )}
-      </div>
-    </div>
+    <>
+      <span ref={anchor} hidden />
+      {finder && lines > 0 && (
+        <div data-chat-bars={lines} className="pointer-events-none absolute inset-x-0 top-1 z-10 flex justify-center px-5 max-[699.98px]:px-3">
+          <div className="flex w-full max-w-[480px] flex-col items-center">
+            {finder.isFinding ? (
+              <FindBar finder={finder} isRoom={isRoom} partial={partial} />
+            ) : finder.notice ? (
+              <p role="status" className="state-in pointer-events-auto max-w-full truncate rounded-full bg-floating px-3 py-1.5 text-[12.5px] text-secondary-ink shadow-float">
+                {finder.notice}
+              </p>
+            ) : (
+              <BackFromQuote finder={finder} />
+            )}
+          </div>
+        </div>
+      )}
+    </>
   )
 }
 
@@ -77,11 +74,22 @@ function FindBar({ finder, isRoom, partial }: { finder: ChatFinder; isRoom: bool
     field.current?.focus()
     field.current?.select()
   }, [requests])
+  // Closed with the keyboard in it, the field gives it back to what had it, or to the conversation.
+  useLayoutEffect(() => {
+    const opener = document.activeElement
+    const bar = field.current?.closest('[role="search"]')
+    const log = bar?.closest('.chat-frame')?.querySelector<HTMLElement>('[role="log"]')
+    return () => {
+      if (!bar?.contains(document.activeElement)) return
+      const back = opener instanceof HTMLElement && opener !== document.body && opener.isConnected ? opener : log
+      back?.focus({ preventScroll: true })
+    }
+  }, [])
   const count = finder.countText
   const none = finder.matches.length === 0
   return (
-    <div role="search" aria-label={title} className="overlay-in pointer-events-auto flex w-full flex-col items-center gap-1">
-      <div className="flex h-[34px] w-full items-center gap-1 rounded-full bg-floating pr-2.5 pl-3 text-[13px] text-ink shadow-float">
+    <div role="search" aria-label={title} className="state-in pointer-events-auto flex w-full flex-col items-center gap-1">
+      <div className="flex h-[34px] w-full items-center gap-1 rounded-full bg-floating pr-2 pl-3 text-[13px] text-ink shadow-float">
         <Search className="size-3.5 shrink-0 text-secondary-ink" aria-hidden="true" />
         <input
           ref={field}
@@ -124,7 +132,7 @@ function FindBar({ finder, isRoom, partial }: { finder: ChatFinder; isRoom: bool
           Done
         </button>
       </div>
-      {partial && <p className="rounded-full bg-floating/90 px-2.5 py-0.5 text-[11.5px] text-secondary-ink">Finds only the messages loaded in this browser.</p>}
+      {partial && <p className="text-[11.5px] leading-[18px] text-secondary-ink">{finder.notice ?? 'Finds only the messages loaded in this browser.'}</p>}
     </div>
   )
 }
@@ -132,7 +140,7 @@ function FindBar({ finder, isRoom, partial }: { finder: ChatFinder; isRoom: bool
 /** After following a quote: back to your message that quoted it, or × to stay. */
 function BackFromQuote({ finder }: { finder: ChatFinder }) {
   return (
-    <div role="group" aria-label={finder.backLabel} className="overlay-in pointer-events-auto flex h-[30px] items-center rounded-full bg-floating text-ink shadow-float">
+    <div role="group" aria-label={finder.backLabel} className="state-in pointer-events-auto flex h-[30px] items-center rounded-full bg-floating text-ink shadow-float">
       <button type="button" onClick={() => finder.goBack()} className="flex h-full cursor-pointer items-center gap-1.5 rounded-l-full pr-1 pl-3 text-[12.5px] font-medium outline-none hover:bg-selection focus-visible:ring-[3px] focus-visible:ring-ring/50">
         <CornerLeftDown className="size-3.5" aria-hidden="true" />
         {finder.backLabel}
@@ -140,36 +148,6 @@ function BackFromQuote({ finder }: { finder: ChatFinder }) {
       <button type="button" aria-label="Stay here" title="Stay here" onClick={() => finder.dropBack()} className="flex h-full cursor-pointer items-center rounded-r-full pr-2.5 pl-1.5 outline-none hover:bg-selection focus-visible:ring-[3px] focus-visible:ring-ring/50">
         <X className="size-3 stroke-[3]" aria-hidden="true" />
       </button>
-    </div>
-  )
-}
-
-/** The messages you pinned in this chat, one at a time, the last pinned first. A click shows it and moves on to the next, so clicking again goes through them all; the pin unpins the one shown. */
-function PinnedBar({ finder, pins, unpin }: { finder: ChatFinder; pins: PinnedMessage[]; unpin: (pin: PinnedMessage) => void }) {
-  const order = [...pins].reverse()
-  const index = Math.min(finder.pinShown, order.length - 1)
-  const pin = order[index]
-  const heading = order.length > 1 ? `Pinned ${index + 1} of ${order.length}` : 'Pinned'
-  return (
-    <div role="group" aria-label={heading} className="overlay-in pointer-events-auto flex w-full items-center gap-1.5 rounded-[14px] bg-floating py-[5px] pr-1.5 pl-3 shadow-float">
-      <button
-        type="button"
-        aria-description={order.length > 1 ? 'Shows it, then the next pin' : 'Shows it in the conversation'}
-        onClick={() => {
-          finder.goToPin(pin)
-          finder.showNextPin(order.length)
-        }}
-        className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-[10px] text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-      >
-        <Pin className="size-3 shrink-0 fill-found-border text-found-border" aria-hidden="true" />
-        <span className="flex min-w-0 flex-col">
-          <span className="text-[11px] font-semibold text-secondary-ink">{heading}</span>
-          <span dir={textDirection(pin.excerpt)} className="truncate text-start text-[12.5px] text-ink">
-            <bdi>{pin.author}</bdi>: {pin.excerpt}
-          </span>
-        </span>
-      </button>
-      <IconButton label="Unpin" icon={PinOff} size={26} look="plain" onClick={() => unpin(pin)} />
     </div>
   )
 }

@@ -1,4 +1,4 @@
-/** Port of UsualUI/Thread/GoalBar.swift's `GoalWording`: what the goal bar says, apart from the view so the words can be checked. */
+/** Port of UsualUI/Thread/GoalBar.swift's `GoalWording`: what the goal's chip and panel say, apart from the view so the words can be checked. */
 import { type Goal, type GoalPhase, goalStopSentence } from '@/model/chat/goal'
 
 export type GoalAction = 'stop' | 'carryOn' | 'clear'
@@ -26,7 +26,7 @@ export function goalTitle(phase: GoalPhase): string {
   }
 }
 
-/** The one button on the closed bar. */
+/** What the goal's main button does. */
 export function mainGoalAction(phase: GoalPhase): GoalAction {
   if (phase === 'working' || phase === 'waiting') return 'stop'
   return phase === 'done' ? 'clear' : 'carryOn'
@@ -41,7 +41,7 @@ function turns(goal: Goal): string {
   return `${goal.turnsUsed} of ${goal.turnsAllowed} turns used`
 }
 
-/** The closed bar for screen readers: state, the goal, and how far along. */
+/** The goal's chip for screen readers: state, the goal, and how far along. */
 export function goalSpoken(goal: Goal, phase: GoalPhase, offline: boolean): string {
   const parts = [`${goalTitle(phase)}: ${goal.text}`]
   if ((phase === 'working' || phase === 'waiting') && goal.turnsAllowed > 0) parts.push(turns(goal))
@@ -49,14 +49,7 @@ export function goalSpoken(goal: Goal, phase: GoalPhase, offline: boolean): stri
   return parts.join('. ')
 }
 
-/** The count beside the closed bar's words. */
-export function goalSideNote(goal: Goal, phase: GoalPhase, offline: boolean): string | null {
-  if (offline) return 'Offline'
-  if ((phase !== 'working' && phase !== 'waiting') || goal.turnsAllowed <= 0) return null
-  return `${goal.turnsUsed} of ${goal.turnsAllowed}`
-}
-
-/** The lines under the goal's words in the open bar: how it stands and why, how far along, what Hermes last made of it, and what else has to hold. */
+/** The lines under the goal's words in its panel: how it stands and why, how far along, what Hermes last made of it, and what else has to hold. */
 export function goalDetails(goal: Goal, phase: GoalPhase, agent: string, offline: boolean): string[] {
   const lines: string[] = []
   switch (phase) {

@@ -11,7 +11,7 @@ import { ContactAvatar } from '@/components/avatar/AgentAvatar'
 import { AvatarBadge } from '@/components/avatar/Badges'
 import type { MenuEntry } from '@/components/menu'
 import { ChatContextMenu, ShortcutHint } from '@/features/sidebar/ChatMenu'
-import { pressedAvatar, pressHandlers } from '@/features/sidebar/ContactRow'
+import { pressHandlers } from '@/features/sidebar/ContactRow'
 import { SelectionPlate } from '@/features/sidebar/SelectionPlate'
 import { rowSpeech } from '@/features/sidebar/speech'
 import type { Contact } from '@/model/contact'
@@ -20,7 +20,7 @@ import { cn } from '@/lib/utils'
 
 /** Grok's sizes: the phone's tiles are much the larger. */
 const sizes = {
-  mac: { avatar: 56, name: 12, gap: 6, minWidth: 76, maxWidth: 94, spacing: 4 },
+  mac: { avatar: 54, name: 12, gap: 6, minWidth: 76, maxWidth: 94, spacing: 4 },
   phone: { avatar: 88, name: 16, gap: 8, minWidth: 104, maxWidth: 140, spacing: 8 }
 } as const
 
@@ -130,7 +130,7 @@ function Tile({
   // On the circle's edge, which is this far in from the avatar's corner.
   const inward = size.avatar * 0.146 - 9
   return (
-    <div ref={drop.setNodeRef} style={{ width }} className="shrink-0">
+    <div ref={drop.setNodeRef} data-place={contact.id} style={{ width }} className="shrink-0">
       <ChatContextMenu entries={menu}>
         <button
           ref={drag.setNodeRef}
@@ -150,14 +150,14 @@ function Tile({
             // The phone opens the chat over the list, so nothing there stays selected.
             layout === 'mac' && 'motion-safe:transition-colors motion-safe:duration-150',
             layout === 'mac' && !selected && 'hover:bg-selection/60',
-            layout === 'mac' && (highlighted || drop.isOver) && 'bg-selection hover:bg-selection',
+            layout === 'mac' && (highlighted || drop.isOver) && 'bg-selection ring-2 ring-ring/50 hover:bg-selection',
             layout === 'phone' && 'active:bg-selection',
             drag.isDragging && 'opacity-40'
           )}
           style={{ gap: size.gap }}
         >
           {layout === 'mac' && selected && <SelectionPlate className="rounded-[13px]" />}
-          <span className={cn('relative', layout === 'mac' && pressedAvatar)}>
+          <span data-picture={contact.id} className="relative inline-flex shrink-0">
             <ContactAvatar contact={contact} members={members} size={size.avatar} showsStatus={false} />
             {number === null && (
               <span className="sidebar-badge absolute" style={{ right: inward, bottom: inward }}>
@@ -165,7 +165,7 @@ function Tile({
               </span>
             )}
           </span>
-          <span dir={textDirection(contact.name)} className="w-full truncate text-center text-ink" style={{ fontSize: size.name }}>
+          <span data-words="" dir={textDirection(contact.name)} className="w-full truncate text-center text-ink" style={{ fontSize: size.name }}>
             {contact.name}
           </span>
           {number !== null && <ShortcutHint number={number} label={numberKey} className="absolute top-1 right-1.5" />}

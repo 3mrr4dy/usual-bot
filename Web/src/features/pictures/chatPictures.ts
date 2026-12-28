@@ -25,6 +25,10 @@ export interface ChatPicture {
   date: number | null
   /** The message that holds it, for Show in Chat. */
   itemId: number | null
+  /** The chat that holds it, where the viewer goes through several (the Library). */
+  contactId?: string
+  /** That chat's name, with it. */
+  chatName?: string
 }
 
 /** A room member's name and the profile its files live in. */
@@ -74,6 +78,11 @@ export function picturesIn(items: readonly TranscriptItem[], memberOf?: MemberOf
   return pictures
 }
 
+/** A picture opened that isn't one of its chat's. */
+export function pictureAlone(path: string, profile: string | null): ChatPicture {
+  return { id: 'opened', path, name: fileName(path), profile, author: null, date: null, itemId: null }
+}
+
 /** Where the picture opened sits among `pictures`: the newest that's the same file. A picture sent twice is one file, and the newest is the likelier one. */
 export function pictureIndex(pictures: readonly ChatPicture[], path: string, profile: string | null): number | null {
   for (let index = pictures.length - 1; index >= 0; index--) {
@@ -87,7 +96,7 @@ export function pictureIndex(pictures: readonly ChatPicture[], path: string, pro
 export function pictureFrom(picture: ChatPicture, chatName: string): string | null {
   if (!picture.author) return null
   if (picture.author.kind === 'you') return 'from you'
-  return `from ${picture.author.kind === 'agent' ? chatName : picture.author.name}`
+  return `from ${picture.author.kind === 'agent' ? (picture.chatName ?? chatName) : picture.author.name}`
 }
 
 /** "Picture 3 of 12, from Forge, Yesterday": what a screen reader says. */

@@ -4,8 +4,11 @@ import { XIcon } from "lucide-react"
 import { Dialog as DialogPrimitive } from "radix-ui"
 
 import "./surfaces.css"
+import "./sheets.css"
 
 import { Button } from "@/components/ui/button"
+import { LeavesSoftly, SheetGrabber } from "@/components/ui/SheetMotion"
+import { VisibleArea } from "@/components/ui/VisibleArea"
 
 function Dialog({
   ...props
@@ -47,6 +50,7 @@ function DialogOverlay({
   )
 }
 
+/** On a phone it's a sheet at the bottom that can be pulled down, unless it fills the page (`shadow-none`). */
 function DialogContent({
   className,
   children,
@@ -61,7 +65,7 @@ function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          "ui-surface ui-dialog fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-[20px] bg-floating p-6 outline-none sm:max-w-lg",
+          "ui-surface ui-dialog ui-phone-sheet fixed top-[50%] left-[50%] z-50 grid max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 overflow-y-auto overscroll-contain rounded-[20px] bg-floating p-6 outline-none sm:max-w-lg",
           className
         )}
         {...props}
@@ -70,12 +74,15 @@ function DialogContent({
         {showCloseButton && (
           <DialogPrimitive.Close
             data-slot="dialog-close"
-            className="ui-press absolute top-2 right-2 inline-flex size-8 cursor-pointer items-center justify-center rounded-full text-secondary-ink outline-none transition-[color,background-color,scale] duration-100 after:absolute after:-inset-1.5 hover:bg-accent hover:text-ink focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
+            className="ui-press absolute top-3 right-3 z-1 inline-flex size-8 cursor-pointer items-center justify-center rounded-full text-secondary-ink outline-none transition-[color,background-color,scale] duration-100 after:absolute after:-inset-1.5 hover:bg-accent hover:text-ink focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
           >
             <XIcon />
             <span className="sr-only">Close</span>
           </DialogPrimitive.Close>
         )}
+        <VisibleArea />
+        <SheetGrabber />
+        <LeavesSoftly />
       </DialogPrimitive.Content>
     </DialogPortal>
   )
@@ -85,7 +92,7 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="dialog-header"
-      className={cn("flex flex-col gap-2 text-center sm:text-left", className)}
+      className={cn("flex flex-col gap-1.5 text-start", className)}
       {...props}
     />
   )
@@ -125,7 +132,7 @@ function DialogTitle({
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn("text-lg leading-none font-semibold", className)}
+      className={cn("text-[17px] leading-6 font-semibold text-balance", className)}
       {...props}
     />
   )
@@ -138,7 +145,7 @@ function DialogDescription({
   return (
     <DialogPrimitive.Description
       data-slot="dialog-description"
-      className={cn("text-sm text-muted-foreground", className)}
+      className={cn("text-sm leading-5 text-muted-foreground", className)}
       {...props}
     />
   )

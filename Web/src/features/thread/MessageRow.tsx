@@ -1,10 +1,10 @@
 /**
  * Port of UsualUI/Thread/MessageActions.swift's `MessageRow`, MessageLongPress.swift and
  * MessageMenuSheet.swift, for a page: a message in a conversation with its actions. A bar on
- * hover (or focus) with React, Reply, ⋯ and the time; the same menu on right-click and on touch
- * and hold; its reactions underneath, and Stop Reading under the message being read aloud.
+ * hover (or focus) with React, Reply, ⋯ and the time; the full menu on right-click and on touch
+ * and hold, where it also has the time and Select Text; its reactions underneath, and Stop Reading under the message being read aloud.
  */
-import { Ellipsis, Reply, Smile, Square } from 'lucide-react'
+import { Ellipsis, Forward, Reply, Smile, SmilePlus, Square } from 'lucide-react'
 import { type CSSProperties, type ReactNode, useContext, useRef, useState } from 'react'
 import { announce } from '@/components/announce'
 import { IconButton } from '@/components/IconButton'
@@ -18,7 +18,7 @@ import { SaveMessagePrompt } from '@/features/snippets/SaveMessagePrompt'
 import { useShell } from '@/features/shell/ShellContext'
 import type { TranscriptItem } from '@/model/chat/transcriptItem'
 import { cn } from '@/lib/utils'
-import { timeOf } from '@/features/thread/dateLabels'
+import { dateText, timeOf } from '@/features/thread/dateLabels'
 import { MessageActionsContext, messageMenu, moreReactions, quickReactions } from '@/features/thread/messageActions'
 
 /** The words picked inside `element`, if the selection is there. */
@@ -27,6 +27,20 @@ export function selectionIn(element: HTMLElement | null): string {
   if (!element || !selection || selection.isCollapsed || selection.rangeCount === 0) return ''
   const range = selection.getRangeAt(0)
   return element.contains(range.commonAncestorContainer) ? selection.toString() : ''
+}
+
+const touches = () => typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches
+
+/** Selects a message's own words, with the browser's handles to change what's picked. */
+function selectWords(content: HTMLElement | null) {
+  // A reply with pictures between its words is in more than one bubble.
+  const words = content?.querySelectorAll('[data-message-words]')
+  if (words?.length) window.getSelection()?.setBaseAndExtent(words[0], 0, words[words.length - 1], words[words.length - 1].childNodes.length)
+}
+
+/** What the reactions open against: the bar, or the message itself on a phone, which has no bar. */
+function PickerAnchor({ active, children }: { active: boolean; children: ReactNode }) {
+  return active ? <PopoverAnchor asChild>{children}</PopoverAnchor> : children
 }
 
 export function MessageRow({
@@ -61,12 +75,17 @@ export function MessageRow({
   const { isPhone, showDialog } = useShell()
   const { readingId } = useReadAloud()
   const row = useRef<HTMLElement>(null)
+  const content = useRef<HTMLDivElement>(null)
   const [selection, setSelection] = useState('')
-  const [picking, setPicking] = useState(false)
+  /** The reactions, open: the quick ones from the bar, or all of them from the menu, which has the quick ones itself. */
+  const [picking, setPicking] = useState<'quick' | 'all' | null>(null)
   // The menu is worked out as it opens: what Undo or Try Again apply to changes without this row changing.
   const [, setOpenings] = useState(0)
-  const opening = (open: boolean) => {
+  const [besideShortcuts, setBesideShortcuts] = useState(false)
+  const opening = (open: boolean, fromBar = false) => {
     if (!open) return
+    // Container queries can hide the shortcuts in a split pane, even in a wide window.
+    setBesideShortcuts(fromBar && !!row.current?.querySelector<HTMLElement>('.message-extra')?.getClientRects().length)
     setSelection(selectionIn(row.current))
     setOpenings((count) => count + 1)
   }
@@ -74,13 +93,16 @@ export function MessageRow({
   const time = item.date === null ? null : timeOf(item.date)
 
   const copy = () => {
-    void navigator.clipboard?.writeText(text).then(() => announce('Copied'))
+    if (!navigator.clipboard?.writeText) return announce('Copy unavailable in this browser')
+    void navigator.clipboard.writeText(text).then(() => announce('Copied'), () => announce('Couldn’t copy. Select the text and try again.'))
   }
   const toggleReading = () => (isReading ? stopReadAloud() : readAloud(text, readingKey))
   // The shell draws it, so it stays open when this row leaves the page.
   const saveAsPrompt = () => showDialog((close) => <SaveMessagePrompt text={text} close={close} />)
+  // A finger's long press opens this menu, so it can't pick words: the menu starts the selection for it.
+  const selectText = isPhone || touches() ? () => setTimeout(() => selectWords(content.current)) : null
   const entries = actions
-    ? messageMenu(actions, { item, text, readsAloud: readsAloud && text.trim() !== '', isReading, selection, copy, readAloud: toggleReading, saveAsPrompt, pickReaction: () => setPicking(true) })
+    ? messageMenu(actions, { said: item.date === null || (!selectText && besideShortcuts) ? null : dateText(new Date(item.date)), besideShortcuts, selectText, item, text, readsAloud: readsAloud && text.trim() !== '', isReading, selection, copy, readAloud: toggleReading, saveAsPrompt, pickReaction: () => setPicking('all') })
     : []
   const canReact = actions?.canReact(item) ?? false
   const reactions = item.reactions
@@ -88,38 +110,31 @@ export function MessageRow({
   return (
     <ContextMenu onOpenChange={opening}>
       <ContextMenuTrigger asChild disabled={!actions}>
-        <article ref={row} aria-label={time ? `${author}, ${time}` : author} data-item-id={item.id} data-quote-author={author} data-quote-mention={mention ?? undefined} className={cn('message-row relative flex w-full min-w-0 flex-col', isMine ? 'items-end pl-16' : 'items-start')}>
-          <div data-mine={isMine || undefined} className={cn('message-beside flex w-full min-w-0 items-center gap-1', isMine ? 'flex-row-reverse' : 'flex-row')}>
-            <div className={cn('flex min-w-0 flex-col', isMine ? 'items-end' : 'items-start')}>{children}</div>
-            {actions && !isPhone && (
-              <div
-                // Where they go under the message, they start where its bubble does (thread.css).
-                style={{ '--bubble-inset': `${bubbleInset}px` } as CSSProperties}
-                className={cn(
-                  'message-actions flex shrink-0 items-center gap-0.5 self-end pb-1',
-                  isMine ? 'pr-1' : 'pl-1'
-                )}
-              >
-                {time && <span className="px-1 text-[11.5px] text-secondary-ink tabular-nums">{time}</span>}
-                {canReact && (
-                  <ReactionPicker open={picking} onOpenChange={setPicking} onPick={(emoji) => actions.react(emoji, item)} picked={reactions.find((reaction) => !reaction.byAgent)?.emoji ?? null}>
-                    <IconButton label="React" icon={Smile} look="plain" size={28} onClick={() => setPicking(true)} />
-                  </ReactionPicker>
-                )}
-                <IconButton label="Reply" icon={Reply} look="plain" size={28} onClick={() => actions.reply(item)} />
-                <DropdownMenu onOpenChange={opening}>
-                  <DropdownMenuTrigger asChild>
-                    <IconButton label="More" icon={Ellipsis} look="plain" size={28} />
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align={isMine ? 'end' : 'start'} className="min-w-52">
-                    <DropdownMenuEntries entries={entries} />
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </div>
-            )}
-          </div>
-          {/* A phone has no bar: touch and hold opens the menu, and More Reactions opens here. */}
-          {actions && isPhone && canReact && <ReactionPicker open={picking} onOpenChange={setPicking} onPick={(emoji) => actions.react(emoji, item)} picked={reactions.find((reaction) => !reaction.byAgent)?.emoji ?? null} />}
+        <article ref={row} aria-label={time ? `${author}, ${time}` : author} data-item-id={item.id} data-quote-author={author} data-quote-mention={mention ?? undefined} className={cn('message-row relative flex w-full min-w-0 flex-col', isMine ? 'items-end max-[699.98px]:pl-16' : 'items-start')}>
+          <ReactionPicker showing={picking} onClose={() => setPicking(null)} onPick={(emoji) => actions?.react(emoji, item)} picked={reactions.find((reaction) => !reaction.byAgent)?.emoji ?? null}>
+            <div className={cn('message-beside flex w-full min-w-0 items-end gap-2', isMine ? 'flex-row-reverse' : 'flex-row')} style={{ '--bubble-inset': `${bubbleInset}px` } as CSSProperties}>
+              <PickerAnchor active={isPhone}>
+                <div ref={content} className={cn('message-content flex min-w-0 flex-col', isMine ? 'items-end' : 'items-start')}>{children}</div>
+              </PickerAnchor>
+              {actions && !isPhone && (
+                <PickerAnchor active>
+                  <div className={cn('message-actions flex shrink-0 items-center gap-0.5 pb-1.5', isMine ? 'flex-row-reverse' : 'flex-row')}>
+                    {canReact && <IconButton label="React" icon={Smile} look="plain" size={26} className="message-action message-extra" onClick={() => setPicking('quick')} />}
+                    <IconButton label="Reply" icon={isMine ? Forward : Reply} look="plain" size={26} className="message-action message-extra" onClick={() => actions.reply(item)} />
+                    <DropdownMenu onOpenChange={(open) => opening(open, true)}>
+                      <DropdownMenuTrigger asChild>
+                        <IconButton label="More" icon={Ellipsis} look="plain" size={26} className="message-action" />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align={isMine ? 'end' : 'start'} sideOffset={4} className="min-w-[202px]">
+                        <DropdownMenuEntries entries={entries} />
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                    {time && <span className="message-time px-1 text-[11.5px] whitespace-nowrap text-secondary-ink tabular-nums">{time}</span>}
+                  </div>
+                </PickerAnchor>
+              )}
+            </div>
+          </ReactionPicker>
           {reactions.length > 0 && <Reactions item={item} isMine={isMine} inset={bubbleInset} />}
           {isReading && (
             <button
@@ -135,7 +150,7 @@ export function MessageRow({
         </article>
       </ContextMenuTrigger>
       {actions && (
-        <ContextMenuContent className="min-w-52">
+        <ContextMenuContent className="min-w-[216px]" collisionPadding={8}>
           <ContextMenuEntries entries={entries} />
         </ContextMenuContent>
       )}
@@ -174,19 +189,18 @@ function Reactions({ item, isMine, inset }: { item: TranscriptItem; isMine: bool
 }
 
 /** Five quick reactions and more behind +, or all of them at once. */
-function ReactionPicker({ open, onOpenChange, onPick, picked, children }: { open: boolean; onOpenChange: (open: boolean) => void; onPick: (emoji: string) => void; picked: string | null; children?: ReactNode }) {
+function ReactionPicker({ showing, onClose, onPick, picked, children }: { showing: 'quick' | 'all' | null; onClose: () => void; onPick: (emoji: string) => void; picked: string | null; children: ReactNode }) {
   const [more, setMore] = useState(false)
-  const emoji = more ? [...quickReactions, ...moreReactions] : quickReactions
+  const all = more || showing === 'all'
+  const emoji = all ? [...quickReactions, ...moreReactions] : quickReactions
+  const close = () => {
+    onClose()
+    setMore(false)
+  }
   return (
-    <Popover
-      open={open}
-      onOpenChange={(value) => {
-        onOpenChange(value)
-        if (!value) setMore(false)
-      }}
-    >
-      <PopoverAnchor asChild>{children ?? <span />}</PopoverAnchor>
-      <PopoverContent className="w-auto max-w-72 rounded-[18px] p-1.5" side="top" aria-label="Reactions">
+    <Popover open={showing !== null} onOpenChange={(open) => !open && close()}>
+      {children}
+      <PopoverContent className={cn('w-auto max-w-72 p-1.5', all ? 'rounded-[18px]' : 'rounded-full')} side="top" collisionPadding={8} aria-label="Reactions">
         <div className="flex flex-wrap gap-0.5">
           {emoji.map((value) => (
             <button
@@ -196,16 +210,18 @@ function ReactionPicker({ open, onOpenChange, onPick, picked, children }: { open
               aria-pressed={picked === value}
               onClick={() => {
                 onPick(value)
-                onOpenChange(false)
+                close()
               }}
-              className={cn('flex size-9 cursor-pointer items-center justify-center rounded-full text-[19px] outline-none hover:bg-selection focus-visible:ring-[3px] focus-visible:ring-ring/50', picked === value && 'bg-selection')}
+              className={cn('flex size-8 cursor-pointer items-center justify-center rounded-full text-[19px] outline-none hover:bg-selection focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:size-11', picked === value && 'bg-selection')}
             >
               {value}
             </button>
           ))}
-          <button type="button" aria-label={more ? 'Fewer reactions' : 'More reactions'} title={more ? 'Fewer' : 'More reactions'} onClick={() => setMore(!more)} className="flex size-9 cursor-pointer items-center justify-center rounded-full text-[17px] text-secondary-ink outline-none hover:bg-selection focus-visible:ring-[3px] focus-visible:ring-ring/50">
-            {more ? '−' : '+'}
-          </button>
+          {!all && (
+            <button type="button" aria-label="More reactions" title="More reactions" onClick={() => setMore(true)} className="flex size-8 cursor-pointer items-center justify-center rounded-full text-secondary-ink outline-none hover:bg-selection focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:size-11">
+              <SmilePlus className="size-4" aria-hidden="true" />
+            </button>
+          )}
         </div>
       </PopoverContent>
     </Popover>

@@ -11,6 +11,7 @@ import { LoaderCircle } from 'lucide-react'
 import { useEffect } from 'react'
 import { ContactAvatar } from '@/components/avatar/AgentAvatar'
 import { CommandGroup, CommandItem } from '@/components/ui/command'
+import { Highlight } from '@/features/search/Highlight'
 import { useShellNavigation } from '@/features/shell/navigation'
 import { stamp } from '@/features/sidebar/speech'
 import type { Contact } from '@/model/contact'
@@ -73,9 +74,9 @@ function Results({ gateway, query, variant, onOpen, nothingElse }: { gateway: Ga
   if (variant === 'palette') {
     if (!shown.length && nothingElse) {
       return status === 'searching' ? (
-        <StatusLine status={status} className="px-2.5 py-7" />
+        <StatusLine status={status} className="justify-center px-2.5 py-10" />
       ) : (
-        <p role="status" className="py-7 text-center text-[13px] text-secondary-ink">
+        <p role="status" className="px-6 py-10 text-center text-[13px] text-balance break-words text-secondary-ink">
           {searches ? `No chats, messages or actions match “${term}”` : `Nothing matches “${term}”`}
         </p>
       )
@@ -86,8 +87,8 @@ function Results({ gateway, query, variant, onOpen, nothingElse }: { gateway: Ga
         {shown.length > 0 ? (
           <CommandGroup heading="Messages" className="p-0">
             {shown.map(({ hit, contact }) => (
-              <CommandItem key={hitId(hit)} value={`message:${hitId(hit)}`} onSelect={() => open(hit)} className="h-[50px] gap-3 rounded-[12px] px-2.5" aria-label={spokenLabel(hit, contact.name)}>
-                <HitRow hit={hit} contact={contact} members={membersOf(contact)} avatarSize={32} />
+              <CommandItem key={hitId(hit)} value={`message:${hitId(hit)}`} onSelect={() => open(hit)} className="h-12 gap-3 px-2.5" aria-label={spokenLabel(hit, contact.name)}>
+                <HitRow hit={hit} contact={contact} members={membersOf(contact)} avatarSize={30} />
               </CommandItem>
             ))}
           </CommandGroup>
@@ -130,7 +131,7 @@ function Results({ gateway, query, variant, onOpen, nothingElse }: { gateway: Ga
   )
 }
 
-/** A message found by search: the chat's avatar and name, and a line of the message with the words you typed in bold. */
+/** A message found by search: the chat's avatar and name, and a line of the message with the words you typed marked. */
 function HitRow({ hit, contact, members, avatarSize, large = false }: { hit: MessageHit; contact: Contact; members: Contact[]; avatarSize: number; large?: boolean }) {
   const when = whenSaid(hit)
   return (
@@ -149,22 +150,14 @@ function HitRow({ hit, contact, members, avatarSize, large = false }: { hit: Mes
   )
 }
 
-/** The snippet after who wrote it, its matches in bold. */
+/** The snippet after who wrote it, its matches marked. */
 function Snippet({ hit }: { hit: MessageHit }) {
-  const parts: React.ReactNode[] = [<bdi key="author">{authorPrefix(hit)}</bdi>]
-  let cursor = 0
-  for (const match of hit.matches) {
-    if (match.start < cursor) continue
-    parts.push(hit.snippet.slice(cursor, match.start))
-    parts.push(
-      <b key={match.start} className="font-semibold text-ink">
-        {hit.snippet.slice(match.start, match.end)}
-      </b>
-    )
-    cursor = match.end
-  }
-  parts.push(hit.snippet.slice(cursor))
-  return <>{parts}</>
+  return (
+    <>
+      <bdi>{authorPrefix(hit)}</bdi>
+      <Highlight text={hit.snippet} ranges={hit.matches} />
+    </>
+  )
 }
 
 /** Under the results: the gateway is still searching, or can't be asked. */

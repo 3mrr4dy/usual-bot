@@ -7,6 +7,7 @@
  * which the gateway's word stands, as with sidebar sections.
  */
 import type { Contact, ContactPicture } from '@/model/contact'
+import type { BotLook } from '@/model/roster/botMetaWrite'
 
 interface Hold<Value> {
   value: Value
@@ -15,6 +16,11 @@ interface Hold<Value> {
 
 const hold = <Value>(value: Value): Hold<Value> => ({ value, readsLeft: RosterHolds.reads })
 
+/** `contact` with what it's for changed; `''` takes it away. */
+export function withDescription(contact: Contact, description: string): Contact {
+  return contact.details ? { ...contact, details: { ...contact.details, description: description || undefined } } : contact
+}
+
 export class RosterHolds {
   static readonly reads = 3
 
@@ -22,6 +28,8 @@ export class RosterHolds {
   private removed = new Map<string, Hold<null>>()
   private names = new Map<string, Hold<string>>()
   private pictures = new Map<string, Hold<ContactPicture | undefined>>()
+  private looks = new Map<string, Hold<BotLook>>()
+  private descriptions = new Map<string, Hold<string>>()
   private hiding = new Map<string, Hold<boolean>>()
 
   /** Bots made here that no roster read has listed yet. */
@@ -30,7 +38,7 @@ export class RosterHolds {
   }
 
   get isEmpty(): boolean {
-    return !this.additions.size && !this.removed.size && !this.names.size && !this.pictures.size && !this.hiding.size
+    return !this.additions.size && !this.removed.size && !this.names.size && !this.pictures.size && !this.looks.size && !this.descriptions.size && !this.hiding.size
   }
 
   add(contact: Contact) {
@@ -42,6 +50,8 @@ export class RosterHolds {
     this.additions.delete(id)
     this.names.delete(id)
     this.pictures.delete(id)
+    this.looks.delete(id)
+    this.descriptions.delete(id)
     this.hiding.delete(id)
     this.removed.set(id, hold(null))
   }
@@ -56,6 +66,19 @@ export class RosterHolds {
     this.pictures.set(id, hold(picture))
     const added = this.additions.get(id)
     if (added) added.value = { ...added.value, picture }
+  }
+
+  setLook(id: string, look: BotLook) {
+    this.looks.set(id, hold({ ...this.looks.get(id)?.value, ...look }))
+    const added = this.additions.get(id)
+    if (added) added.value = { ...added.value, ...look }
+  }
+
+  /** `''` for none. */
+  describe(id: string, description: string) {
+    this.descriptions.set(id, hold(description))
+    const added = this.additions.get(id)
+    if (added) added.value = withDescription(added.value, description)
   }
 
   setHidden(id: string, isHidden: boolean) {
@@ -102,9 +125,20 @@ export class RosterHolds {
         if ((contact.picture !== undefined) === (picture.value !== undefined) || picture.readsLeft <= 0) this.pictures.delete(contact.id)
         else next = { ...next, picture: picture.value }
       }
+      const look = this.looks.get(contact.id)
+      if (look) {
+        const shown = (look.value.tint === undefined || contact.tint === look.value.tint) && (look.value.shape === undefined || contact.shape === look.value.shape)
+        if (shown || look.readsLeft <= 0) this.looks.delete(contact.id)
+        else next = { ...next, ...look.value }
+      }
+      const description = this.descriptions.get(contact.id)
+      if (description) {
+        if ((contact.details?.description ?? '') === description.value || description.readsLeft <= 0) this.descriptions.delete(contact.id)
+        else next = withDescription(next, description.value)
+      }
       return next
     })
-    for (const map of [this.additions, this.removed, this.names, this.pictures] as Map<string, Hold<unknown>>[]) {
+    for (const map of [this.additions, this.removed, this.names, this.pictures, this.looks, this.descriptions] as Map<string, Hold<unknown>>[]) {
       for (const entry of map.values()) entry.readsLeft -= 1
     }
     return result

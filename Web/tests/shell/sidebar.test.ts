@@ -1,14 +1,17 @@
 /** The sidebar's pure parts: chat order, widths, tiles, speech and drops (src/features/sidebar). */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { matchingActions, paletteChats } from '@/features/sidebar/CommandPalette'
 import { contactMatches, numberedChats, sidebarOrder, stepChat } from '@/features/sidebar/chatOrder'
 import { drop, dropTarget } from '@/features/sidebar/dropRules'
 import { fitTiles } from '@/features/sidebar/PinnedTiles'
 import { previewText, rowSpeech, sectionSpeech, stamp } from '@/features/sidebar/speech'
-import { dragged, expandedWidth, fits, isRail, railWidth, settledWidth, shownWidth, toggledWidth, wantedWidth } from '@/features/sidebar/sidebarWidth'
+import { dragged, expandedWidth, fits, isRail, railWidth, shownWidth, toggledWidth, wantedWidth } from '@/features/sidebar/sidebarWidth'
 import { type Contact, makeContact } from '@/model/contact'
 import { sidebarBlocks } from '@/model/sidebar/blocks'
 import { SidebarSections } from '@/model/sidebar/SidebarSections'
+
+// The Bot's tools bring the screen viewer, which needs a real page.
+vi.mock('@/features/shell/ChatTools', () => ({ useTools: () => [] }))
 
 const work = { id: 'sec-work', name: 'Work' }
 const bot = (id: string, fields: Partial<Contact> = {}) => makeContact({ id, name: id[0].toUpperCase() + id.slice(1), details: { profile: id }, ...fields })
@@ -50,6 +53,7 @@ describe('chat order', () => {
   it('lists the palette’s chats newest first, and its actions by title', () => {
     const chats = paletteChats([bot('a', { lastActive: 1 }), bot('b', { lastActive: 3 }), bot('c')], '')
     expect(chats.map((contact) => contact.id)).toEqual(['b', 'a', 'c'])
+    expect(paletteChats([bot('a', { lastActive: 9, preview: 'Ask Ops' }), bot('ops', { lastActive: 1 })], 'ops').map((contact) => contact.id)).toEqual(['ops', 'a'])
     expect(matchingActions([{ title: 'New Bot' }, { title: 'Settings' }], 'bot')).toEqual([{ title: 'New Bot' }])
   })
 })
@@ -73,20 +77,20 @@ describe('sidebar width', () => {
     expect(shownWidth(280, 300, 600, 0)).toBe(300)
   })
 
-  it('settles a drag on the rail or a list', () => {
-    expect(dragged(280, -500)).toBe(railWidth)
+  it('drags to a list or the rail, and never to a width that suits neither', () => {
     expect(dragged(280, 500)).toBe(380)
-    expect(settledWidth(250, 280)).toBe(250)
-    expect(settledWidth(200, 280)).toBe(railWidth)
-    expect(settledWidth(130, railWidth)).toBe(280)
-    expect(settledWidth(100, railWidth)).toBe(railWidth)
-    expect(toggledWidth(true)).toBe(280)
+    expect(dragged(280, -30)).toBe(250)
+    expect(dragged(280, -80)).toBe(220)
+    expect(dragged(280, -500)).toBe(railWidth)
+    expect(dragged(railWidth, 30)).toBe(railWidth)
+    expect(dragged(railWidth, 90)).toBe(220)
+    expect(toggledWidth(true)).toBe(250)
     expect(toggledWidth(false)).toBe(railWidth)
   })
 
   it('expands to the width you chose, or a narrower one where only that fits', () => {
     expect(toggledWidth(true, expandedWidth(340, 1200, 0))).toBe(340)
-    expect(expandedWidth(340, 660, 0)).toBe(280)
+    expect(expandedWidth(340, 660, 0)).toBe(250)
     expect(expandedWidth(240, 500, 0)).toBe(240)
   })
 })
