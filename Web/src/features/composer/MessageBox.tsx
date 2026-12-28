@@ -79,14 +79,13 @@ export function MessageBox(props: MessageBoxProps) {
   })
 
   const queueTip = `Send when this reply ends (${isAppleKeyboard() ? '⌥↵' : 'Alt+Enter'})`
-  const wideSession = !phone && props.conversation.startsWith('session:')
-  const fontSize = phone ? 17 : wideSession ? 16.5 : 15
-  const lineHeight = phone ? 24 : wideSession ? 26 : 22
+  const fontSize = phone ? 17 : 15
+  const lineHeight = phone ? 24 : 22
   const buttonSize = phone ? 34 : 28
   const buttonGap = phone ? 10 : 8
   // Wide: 8 around the buttons with the box's 1 px edge, so one line is 44 px, roomier than the header's (PR #178).
-  const inset = phone ? 6 : wideSession ? 12 : 7
-  const cornerRadius = wideSession ? 26 : buttonSize / 2 + (phone ? inset : inset + 1)
+  const inset = phone ? 6 : 7
+  const cornerRadius = buttonSize / 2 + (phone ? inset : inset + 1)
   const fieldPadding = phone ? 5 : 3
   const voiceNotes = useVoiceNoteRecorder(props.conversation, props.gatewayId, props.transcriptionContactId)
   const recordingNote = voiceNotes.recorder.isRecording
@@ -105,7 +104,7 @@ export function MessageBox(props: MessageBoxProps) {
   /** An empty box that hears you is all levels: the field, still focused, steps aside until there are words. */
   const fieldAside = recording && text === ''
   /** The text over the buttons, rather than between them. */
-  const opened = !fieldAside && (wideSession || recording || wrapped || (phone && focused) || quotes.length > 0 || !!editing || hasAttachments)
+  const opened = !fieldAside && (recording || wrapped || (phone && focused) || quotes.length > 0 || !!editing || hasAttachments)
   const hasLead = (!!attaching || !!gateway) && !dictating
   const sendState: SendState = {
     isUploading: !!attaching?.isUploading || voiceNotes.recorder.isSending,
@@ -398,7 +397,7 @@ export function MessageBox(props: MessageBoxProps) {
             </>
           )}
           <div
-            className={cn('grid items-end gap-x-2', wideSession ? 'gap-y-3.5' : 'gap-y-1')}
+            className="grid items-end gap-x-2 gap-y-1"
             style={{
               gridTemplateColumns: 'auto minmax(0, 1fr) auto',
               gridTemplateAreas: [opened && '"text text text"', dictating ? '"trail trail trail"' : recordingNote ? '"lead note trail"' : opened ? '"lead . trail"' : hasLead ? '"lead text trail"' : '"text text trail"'].filter(Boolean).join(' ')

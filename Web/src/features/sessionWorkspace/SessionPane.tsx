@@ -42,11 +42,11 @@ export function SessionPane({ row, recent, phone, onSelect, onBack, onNew, first
       {row ? (
         <div className="relative min-h-0 min-w-0 flex-1">{children}</div>
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5 py-10 sm:px-10">
-          <div className="m-auto flex w-full max-w-[720px] flex-col">
-            <h1 className="text-center text-[30px] leading-9 font-semibold tracking-[-0.02em] sm:text-[38px] sm:leading-[46px] text-balance">What are you working on?</h1>
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-6 py-10">
+          <div className="m-auto flex w-full max-w-[600px] flex-col">
+            <h1 className="text-center text-[24px] leading-8 font-semibold tracking-tight text-balance">What are you working on?</h1>
             <form
-              className="mt-8 flex w-full flex-col gap-3 rounded-[28px] bg-surface p-3 sm:mt-10 shadow-float ring-1 ring-ink/10 ring-inset focus-within:ring-ink/30 motion-safe:transition-shadow"
+              className="mt-6 flex w-full items-end gap-3 rounded-[26px] bg-surface p-2 ps-5 shadow-float ring-1 ring-ink/10 ring-inset focus-within:ring-ink/30 motion-safe:transition-shadow"
               onSubmit={event => {
                 event.preventDefault()
                 if (!creating) onStart()
@@ -65,25 +65,22 @@ export function SessionPane({ row, recent, phone, onSelect, onBack, onNew, first
                   event.preventDefault()
                   if (writing) event.currentTarget.form?.requestSubmit()
                 }}
-                className="thin-scroll max-h-60 min-h-[68px] w-full resize-none bg-transparent px-3 pt-2 text-start text-[17px] leading-[26px] text-ink outline-none [field-sizing:content] placeholder:text-secondary-ink"
+                className="thin-scroll max-h-44 min-h-9 min-w-0 flex-1 resize-none bg-transparent py-1.5 text-start text-base leading-6 text-ink outline-none [field-sizing:content] placeholder:text-secondary-ink"
               />
               <button type="submit" disabled={creating} aria-label={writing ? 'Send first message' : 'New session'}
-                className="ui-press ms-auto grid size-10 shrink-0 pointer-coarse:size-11 cursor-pointer place-items-center rounded-full bg-primary text-primary-foreground outline-none hover:bg-primary/85 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60">
+                className="ui-press grid size-9 shrink-0 cursor-pointer place-items-center rounded-full bg-primary text-primary-foreground outline-none hover:bg-primary/85 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60">
                 {creating ? <LoaderCircle className="size-4 motion-safe:animate-spin" /> : writing ? <ArrowUp size={18} /> : <Plus size={18} />}
               </button>
             </form>
             {recent.length > 0 && (
-              <section aria-label="Recent sessions" className="mt-10 sm:mt-14">
-                <h2 className="px-4 pb-2 text-[14px] text-secondary-ink">Pick up where you left off</h2>
+              <section aria-label="Recent sessions" className="mt-8">
+                <h2 className="px-3 pb-1.5 text-[13px] text-secondary-ink">Pick up where you left off</h2>
                 {recent.map((item) => {
                   const title = item.title.trim() || 'Untitled session'
                   return (
-                    <button key={item.id} type="button" onClick={() => onSelect(item.id)} className="flex min-h-16 w-full cursor-pointer items-center gap-6 rounded-2xl px-4 py-3 text-start outline-none hover:bg-ink/5 focus-visible:ring-[3px] focus-visible:ring-ring/50 motion-safe:transition-colors">
-                      <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
-                        <span dir={textDirection(title)} className="max-w-full truncate text-[16px] leading-6 font-medium">{title}</span>
-                        {item.preview && item.preview !== title && <span dir={textDirection(item.preview)} className="max-w-full truncate text-[14px] leading-5 text-secondary-ink">{item.preview}</span>}
-                      </span>
-                      <span className="shrink-0 text-[14px] text-secondary-ink tabular-nums">{item.running ? 'Working' : lastUsed(item.updatedAt)}</span>
+                    <button key={item.id} type="button" onClick={() => onSelect(item.id)} className="flex min-h-9 w-full cursor-pointer items-center gap-4 rounded-[10px] px-3 pointer-coarse:min-h-11 text-start outline-none hover:bg-ink/5 focus-visible:ring-[3px] focus-visible:ring-ring/50 motion-safe:transition-colors">
+                      <span className="flex min-w-0 flex-1"><span dir={textDirection(title)} className="max-w-full truncate text-[14px] leading-6">{title}</span></span>
+                      <span className="shrink-0 text-[13px] text-secondary-ink tabular-nums">{item.running ? 'Working' : lastUsed(item.updatedAt)}</span>
                     </button>
                   )
                 })}
@@ -163,9 +160,9 @@ function SessionTitle({ row, phone, onRename, onPin, onArchive }: SessionTitlePr
               setDraft(row.title)
             }
           }}
-          className={cn('group/title flex min-w-0 cursor-pointer items-center gap-2 rounded-[10px] outline-none hover:bg-ink/5 focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-expanded:bg-ink/5 motion-safe:transition-colors', phone ? 'h-11 px-2' : 'h-10 px-3')}
+          className={cn('group/title flex min-w-0 cursor-pointer items-center gap-2 rounded-[10px] outline-none hover:bg-ink/5 focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-expanded:bg-ink/5 motion-safe:transition-colors', phone ? 'h-11 px-2' : 'h-9 px-2.5')}
         >
-          <span dir={textDirection(title)} className="min-w-0 truncate text-[17px] leading-7 font-semibold">{title}</span>
+          <span dir={textDirection(title)} className={cn('min-w-0 truncate leading-6 font-medium', phone ? 'text-[17px]' : 'text-[15px]')}>{title}</span>
           {row.running && <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-online" />}
           {row.archived && <span aria-hidden="true" className="shrink-0 text-[13px] text-secondary-ink">Archived</span>}
           <ChevronDown aria-hidden="true" className="size-3.5 shrink-0 text-secondary-ink/70 group-hover/title:text-ink" />

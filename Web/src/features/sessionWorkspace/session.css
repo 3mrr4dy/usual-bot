@@ -1,6 +1,6 @@
-/* Sessions use one wide reading column with neutral blocks for the user’s messages. */
+/* Sessions use one reading column with neutral blocks for the user’s messages. */
 .session-pane {
-  --column-max: 816px;
+  --column-max: 736px;
   --user-bubble: var(--bubble);
   --user-bubble-ink: var(--ink);
 }
@@ -10,26 +10,20 @@
 
 /* Every turn stands on its own, with room under a reply for its actions. */
 .session-pane [role='log'] > .max-w-\(--column-max\) {
-  gap: 36px;
-  padding-bottom: 48px;
+  gap: 32px;
+  padding-bottom: 36px;
 }
 .session-pane [role='log'] .-mt-3 {
   margin-top: 0;
 }
 
-/* The words: a phone's are already 17px. */
 .session-pane [role='log'] .message-text {
   letter-spacing: normal;
-  line-height: 1.65;
+  line-height: 1.6;
 }
 .session-pane [role='log'] .message-text:dir(rtl),
 .session-pane [role='log'] .message-text :where([dir]):dir(rtl) {
-  line-height: 1.8;
-}
-@media (min-width: 641px) {
-  .session-pane [role='log'] .message-text {
-    font-size: 16.5px;
-  }
+  line-height: 1.75;
 }
 
 /* A reply: no fill, no edge, the whole column. Each paragraph then starts at its own language's side. */
@@ -45,6 +39,10 @@
   max-width: none;
 }
 
+.session-pane .message-row.items-start .message-content > .flex:has(.bot-side[data-message-words]) {
+  width: 100%;
+}
+
 /* A long reply is a document: its headings carry it, and each opens a new part. */
 .session-pane .bot-side .message-markdown > * + * {
   margin-top: 0.9em;
@@ -57,13 +55,13 @@
   letter-spacing: normal;
 }
 .session-pane .bot-side .message-markdown h1 {
-  font-size: 1.6em;
+  font-size: 1.4em;
 }
 .session-pane .bot-side .message-markdown h2 {
-  font-size: 1.35em;
+  font-size: 1.22em;
 }
 .session-pane .bot-side .message-markdown h3 {
-  font-size: 1.14em;
+  font-size: 1.08em;
 }
 .session-pane .bot-side .message-markdown > * + :is(h1, h2, h3) {
   margin-top: 1.5em;
@@ -88,19 +86,8 @@
 
 /* What you asked. Its corners are set on the element, joined to its neighbours as in a chat. */
 .session-pane .bg-user-bubble.message-text {
-  padding: 11px 18px;
   background-image: none;
-  border-radius: 22px !important;
-}
-
-/* An empty session's one line. */
-.session-pane [role='log'] .state-in > h2 {
-  font-size: clamp(26px, 4vw, 34px);
-  line-height: 1.2;
-  letter-spacing: -0.02em;
-}
-.session-pane [role='log'] .state-in > p {
-  font-size: 16px;
+  border-radius: 16px !important;
 }
 
 @media (prefers-reduced-motion: no-preference) {

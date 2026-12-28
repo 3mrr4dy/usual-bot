@@ -126,7 +126,7 @@ export function SessionSidebar(props: SessionSidebarProps) {
         )}
         {groups.map(group => (
           <section key={group.label}>
-            <h3 className="px-3.5 pt-4 pb-2 text-[13px] text-secondary-ink">{group.label}</h3>
+            <h3 className="px-3 pt-4 pb-1.5 text-[12px] text-secondary-ink">{group.label}</h3>
             {group.rows.map(item)}
           </section>
         ))}
@@ -189,7 +189,7 @@ function SessionItem({ row, active, actions }: { row: WorkspaceRow; active: bool
   }
 
   return (
-    <div className={cn('group/session relative mb-1 rounded-[14px] motion-safe:transition-colors motion-safe:duration-100', active ? 'bg-selection' : 'hover:bg-ink/4')}>
+    <div className={cn('group/session relative mb-px rounded-[10px] motion-safe:transition-colors motion-safe:duration-100', active ? 'bg-selection' : 'hover:bg-ink/4')}>
       <button
         ref={select}
         type="button"
@@ -204,13 +204,10 @@ function SessionItem({ row, active, actions }: { row: WorkspaceRow; active: bool
             rename()
           }
         }}
-        className="flex min-h-12 w-full cursor-pointer flex-col justify-center gap-0.5 rounded-[14px] ps-3.5 pe-10 py-2.5 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:pe-16"
+        className="flex min-h-9 w-full cursor-pointer items-center rounded-[10px] ps-3 pe-10 py-1 pointer-coarse:min-h-11 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:pe-16"
       >
-        {/* Each line sits at the list's edge and shortens at its own end, whichever way it reads. The room after it is the dot's and the menu's, so nothing moves on hover. */}
-        <span className="flex w-full"><span dir={textDirection(title)} className="max-w-full truncate text-[17px] leading-[25px] font-medium sm:text-[15px] sm:leading-6">{title}</span></span>
-        {row.preview && row.preview !== title && (
-          <span className="flex w-full"><span dir={textDirection(row.preview)} className="max-w-full truncate text-[15px] leading-5 text-secondary-ink sm:text-[13.5px] sm:leading-5">{row.preview}</span></span>
-        )}
+        {/* A session is a subject, not a person, so its name is enough. It sits at the list's edge and shortens at its own end, whichever way it reads. The room after it is the dot's and the menu's, so nothing moves on hover. */}
+        <span className="flex w-full"><span dir={textDirection(title)} className="max-w-full truncate text-[17px] leading-[25px] sm:text-[14px] sm:leading-[22px]">{title}</span></span>
       </button>
       {row.running && <span aria-hidden="true" className="pointer-events-none absolute end-4 top-1/2 size-2 -translate-y-1/2 rounded-full bg-online motion-safe:transition-opacity pointer-fine:group-hover/session:opacity-0 pointer-fine:group-has-focus-visible/session:opacity-0 pointer-coarse:end-12" />}
       <DropdownMenu>
