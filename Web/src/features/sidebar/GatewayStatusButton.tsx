@@ -27,6 +27,7 @@ import { type LinkState, linkStatusText } from '@/gateway/linkStatus'
 import { useShellNavigation } from '@/features/shell/navigation'
 import type { AppModel } from '@/model/AppModel'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
+import { textDirection } from '@/lib/bidi'
 import { cn } from '@/lib/utils'
 
 export function gatewayName(gateway: Pick<GatewaySummary, 'name' | 'address'>): string {
@@ -77,7 +78,7 @@ export function GatewayStatusButton({ app, gateway }: { app: AppModel; gateway: 
         </DropdownMenuTrigger>
         <DropdownMenuContent side="top" align="start" className="w-64 bg-floating shadow-float">
           <DropdownMenuLabel className="flex flex-col gap-0.5">
-            <span className="truncate">{name}</span>
+            <span dir={textDirection(name)} className="truncate">{name}</span>
             <span className="text-[12px] font-normal whitespace-normal text-secondary-ink">{status}</span>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
@@ -113,7 +114,7 @@ export function GatewayChoices({ app, onPick }: { app: AppModel; onPick: (gatewa
         >
           {summary.id === activeId ? <Check aria-hidden="true" /> : <span className="size-4" aria-hidden="true" />}
           <span className="flex min-w-0 flex-col">
-            <span className="truncate">{gatewayName(summary)}</span>
+            <span dir={textDirection(gatewayName(summary))} className="truncate">{gatewayName(summary)}</span>
             {!summary.signedIn ? (
               <span className="text-[12px] text-secondary-ink">Signed out. Choose it to sign in again.</span>
             ) : app.gatewaysWithNews.has(summary.id) ? (
@@ -161,7 +162,7 @@ export function RenameGatewayDialog({ app, gatewayId, open, onOpenChange }: { ap
             <DialogTitle>Rename Gateway</DialogTitle>
             <DialogDescription>Every browser that uses this Usual Bot server sees the name. Leave it empty to use the address.</DialogDescription>
           </DialogHeader>
-          <Input aria-label="Gateway name" autoFocus placeholder={host} value={name} onChange={(event) => setName(event.target.value)} />
+          <Input aria-label="Gateway name" autoFocus placeholder={host} value={name} dir={textDirection(name)} onChange={(event) => setName(event.target.value)} />
           <DialogFooter>
             <Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>
               Cancel

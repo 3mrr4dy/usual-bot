@@ -12,6 +12,7 @@ import type { MenuEntry } from '@/components/menu'
 import { ChatContextMenu, MoreButton } from '@/features/sidebar/ChatMenu'
 import { sectionSpeech } from '@/features/sidebar/speech'
 import type { SidebarBlock } from '@/model/sidebar/blocks'
+import { textDirection } from '@/lib/bidi'
 import { cn } from '@/lib/utils'
 
 export function SectionHeader({
@@ -41,7 +42,7 @@ export function SectionHeader({
         phone ? 'px-4 pt-4 pb-1' : 'rounded-[10px] px-2.5 hover:bg-selection/60'
       )}
     >
-      <span className={cn('truncate text-secondary-ink', phone ? 'text-[17px]' : 'text-[12px]')}>{title}</span>
+      <span dir={textDirection(title)} className={cn('truncate text-secondary-ink', phone ? 'text-[17px]' : 'text-[12px]')}>{title}</span>
       {/* Grok's phone app: the arrow follows the name. */}
       {phone && <Chevron folded={isFolded} phone />}
       <span className="flex-1" />
@@ -106,6 +107,7 @@ export function SectionNameField({ name, phone, commit, cancel }: { name: string
         aria-label="Section name"
         placeholder="Section name"
         value={draft}
+        dir={textDirection(draft)}
         onChange={(event) => setDraft(event.target.value)}
         onBlur={finish}
         onKeyDown={(event) => {

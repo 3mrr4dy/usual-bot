@@ -11,6 +11,7 @@ import { IconButton } from '@/components/IconButton'
 import { Textarea } from '@/components/ui/textarea'
 import type { ClarifyPrompt, ClarifyQuestion } from '@/model/chat/prompts'
 import { cn } from '@/lib/utils'
+import { textDirection } from '@/lib/bidi'
 import { CardActions, CardButton, CardSurface } from '@/features/thread/cards/Card'
 
 type Answers = Record<string, string[]>
@@ -111,7 +112,7 @@ function QuestionTitle({ question }: { question: ClarifyQuestion }) {
   return (
     <h3 className="message-text flex min-w-0 items-start gap-2 font-semibold text-ink">
       <MessageCircleQuestion className="mt-1 size-4 shrink-0 text-needs-you-ink" aria-hidden="true" />
-      <span className="min-w-0">{question.text}</span>
+      <span dir={textDirection(question.text)} className="min-w-0 flex-1 text-start">{question.text}</span>
     </h3>
   )
 }
@@ -132,6 +133,7 @@ function QuestionForm({ question, picked, typed, onToggle, onType }: { question:
       <Textarea
         id={field}
         rows={1}
+        dir={textDirection(typed)}
         value={typed}
         placeholder={question.choices.length === 0 ? 'Your answer' : 'Or type your own answer'}
         className="max-h-28 min-h-9 resize-none bg-pane text-[14px]"
@@ -161,7 +163,7 @@ function Choice({ index, choice, picked, multiple = false, onClick }: { index: n
       >
         {letter(index)}
       </span>
-      <span className="min-w-0">{choice}</span>
+      <span dir={textDirection(choice)} className="min-w-0 flex-1 text-start">{choice}</span>
     </button>
   )
 }

@@ -12,6 +12,7 @@
  */
 import { AudioLines, Camera, MonitorUp, Pencil, ScanLine, File as FileIcon, FileText, FolderOpen, Image as ImageIcon, Images, Plus, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { shownDirection } from '@/features/composer/composerBidi'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
@@ -287,7 +288,7 @@ function AttachmentTile({ attachment }: { attachment: Attachment }) {
     >
       <Icon className="size-4 shrink-0 text-secondary-ink" aria-hidden="true" />
       <span className="flex min-w-0 flex-col">
-        <span className="max-w-[180px] truncate text-[13px] text-ink">{attachment.name}</span>
+        <span dir={shownDirection(attachment.name)} className="max-w-[180px] truncate text-[13px] text-ink">{attachment.name}</span>
         {tooLarge && <span className="text-[11.5px] text-danger">{tooLarge}</span>}
       </span>
     </span>

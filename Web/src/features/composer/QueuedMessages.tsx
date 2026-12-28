@@ -8,6 +8,7 @@
  */
 import { ArrowUp, Paperclip, Pencil, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
+import { shownDirection } from '@/features/composer/composerBidi'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { ChatThread } from '@/model/chat/ChatThread'
 import { refName } from '@/model/chat/attachment'
@@ -130,11 +131,11 @@ function Row({ thread, message }: { thread: ChatThread; message: QueuedMessage }
       ) : (
         <>
           <span className="flex min-w-0 flex-1 flex-col gap-0.5" aria-label={queuedLabel(message, thread.isHeldByStop(message))}>
-            {message.text !== '' && <span className={`line-clamp-2 text-[13px] ${sending ? 'text-secondary-ink' : 'text-ink'}`}>{message.text}</span>}
+            {message.text !== '' && <span dir={shownDirection(message.text)} className={`line-clamp-2 text-[13px] ${sending ? 'text-secondary-ink' : 'text-ink'}`}>{message.text}</span>}
             {files !== '' && (
               <span className="flex min-w-0 items-center gap-1 text-[12px] text-secondary-ink">
                 <Paperclip className="size-3 shrink-0" aria-hidden="true" />
-                <span className="truncate">{files}</span>
+                <span dir={shownDirection(files)} className="truncate">{files}</span>
               </span>
             )}
           </span>

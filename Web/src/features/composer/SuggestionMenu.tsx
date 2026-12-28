@@ -6,6 +6,7 @@
  */
 import { Command, Sparkles } from 'lucide-react'
 import { useEffect, useRef } from 'react'
+import { shownDirection } from '@/features/composer/composerBidi'
 import { AgentAvatar } from '@/components/avatar/AgentAvatar'
 import { cn } from '@/lib/utils'
 import { type Suggestion, suggestionId } from '@/features/composer/slash'
@@ -74,7 +75,7 @@ function CommandRow({ item }: { item: Extract<Suggestion, { kind: 'command' }> }
       <span className="sr-only">{command.kind === 'skill' ? 'Skill' : 'Command'}</span>
       {/* The name stays whole; the description gives way. */}
       <span className="shrink-0 text-[13.5px] font-semibold text-ink">{command.name}</span>
-      <span className="min-w-0 truncate text-[13px] text-secondary-ink">{command.description}</span>
+      <span dir={shownDirection(command.description)} className="min-w-0 truncate text-[13px] text-secondary-ink">{command.description}</span>
     </>
   )
 }
@@ -85,7 +86,7 @@ function MentionRow({ item }: { item: Extract<Suggestion, { kind: 'mention' }> }
     <>
       {mention.contact && <AgentAvatar contact={mention.contact} size={22} showsStatus={false} />}
       <span className="sr-only">Mention</span>
-      <span className="shrink-0 text-[13.5px] font-semibold text-ink">{mention.name}</span>
+      <span className="shrink-0 text-[13.5px] font-semibold text-ink"><bdi>{mention.name}</bdi></span>
       <span className="min-w-0 truncate text-[13px] text-secondary-ink">@{mention.id}</span>
     </>
   )

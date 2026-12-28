@@ -20,6 +20,7 @@ import { pastesGoAsText, puttingBack, useLongPaste, withPastes } from '@/feature
 import { addScreenSnapshot, canSnapshotScreen } from '@/features/composer/screenSnapshot'
 import { SendButtons, sendButtonKind } from '@/features/composer/ComposerButtons'
 import { type ApprovalKeys, approvalKeyChoice } from '@/features/composer/approvalKeys'
+import { useFieldDirection } from '@/features/composer/composerBidi'
 import { boxKeyDecision, usesTouch } from '@/features/composer/keys'
 import { QuoteChips, ReplyChip } from '@/features/composer/QuoteChips'
 import { hasReplies, quotedMessage } from '@/features/composer/quotes'
@@ -109,6 +110,7 @@ function dictationLook(phone: boolean): string {
 export function MessageBox(props: MessageBoxProps) {
   const { text, onText, attaching, quotes, editing, phone } = props
   const field = useRef<HTMLTextAreaElement>(null)
+  const direction = useFieldDirection(text)
   const listId = useId()
   const commandReturn = useCommandReturn()
   const [highlighted, setHighlighted] = useState(0)
@@ -448,6 +450,7 @@ export function MessageBox(props: MessageBoxProps) {
           )}
           <textarea
             ref={field}
+            {...direction}
             rows={1}
             value={text}
             data-typing-target=""

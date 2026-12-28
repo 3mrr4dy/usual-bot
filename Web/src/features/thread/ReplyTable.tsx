@@ -24,27 +24,28 @@ function reordered(children: ReactNode, order: readonly number[]): ReactNode {
   })
 }
 
-function TableView({ children, fullSize = false }: { children: ReactNode; fullSize?: boolean }) {
+function TableView({ children, dir, fullSize = false }: { children: ReactNode; dir?: string; fullSize?: boolean }) {
   return fullSize ? (
-    <table>{children}</table>
+    <table dir={dir}>{children}</table>
   ) : (
-    <div className="thin-scroll max-w-full overflow-x-auto" tabIndex={0} role="region" aria-label="Table">
-      <table>{children}</table>
+    // Scrolls from its first column, on the right in a right-to-left table.
+    <div dir={dir} className="thin-scroll max-w-full overflow-x-auto" tabIndex={0} role="region" aria-label="Table">
+      <table dir={dir}>{children}</table>
     </div>
   )
 }
 
-export function ReplyTable({ children, node }: { children?: ReactNode; node?: unknown }) {
+export function ReplyTable({ children, node, dir }: { children?: ReactNode; node?: unknown; dir?: string }) {
   const table = tableModel(node as TreeNode | undefined)
   const [sort, setSort] = useState<TableSort | null>(null)
   const [showsFull, setShowsFull] = useState(false)
-  if (!table) return <TableView>{children}</TableView>
+  if (!table) return <TableView dir={dir}>{children}</TableView>
   const order = sortedOrder(table, sort)
   const rows = reordered(children, order)
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <TableView>{rows}</TableView>
-      <div className="flex items-center justify-end gap-1 text-secondary-ink">
+      <TableView dir={dir}>{rows}</TableView>
+      <div dir="ltr" className="flex items-center justify-end gap-1 text-secondary-ink">
         <TableActions table={table} sort={sort} setSort={setSort} order={order} />
         <button type="button" onClick={() => setShowsFull(true)} aria-label="Open Full Size" title="Open Full Size" className={toolButton}>
           <Maximize2 className="size-3.5" aria-hidden="true" />
@@ -59,8 +60,8 @@ export function ReplyTable({ children, node }: { children?: ReactNode; node?: un
             </span>
           </DialogHeader>
           {/* A wide table at full size: it scrolls both ways, every column at its own width. */}
-          <div className="message-markdown message-text thin-scroll full-table min-h-0 overflow-auto text-ink" tabIndex={0} role="region" aria-label="Table">
-            <TableView fullSize>{rows}</TableView>
+          <div dir={dir} className="message-markdown message-text thin-scroll full-table min-h-0 overflow-auto text-ink" tabIndex={0} role="region" aria-label="Table">
+            <TableView dir={dir} fullSize>{rows}</TableView>
           </div>
         </DialogContent>
       </Dialog>
@@ -90,7 +91,7 @@ function TableActions({ table, sort, setSort, order }: { table: TableModel; sort
             const current = sort?.column === column ? sort : null
             return (
               <DropdownMenuItem key={column} onSelect={() => setSort({ column, ascending: !(current?.ascending ?? false) })}>
-                <span className="flex-1">{columnName(table, column)}</span>
+                <span dir="auto" className="flex-1">{columnName(table, column)}</span>
                 {current && (current.ascending ? <ChevronUp aria-label="Ascending" /> : <ChevronDown aria-label="Descending" />)}
               </DropdownMenuItem>
             )

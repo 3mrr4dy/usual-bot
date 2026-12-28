@@ -9,6 +9,7 @@ import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescript
 import type { ViewedFile } from '@/features/files/fileSource'
 import { memberColorClass, memberColorStyle, type MemberColor } from '@/features/rooms/memberColor'
 import { describeError } from '@/gateway/errors'
+import { textDirection } from '@/lib/bidi'
 import { cn } from '@/lib/utils'
 import { opensFiles, roomFileData } from '@/model/rooms/roomFiles'
 import type { RoomFile } from '@/model/rooms/roomMessages'
@@ -35,8 +36,8 @@ export function RoomReplyQuote({ author, text, color, onShow }: { author: string
     >
       <span aria-hidden="true" className={cn('h-4 w-0.5 shrink-0 rounded-full opacity-70', color ? 'bg-[var(--member-light)] dark:bg-[var(--member-dark)]' : 'bg-ink')} />
       <Reply aria-hidden="true" className="size-3 shrink-0 text-secondary-ink" />
-      <span className="min-w-0 truncate">
-        <span className={cn('font-semibold', color ? memberColorClass : 'text-ink')}>{author}</span>
+      <span dir={textDirection(text)} className="min-w-0 truncate">
+        <bdi className={cn('font-semibold', color ? memberColorClass : 'text-ink')}>{author}</bdi>
         <span className="text-secondary-ink">{'  '}{text}</span>
       </span>
     </button>
@@ -132,7 +133,7 @@ function RoomFileTile({ file, room, openFile }: { file: RoomFile; room: RoomThre
               <FileText aria-hidden="true" className="size-4 shrink-0 text-secondary-ink" />
             )}
             <span className="flex min-w-0 flex-col">
-              <span className="max-w-[220px] truncate text-[13px] text-ink">{file.name}</span>
+              <span dir={textDirection(file.name)} className="max-w-[220px] truncate text-[13px] text-ink">{file.name}</span>
               <span className="text-[11px] text-secondary-ink">{fileSizeWords(file.size)}</span>
             </span>
           </span>

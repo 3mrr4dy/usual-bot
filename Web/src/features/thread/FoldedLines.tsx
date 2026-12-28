@@ -11,6 +11,7 @@ import type { ChatThread } from '@/model/chat/ChatThread'
 import type { Helper, Todo } from '@/model/chat/liveActivity'
 import { shownSeconds, spokenSeconds } from '@/model/chat/replyTime'
 import type { ToolStep } from '@/model/chat/transcriptItem'
+import { textDirection } from '@/lib/bidi'
 import { cn } from '@/lib/utils'
 import { current, duration, activityLine, symbol as stepsSymbol, verb } from '@/features/thread/activitySummary'
 import type { WorkingWords } from '@/features/thread/transcriptRows'
@@ -74,13 +75,13 @@ export function Caption({ text }: { text: string }) {
 }
 
 export function NoticeLine({ text }: { text: string }) {
-  return <p className="w-full text-center text-[13px] text-secondary-ink">{text}</p>
+  return <p dir="auto" className="w-full text-center text-[13px] text-secondary-ink">{text}</p>
 }
 
 /** What a Hermes command printed: terminal text, so monospaced and never wrapped (its columns line up); wide output scrolls sideways. */
 export function CommandOutput({ text }: { text: string }) {
   return (
-    <pre tabIndex={0} className="thin-scroll max-w-full overflow-x-auto rounded-[12px] bg-selection/60 p-3 font-mono text-[12.5px] text-ink outline-none select-text focus-visible:ring-[3px] focus-visible:ring-ring/50">
+    <pre dir="ltr" tabIndex={0} className="thin-scroll max-w-full overflow-x-auto rounded-[12px] bg-selection/60 p-3 font-mono text-[12.5px] text-ink outline-none select-text focus-visible:ring-[3px] focus-visible:ring-ring/50">
       {text}
     </pre>
   )
@@ -121,7 +122,7 @@ export function ReportPeek({ text, style }: { text: string; style: 'code' | 'mar
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <div className={cn('min-w-0', faded && '[mask-image:linear-gradient(to_bottom,black_70%,transparent)]')}>
-        {style === 'code' ? <pre className="thin-scroll overflow-x-auto rounded-[12px] bg-code-fill p-3 font-mono text-[12.5px] text-ink select-text">{shown}</pre> : <MessageMarkdown text={shown} />}
+        {style === 'code' ? <pre dir="ltr" className="thin-scroll overflow-x-auto rounded-[12px] bg-code-fill p-3 font-mono text-[12.5px] text-ink select-text">{shown}</pre> : <MessageMarkdown text={shown} />}
       </div>
       {folds && (
         <button type="button" onClick={() => setAll(!all)} className="w-fit cursor-pointer text-[12.5px] font-medium text-secondary-ink outline-none hover:text-ink focus-visible:ring-[3px] focus-visible:ring-ring/50">
@@ -202,7 +203,7 @@ function StepRow({ step }: { step: ToolStep }) {
   return (
     <div className="flex items-baseline gap-3 font-mono text-[12.5px]">
       <span className="w-[52px] shrink-0 truncate text-secondary-ink">{verb(step.name)}</span>
-      <span className="line-clamp-2 min-w-0 flex-1 break-all text-ink">{step.context || step.name}</span>
+      <span dir="ltr" className="line-clamp-2 min-w-0 flex-1 break-all text-ink">{step.context || step.name}</span>
       {step.state === 'running' && <LoaderCircle className="size-3 shrink-0 animate-spin self-center text-secondary-ink" aria-label="Running" />}
       {step.state === 'failed' && <span className="shrink-0 text-danger">failed</span>}
       {step.state === 'done' && detail && <span className="max-w-[40%] shrink-0 truncate text-secondary-ink">{detail}</span>}
@@ -225,7 +226,17 @@ const todoState: Record<Todo['status'], string> = { done: 'Done', active: 'In pr
 function TodoLine({ todos }: { todos: readonly Todo[] }) {
   const done = todos.filter((todo) => todo.status === 'done').length
   const active = todos.find((todo) => todo.status === 'active')
-  const summary = `${done} of ${todos.length} done` + (active ? ` · ${active.text}` : '')
+  const summary = (
+    <>
+      {`${done} of ${todos.length} done`}
+      {active && (
+        <>
+          {' · '}
+          <bdi>{active.text}</bdi>
+        </>
+      )}
+    </>
+  )
   return (
     <FoldedRow icon={ListChecks} label={summary}>
       {todos.map((todo) => (
@@ -240,8 +251,8 @@ export function LiveRow({ icon: Icon, muted = false, danger = false, text, detai
     <div role="listitem" aria-label={spoken} className="flex items-baseline gap-2 text-[13px]">
       <Icon aria-hidden="true" className={cn('size-3.5 shrink-0 translate-y-0.5', danger ? 'text-danger' : muted ? 'text-secondary-ink' : 'text-ink')} />
       <span className="flex min-w-0 flex-col gap-0.5">
-        <span className={cn(muted ? 'text-secondary-ink' : 'text-ink')}>{text}</span>
-        {detail && <span className="truncate text-[12px] text-secondary-ink">{detail}</span>}
+        <span dir={textDirection(text)} className={cn(muted ? 'text-secondary-ink' : 'text-ink')}>{text}</span>
+        {detail && <span dir={textDirection(detail)} className="truncate text-[12px] text-secondary-ink">{detail}</span>}
       </span>
     </div>
   )

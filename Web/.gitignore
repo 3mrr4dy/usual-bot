@@ -6,3 +6,6 @@ test-results/
 playwright-report/
 *.tsbuildinfo
 version.json
+
+# Optional, locally supplied Arabic typeface (see the web guide).
+/src/theme/fonts/whatsapp-sans.woff2

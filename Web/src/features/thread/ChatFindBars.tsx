@@ -11,6 +11,7 @@ import { type ChatFinder, useChatFinder } from '@/features/thread/chatFinder'
 import { chatKeeps } from '@/model/chat/chatKeeps'
 import type { PinnedMessage } from '@/model/chat/pinnedMessage'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
+import { textDirection } from '@/lib/bidi'
 import { useModel } from '@/model/observable'
 
 /** A bar in the margin beside a message Find matched: solid for the one shown, paler for the rest. Its own component, so a new query redraws these and not the messages. */
@@ -84,6 +85,7 @@ function FindBar({ finder, isRoom, partial }: { finder: ChatFinder; isRoom: bool
         <Search className="size-3.5 shrink-0 text-secondary-ink" aria-hidden="true" />
         <input
           ref={field}
+          dir={textDirection(finder.query)}
           value={finder.query}
           placeholder={title}
           aria-label={title}
@@ -162,8 +164,8 @@ function PinnedBar({ finder, pins, unpin }: { finder: ChatFinder; pins: PinnedMe
         <Pin className="size-3 shrink-0 fill-found-border text-found-border" aria-hidden="true" />
         <span className="flex min-w-0 flex-col">
           <span className="text-[11px] font-semibold text-secondary-ink">{heading}</span>
-          <span className="truncate text-[12.5px] text-ink">
-            {pin.author}: {pin.excerpt}
+          <span dir={textDirection(pin.excerpt)} className="truncate text-start text-[12.5px] text-ink">
+            <bdi>{pin.author}</bdi>: {pin.excerpt}
           </span>
         </span>
       </button>

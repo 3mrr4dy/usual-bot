@@ -68,6 +68,16 @@
 .message-markdown p {
   white-space: pre-wrap;
 }
+/* Block boxes add an extra newline to the copied text. */
+.message-line {
+  display: inline-block;
+  width: 100%;
+  text-align: start;
+  vertical-align: top;
+}
+.message-markdown blockquote:dir(rtl) {
+  font-style: normal;
+}
 .message-markdown h1,
 .message-markdown h2,
 .message-markdown h3,
@@ -88,7 +98,7 @@
 }
 .message-markdown ul,
 .message-markdown ol {
-  padding-left: 1.4em;
+  padding-inline-start: 1.4em;
 }
 .message-markdown ul {
   list-style: disc;
@@ -105,8 +115,8 @@
   color: var(--secondary-ink);
 }
 .message-markdown blockquote {
-  border-left: 2px solid var(--border);
-  padding-left: 0.8em;
+  border-inline-start: 2px solid var(--border);
+  padding-inline-start: 0.8em;
   color: var(--secondary-ink);
 }
 .message-markdown hr {
@@ -121,6 +131,9 @@
 .message-markdown :not(pre) > code {
   font-family: var(--font-mono);
   font-size: 0.88em;
+  /* Code reads left to right wherever it sits, apart from the words round it. */
+  direction: ltr;
+  unicode-bidi: isolate;
   color: var(--code-ink);
   background: color-mix(in srgb, var(--ink) 5%, transparent);
   border-radius: 5px;
@@ -133,14 +146,19 @@
 .message-markdown th,
 .message-markdown td {
   border-bottom: 1px solid var(--border);
-  padding: 6px 12px 6px 0;
-  text-align: left;
+  padding-block: 6px;
+  padding-inline: 0 12px;
+  text-align: start;
   vertical-align: top;
   /* Whole words: `anywhere` above lets a narrow table split "pgvector" into "pgvecto r"; the table scrolls instead. */
   overflow-wrap: break-word;
 }
 .message-markdown th {
   font-weight: 600;
+}
+.message-markdown .katex {
+  direction: ltr;
+  unicode-bidi: isolate;
 }
 .message-markdown .katex-display {
   overflow-x: auto;

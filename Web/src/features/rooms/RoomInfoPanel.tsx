@@ -27,6 +27,7 @@ import { roomEditingUnavailable, saveRoomSettings, updateRoomMembers } from '@/m
 import { editsMembers, membersLocked, offers } from '@/model/rooms/roomMembers'
 import type { RoomThread } from '@/model/rooms/RoomThread'
 import { type LeadChoice, routingExplanation, whoAnswers } from '@/model/rooms/whoAnswers'
+import { textDirection } from '@/lib/bidi'
 import { cn } from '@/lib/utils'
 
 export function RoomInfoPanel({ gatewayId, roomId }: { gatewayId: string; roomId: string }) {
@@ -79,10 +80,10 @@ function Panel({ gateway, room, contact }: { gateway: GatewayModel; room: RoomTh
     <div className={cn('flex flex-col gap-[18px] px-5 pb-5', shell.isPhone ? 'pt-2' : 'pt-7')}>
       <div className="flex flex-col items-center gap-1.5 text-center">
         <RoomAvatar members={members} size={72} />
-        <h2 className="text-[20px] font-semibold break-words text-ink">{contact.name}</h2>
+        <h2 dir={textDirection(contact.name)} className="text-[20px] font-semibold break-words text-ink">{contact.name}</h2>
         <p className="text-[13px] text-secondary-ink">{members.length === 1 ? '1 Bot' : `${members.length} Bots`}</p>
         {settings?.purpose && (
-          <p className="pt-1 text-[13px] break-words text-ink" aria-label={`Purpose: ${settings.purpose}`}>
+          <p dir={textDirection(settings.purpose)} className="pt-1 text-[13px] break-words text-ink" aria-label={`Purpose: ${settings.purpose}`}>
             {settings.purpose}
           </p>
         )}
@@ -96,7 +97,7 @@ function Panel({ gateway, room, contact }: { gateway: GatewayModel; room: RoomTh
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="flex min-w-0 items-center gap-1.5">
                   {/* In the colour its messages are headed with. */}
-                  <span className={cn('truncate text-[14px] font-medium', memberColorClass)} style={memberColorStyle(memberColor(member))}>
+                  <span dir={textDirection(member.name)} className={cn('truncate text-[14px] font-medium', memberColorClass)} style={memberColorStyle(memberColor(member))}>
                     {member.name}
                   </span>
                   {isLead(member) && <span className="shrink-0 rounded-full bg-bubble px-1.5 py-0.5 text-[11px] font-medium text-secondary-ink">Lead</span>}
@@ -139,7 +140,7 @@ function Panel({ gateway, room, contact }: { gateway: GatewayModel; room: RoomTh
             <>
               <hr className="my-1.5 border-border" />
               <h3 className="text-[12px] font-medium text-secondary-ink">Notes</h3>
-              <p className="line-clamp-6 text-[13px] break-words whitespace-pre-wrap text-ink">{settings.notes}</p>
+              <p dir={textDirection(settings.notes)} className="line-clamp-6 text-[13px] break-words whitespace-pre-wrap text-ink">{settings.notes}</p>
             </>
           )}
         </section>

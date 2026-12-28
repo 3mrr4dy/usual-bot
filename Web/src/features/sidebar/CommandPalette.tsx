@@ -45,6 +45,7 @@ import type { GatewayModel } from '@/model/gateway/GatewayModel'
 import { useThread } from '@/model/react'
 import { markAllRead, unreadOnly } from '@/model/sidebar/unread'
 import { appearance, type Appearance, setAppearance } from '@/theme/appearance'
+import { textDirection } from '@/lib/bidi'
 
 interface Action {
   id: string
@@ -151,6 +152,7 @@ function PaletteBody({ app, gateway, numbers, close }: { app: AppModel; gateway:
         <CommandPrimitive.Input
           autoFocus
           value={query}
+          dir={textDirection(query)}
           onValueChange={setQuery}
           placeholder="Search chats, messages and actions"
           className="h-full min-w-0 flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-secondary-ink"
@@ -190,9 +192,9 @@ function PaletteBody({ app, gateway, numbers, close }: { app: AppModel; gateway:
 
 function Row({ title, detail }: { title: string; detail?: string }) {
   return (
-    <span className="flex min-w-0 flex-1 flex-col gap-px">
-      <span className="truncate text-[14px] font-medium text-ink">{title}</span>
-      {detail && <span className="truncate text-[12.5px] text-secondary-ink">{detail}</span>}
+    <span className="flex min-w-0 flex-1 flex-col gap-px text-left">
+      <span dir={textDirection(title)} className="truncate text-[14px] font-medium text-ink">{title}</span>
+      {detail && <span dir={textDirection(detail)} className="truncate text-[12.5px] text-secondary-ink">{detail}</span>}
     </span>
   )
 }

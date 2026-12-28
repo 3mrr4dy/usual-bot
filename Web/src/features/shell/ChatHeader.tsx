@@ -27,6 +27,7 @@ import { useChatMoreEntries } from '@/features/thread/chatMore'
 import type { Contact } from '@/model/contact'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
 import { useThread } from '@/model/react'
+import { textDirection } from '@/lib/bidi'
 import { cn } from '@/lib/utils'
 
 /** The bar's buttons and the name are this tall on a wide page, level with the sidebar's. */
@@ -116,7 +117,7 @@ export function NamePill({
     >
       <ContactAvatar contact={contact} members={members} size={avatar} />
       <span className="flex min-w-0 flex-col">
-        <span role="heading" aria-level={1} className={cn('truncate text-ink', phone ? 'text-[17px] font-semibold' : 'text-[14px] font-medium')}>
+        <span role="heading" aria-level={1} dir={textDirection(contact.name)} className={cn('truncate text-start text-ink', phone ? 'text-[17px] font-semibold' : 'text-[14px] font-medium')}>
           {contact.name}
         </span>
         {note && <LinkNoteLine note={note} className={phone ? 'text-[12px]' : undefined} />}

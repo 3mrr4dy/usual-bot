@@ -31,6 +31,7 @@ import { LinkPreviewRow } from '@/features/thread/LinkPreviewRow'
 import { SourcesRow } from '@/features/thread/SourcesRow'
 import { BotAnswerLine, BotAskLine, BotMessageLine, ResultLine } from '@/features/thread/ReportLines'
 import { isToolActivity, type WorkingWords } from '@/features/thread/transcriptRows'
+import { textDirection } from '@/lib/bidi'
 import { WaitingAsksContext } from '@/features/thread/transcriptContext'
 
 const noSources: readonly WebSource[] = []
@@ -109,7 +110,7 @@ export const ItemView = memo(function ItemView({ item, scope, agentName, joinsAb
           <div className="flex min-w-0 items-start gap-2.5">
             {author?.contact && <AgentAvatar contact={author.contact} size={28} showsStatus={false} />}
             <div className="flex min-w-0 flex-col items-start gap-1">
-              <span className={cn('text-[12.5px] font-semibold', author?.color ? memberColorClass : 'text-secondary-ink')} style={author?.color ? memberColorStyle(author.color) : undefined}>
+              <span dir={textDirection(name)} className={cn('text-[12.5px] font-semibold', author?.color ? memberColorClass : 'text-secondary-ink')} style={author?.color ? memberColorStyle(author.color) : undefined}>
                 {name}
               </span>
               <MemberMedia profile={author?.contact ? profileOf(author.contact) : null}>
@@ -208,10 +209,11 @@ export function UserBubbleContent({ text, itemId = null, detects = false, said =
                 <button
                   key={index}
                   type="button"
+                  dir={textDirection(part.text)}
                   title="Show the quoted message"
                   onClick={() => finder.followQuote(part.text, itemId)}
                   className={cn(
-                    'line-clamp-2 cursor-pointer border-l-2 border-user-bubble-ink/35 pl-2 text-left text-[13px] text-user-bubble-ink/70 outline-none hover:text-user-bubble-ink focus-visible:ring-[3px] focus-visible:ring-ring/50',
+                    'line-clamp-2 cursor-pointer border-s-2 border-user-bubble-ink/35 ps-2 text-start text-[13px] text-user-bubble-ink/70 outline-none hover:text-user-bubble-ink focus-visible:ring-[3px] focus-visible:ring-ring/50',
                     index > 0 && parts[index - 1].kind !== 'quote' && 'mt-1'
                   )}
                 >
@@ -219,7 +221,7 @@ export function UserBubbleContent({ text, itemId = null, detects = false, said =
                 </button>
               ) : (
                 // A little more room above a quote that follows your words.
-                <p key={index} className={cn('line-clamp-2 border-l-2 border-user-bubble-ink/35 pl-2 text-[13px] text-user-bubble-ink/70', index > 0 && parts[index - 1].kind !== 'quote' && 'mt-1')}>
+                <p key={index} dir={textDirection(part.text)} className={cn('line-clamp-2 border-s-2 border-user-bubble-ink/35 ps-2 text-[13px] text-user-bubble-ink/70', index > 0 && parts[index - 1].kind !== 'quote' && 'mt-1')}>
                   {part.text}
                 </p>
               )
@@ -252,7 +254,7 @@ function AttachmentTile({ attachment }: { attachment: AttachmentRef }) {
         <img src={phase.url} alt={name} className="block max-h-40 max-w-[220px] object-cover" />
       ) : (
         <span className="flex max-w-[220px] flex-col px-3 py-2">
-          <span className="truncate text-[13px] font-medium text-ink">{shown}</span>
+          <span dir="auto" className="truncate text-start text-[13px] font-medium text-ink">{shown}</span>
           <span className="text-[12px] text-secondary-ink">{isImage ? (phase.kind === 'failed' ? 'Image' : 'Getting the image…') : shown === name ? 'File' : 'Text'}</span>
         </span>
       )}

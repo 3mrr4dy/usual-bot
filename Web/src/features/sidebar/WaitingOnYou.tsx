@@ -15,6 +15,7 @@ import { useShell } from '@/features/shell/ShellContext'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
 import { type Observable, useModel } from '@/model/observable'
 import { sidebarWaitingRows, type WaitingRow } from '@/model/sidebar/waiting'
+import { textDirection } from '@/lib/bidi'
 import { cn } from '@/lib/utils'
 
 /**
@@ -137,7 +138,7 @@ function WaitingRowView({ row, online, open }: { row: WaitingRow; online: boolea
                 Don’t allow
               </Button>
             </TooltipTrigger>
-            <TooltipContent>Doesn’t run it. {row.contact.name} is told and carries on.</TooltipContent>
+            <TooltipContent>Doesn’t run it. <bdi>{row.contact.name}</bdi> is told and carries on.</TooltipContent>
           </Tooltip>
           <Tooltip>
             <TooltipTrigger asChild>
@@ -167,9 +168,10 @@ function WaitingRowView({ row, online, open }: { row: WaitingRow; online: boolea
     </div>
   )
   const text = (
-    <span className="flex min-w-0 flex-1 flex-col">
-      <span className="text-[13.5px] text-ink">{row.title}</span>
-      {row.detail && <span className={cn('truncate text-[12.5px] text-secondary-ink', isApproval && 'font-mono')}>{row.detail}</span>}
+    <span className="flex min-w-0 flex-1 flex-col text-left">
+      <span dir={textDirection(row.title)} className="text-[13.5px] text-ink">{row.title}</span>
+      {/* An approval's detail is a command. */}
+      {row.detail && <span dir={isApproval ? 'ltr' : textDirection(row.detail)} className={cn('truncate text-[12.5px] text-secondary-ink', isApproval && 'font-mono')}>{row.detail}</span>}
     </span>
   )
   const avatar = <ContactAvatar contact={row.avatar ?? row.contact} members={[]} size={isPhone ? 32 : 28} showsStatus={false} />

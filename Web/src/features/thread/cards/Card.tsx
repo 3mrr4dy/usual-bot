@@ -29,11 +29,11 @@ export function CardTitle({ icon: Icon, children, tinted = true }: { icon: Lucid
 
 /** Words the gateway gave, as they are: never read as Markdown or links. */
 export function CardCode({ children }: { children: ReactNode }) {
-  return <p className="rounded-[10px] bg-code-fill px-3 py-2.5 font-mono text-[13px] break-words whitespace-pre-wrap text-ink select-text">{children}</p>
+  return <p dir="ltr" className="rounded-[10px] bg-code-fill px-3 py-2.5 font-mono text-[13px] break-words whitespace-pre-wrap text-ink select-text">{children}</p>
 }
 
 export function CardNote({ children, className }: { children: ReactNode; className?: string }) {
-  return <p className={cn('text-[13px] text-secondary-ink', className)}>{children}</p>
+  return <p dir="auto" className={cn('text-[13px] text-secondary-ink', className)}>{children}</p>
 }
 
 /** A card's button: bordered, or filled in ink for what the card expects you to choose. */

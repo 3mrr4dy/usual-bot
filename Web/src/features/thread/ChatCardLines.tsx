@@ -8,6 +8,7 @@ import { pluginName } from '@/model/chat/pluginCard'
 import { type ReplyStep, type ReplyTime, replyTimeLine, spokenReplyTimeLine, spokenSeconds, stepTime } from '@/model/chat/replyTime'
 import { cn } from '@/lib/utils'
 import { verb } from '@/features/thread/activitySummary'
+import { textDirection } from '@/lib/bidi'
 import { FoldedRow } from '@/features/thread/FoldedLines'
 
 /**
@@ -27,7 +28,7 @@ export function AnsweredApprovalsLine({ answers }: { answers: readonly AnsweredA
             <span className="flex min-w-0 flex-1 flex-col gap-px">
               {answer.asker && <span className="truncate text-secondary-ink">{answer.asker}</span>}
               {label && <span className="truncate text-secondary-ink">{label}</span>}
-              <span className="line-clamp-2 font-mono break-all text-ink">{answer.command}</span>
+              <span dir="ltr" className="line-clamp-2 font-mono break-all text-ink">{answer.command}</span>
             </span>
           </div>
         )
@@ -49,7 +50,7 @@ export function PluginCardLine({ plugin, text }: { plugin: string; text: string 
         <Puzzle className="size-3.5 shrink-0" />
         <span className="truncate">From {name}</span>
       </span>
-      <p aria-hidden="true" className="text-[14px] whitespace-pre-wrap text-ink select-text">
+      <p dir={textDirection(text)} aria-hidden="true" className="text-[14px] whitespace-pre-wrap text-ink select-text">
         {text}
       </p>
     </div>

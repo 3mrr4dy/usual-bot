@@ -8,6 +8,7 @@ import { AlignLeft, Undo2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { shownDirection, useFieldDirection } from '@/features/composer/composerBidi'
 import type { Attachment } from '@/model/chat/attachment'
 import { pasteSummary } from '@/model/chat/pastedText'
 
@@ -42,7 +43,7 @@ export function PastedTextChip({ attachment, save, putBack }: { attachment: Atta
       >
         <AlignLeft className="size-4 shrink-0 text-secondary-ink" aria-hidden="true" />
         <span className="flex max-w-[200px] min-w-0 flex-col">
-          <span className="truncate text-[13px] text-ink">{summary.firstLine || 'Pasted text'}</span>
+          <span dir={shownDirection(summary.firstLine)} className="truncate text-start text-[13px] text-ink">{summary.firstLine || 'Pasted text'}</span>
           <span className="truncate text-[11px] text-secondary-ink">Pasted text, {summary.size}</span>
         </span>
       </button>
@@ -54,6 +55,7 @@ export function PastedTextChip({ attachment, save, putBack }: { attachment: Atta
 /** The pasted text, to read or change before it goes, or to put back in the message. */
 function PastedTextDialog({ open, onOpenChange, text, save, putBack }: { open: boolean; onOpenChange: (open: boolean) => void; text: string; save: (text: string) => void; putBack: (text: string) => void }) {
   const [edited, setEdited] = useState(text)
+  const direction = useFieldDirection(edited)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[min(640px,calc(100%-32px))] flex-col bg-floating shadow-float sm:max-w-2xl">
@@ -62,6 +64,7 @@ function PastedTextDialog({ open, onOpenChange, text, save, putBack }: { open: b
           <DialogDescription>It goes with your message as a text file. Emptying it removes the file.</DialogDescription>
         </DialogHeader>
         <textarea
+          {...direction}
           value={edited}
           onChange={(event) => setEdited(event.target.value)}
           aria-label="Pasted text"

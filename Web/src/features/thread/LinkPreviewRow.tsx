@@ -18,6 +18,7 @@ import { cn } from '@/lib/utils'
 import { GatewayStore } from '@/model/gateway/store'
 import { demoTrackedStatus, spokenTracked, type TrackedLink, type TrackedLinkStatus, type TrackedState, trackedLabel } from '@/model/chat/trackedLink'
 import { trackedLinks } from '@/model/chat/trackedLinkStore'
+import { textDirection } from '@/lib/bidi'
 import type { WebSource } from '@/model/chat/webSources'
 
 // Signing out forgets a gateway's answers, as it may be updated before the next sign-in.
@@ -80,8 +81,8 @@ function LinkPreviewCard({ url }: { url: string }) {
         {preview?.icon ? <img src={preview.icon} alt="" className="size-full object-cover" /> : <Link2 className="size-4 text-secondary-ink" />}
       </span>
       <span className="flex min-w-0 flex-col gap-0.5">
-        <span className="truncate text-[13px] font-medium text-ink">{title ?? site}</span>
-        <span className="truncate text-[11.5px] text-secondary-ink">{title === null ? readableURL(url) : site}</span>
+        <span dir={textDirection(title ?? site)} className="truncate text-[13px] font-medium text-ink">{title ?? site}</span>
+        <span dir="ltr" className="truncate text-[11.5px] text-secondary-ink">{title === null ? readableURL(url) : site}</span>
       </span>
     </a>
   )

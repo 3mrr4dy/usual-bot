@@ -89,7 +89,7 @@ function SnoozeDialog({ gateway, contact, close }: { gateway: GatewayModel; cont
     <Dialog open onOpenChange={(open) => !open && close()}>
       <DialogContent className="bg-floating shadow-float sm:max-w-sm">
         <DialogHeader>
-          <DialogTitle>Snooze {contact.name}</DialogTitle>
+          <DialogTitle>Snooze <bdi>{contact.name}</bdi></DialogTitle>
           <DialogDescription>It leaves the list until then, or until it needs you. Snoozes stay in this browser.</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-2">

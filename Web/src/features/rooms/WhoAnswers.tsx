@@ -11,6 +11,7 @@ import { SheetForm, SheetSection } from '@/features/profile/SheetForm'
 import { describeError } from '@/gateway/errors'
 import { type RoomRouting, roomSettings, type RoomSettings, sameSettings, settingsProblem } from '@/model/rooms/roomSettings'
 import { type LeadChoice, resolvedLead, routingExplanation, routingTitle } from '@/model/rooms/whoAnswers'
+import { textDirection } from '@/lib/bidi'
 
 /** Who answers, and the lead when a lead does. `modes` are the choices the gateway takes. */
 export function WhoAnswersSection({
@@ -58,7 +59,7 @@ export function WhoAnswersSection({
               <SelectContent className="bg-floating shadow-float">
                 {members.map((member) => (
                   <SelectItem key={member.id} value={member.id}>
-                    {member.name}
+                    <bdi>{member.name}</bdi>
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -137,13 +138,13 @@ export function RoomSettingsSheet({
           />
         )}
         <SheetSection title={<label htmlFor={ids.purpose}>Purpose</label>}>
-          <Input id={ids.purpose} value={draft.purpose} placeholder="What this room is for, in one line" onChange={(event) => setDraft({ ...draft, purpose: event.target.value })} />
+          <Input id={ids.purpose} value={draft.purpose} dir={textDirection(draft.purpose)} placeholder="What this room is for, in one line" onChange={(event) => setDraft({ ...draft, purpose: event.target.value })} />
         </SheetSection>
         <SheetSection
           title={<label htmlFor={ids.notes}>Notes</label>}
           footer="Facts every Bot should keep in mind. Each Bot gets the purpose and the notes with every message, starting with the next one."
         >
-          <Textarea id={ids.notes} value={draft.notes} rows={4} className="min-h-24 text-[14px]" onChange={(event) => setDraft({ ...draft, notes: event.target.value })} />
+          <Textarea id={ids.notes} value={draft.notes} dir={textDirection(draft.notes)} rows={4} className="min-h-24 text-[14px]" onChange={(event) => setDraft({ ...draft, notes: event.target.value })} />
         </SheetSection>
       </fieldset>
       {shownProblem && (

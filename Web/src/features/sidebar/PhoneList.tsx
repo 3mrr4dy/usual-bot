@@ -22,6 +22,7 @@ import { useWorthDoingCount, WorthDoingMark } from '@/features/settings/gateway/
 import { FilterButton } from '@/features/sidebar/SidebarFilter'
 import { RoutinesButton } from '@/features/routines/RoutinesButton'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
+import { textDirection } from '@/lib/bidi'
 import { cn } from '@/lib/utils'
 
 const noNumbers = new Map<string, number>()
@@ -88,6 +89,7 @@ export function PhoneList({ gateway, watch, selected }: { gateway: GatewayModel;
             aria-label="Search chats and messages"
             placeholder="Search"
             value={query}
+            dir={textDirection(query)}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Escape') setQuery('')

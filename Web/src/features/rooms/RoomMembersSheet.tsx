@@ -11,6 +11,7 @@ import { SheetForm, SheetSection } from '@/features/profile/SheetForm'
 import { memberColorClass, memberColor, memberColorStyle } from '@/features/rooms/memberColor'
 import { seats } from '@/features/rooms/NewRoomDialog'
 import { describeError } from '@/gateway/errors'
+import { textDirection } from '@/lib/bidi'
 import { cn } from '@/lib/utils'
 import type { Contact } from '@/model/contact'
 
@@ -94,7 +95,7 @@ export function RoomMembersSheet({
                   className="flex min-h-11 w-full cursor-pointer items-center gap-2.5 px-3 py-1.5 text-left outline-none focus-visible:bg-selection disabled:cursor-default disabled:opacity-50"
                 >
                   <AgentAvatar contact={{ ...agent, activity: 'idle' }} size={28} />
-                  <span className={cn('min-w-0 truncate text-[14px]', memberColorClass)} style={memberColorStyle(memberColor(agent))}>
+                  <span dir={textDirection(agent.name)} className={cn('min-w-0 truncate text-[14px]', memberColorClass)} style={memberColorStyle(memberColor(agent))}>
                     {agent.name}
                   </span>
                   {isLead && <span className="shrink-0 rounded-full bg-bubble px-1.5 py-0.5 text-[11px] font-medium text-secondary-ink">Lead</span>}

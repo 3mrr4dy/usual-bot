@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { isAppleKeyboard } from '@/features/shell/keyboard'
+import { shownDirection, useFieldDirection } from '@/features/composer/composerBidi'
 import { replyFieldSubmits, usesTouch } from '@/features/composer/keys'
 import { quoteReply } from '@/features/composer/quotes'
 import { useCommandReturn } from '@/features/composer/sendKey'
@@ -34,12 +35,20 @@ function ChipButton({ label, onClick }: { label: string; onClick: () => void }) 
   )
 }
 
-/** One line of what your message will be, with a way to drop it. */
-export function ReplyChip({ text, note = '', cancelLabel, edit, editTip, onCancel }: { text: string; note?: string; cancelLabel: string; edit?: () => void; editTip?: string; onCancel: () => void }) {
+/** One line of what your message will be, with a way to drop it. `author` goes in front of `text`, whichever way each reads. */
+export function ReplyChip({ author, text, note = '', cancelLabel, edit, editTip, onCancel }: { author?: string; text: string; note?: string; cancelLabel: string; edit?: () => void; editTip?: string; onCancel: () => void }) {
+  const label = author === undefined ? text : `${author}: ${text}`
   const words = (
     <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-left">
-      <span className="truncate text-[13px] text-secondary-ink">{text}</span>
-      {note !== '' && <span className="truncate text-[13px] text-ink">{note}</span>}
+      <span dir={shownDirection(text)} className="truncate text-start text-[13px] text-secondary-ink">
+        {author !== undefined && (
+          <>
+            <bdi>{author}</bdi>:{' '}
+          </>
+        )}
+        {text}
+      </span>
+      {note !== '' && <span dir={shownDirection(note)} className="truncate text-start text-[13px] text-ink">{note}</span>}
     </span>
   )
   return (
@@ -50,7 +59,7 @@ export function ReplyChip({ text, note = '', cancelLabel, edit, editTip, onCance
             <button
               type="button"
               onClick={edit}
-              aria-label={note === '' ? text : `${text}. Your reply: ${note}`}
+              aria-label={note === '' ? label : `${label}. Your reply: ${note}`}
               className="flex min-w-0 flex-1 cursor-pointer rounded-[8px] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
             >
               {words}
@@ -95,7 +104,8 @@ export function QuoteChips({ quotes, onChange, focusBox }: { quotes: DraftQuote[
           <PopoverAnchor asChild>
             <div>
               <ReplyChip
-                text={`${quote.author}: ${quote.excerpt}`}
+                author={quote.author}
+                text={quote.excerpt}
                 note={quoteReply(quote)}
                 cancelLabel={`Don’t reply to ${quote.author}`}
                 editTip={quoteReply(quote) === '' ? 'Reply to this quote' : 'Change your reply'}
@@ -133,6 +143,7 @@ export function QuoteChips({ quotes, onChange, focusBox }: { quotes: DraftQuote[
 export function ReplyField({ excerpt, note, onNote, onSubmit }: { excerpt: string; note: string; onNote: (note: string) => void; onSubmit: () => void }) {
   const commandReturn = useCommandReturn()
   const field = useRef<HTMLTextAreaElement>(null)
+  const direction = useFieldDirection(note)
   useEffect(() => {
     const element = field.current
     if (!element) return
@@ -141,12 +152,13 @@ export function ReplyField({ excerpt, note, onNote, onSubmit }: { excerpt: strin
   }, [note])
   return (
     <div className="flex flex-col gap-2">
-      <p className="line-clamp-2 border-l-2 border-secondary-ink/50 pl-2 text-[13px] text-secondary-ink" aria-label={`Replying to ${excerpt}`}>
+      <p dir={shownDirection(excerpt)} className="line-clamp-2 border-l-2 border-secondary-ink/50 pl-2 text-[13px] text-secondary-ink" aria-label={`Replying to ${excerpt}`}>
         {excerpt}
       </p>
       <div className="flex items-end gap-2">
         <textarea
           ref={field}
+          {...direction}
           autoFocus
           rows={1}
           value={note}

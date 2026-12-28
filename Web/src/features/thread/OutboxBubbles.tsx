@@ -79,7 +79,7 @@ function StatusLine({ thread, message, status }: { thread: ChatThread; message: 
         <p className="flex items-baseline gap-1 text-right text-[12px]">
           <CircleAlert className="size-3 shrink-0 translate-y-0.5 text-danger" aria-hidden="true" />
           <span className="font-semibold text-danger">Not sent</span>
-          <span className="line-clamp-2 text-secondary-ink">{status.reason}</span>
+          <span dir="auto" className="line-clamp-2 text-secondary-ink">{status.reason}</span>
         </p>
         <div className="flex gap-3.5">
           <Action label="Retry" hint="Sends it again, before the messages after it" onClick={() => thread.retryUnsent(message)} />

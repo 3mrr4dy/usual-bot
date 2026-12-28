@@ -8,6 +8,7 @@ import { apply as applyAppearance } from '@/theme/appearance'
 // The installable app and Web Push: the service worker, and the browser's install prompt, which comes early.
 import { registerServiceWorker } from '@/features/notifications/pwa'
 import './styles.css'
+import '@/theme/arabicFont'
 
 applyAppearance()
 registerServiceWorker()

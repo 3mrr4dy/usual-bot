@@ -20,7 +20,9 @@ import { InlineWidget } from '@/features/thread/InlineWidget'
 import { MediaView } from '@/features/thread/Media'
 import { messageBlocks, namedFiles } from '@/features/thread/markdownBlocks'
 import { withMath } from '@/features/thread/mathText'
+import { rehypeDirection } from '@/features/thread/messageDirection'
 import { ReplyTable } from '@/features/thread/ReplyTable'
+import { textDirection } from '@/lib/bidi'
 import { cn } from '@/lib/utils'
 import { type DetectedItem, detected, detectedParts } from '@/model/chat/detectedText'
 
@@ -40,11 +42,11 @@ export function safeLink(href: string | undefined): string | null {
   }
 }
 
-function Link({ href, children }: ComponentProps<'a'>) {
+function Link({ href, dir, children }: ComponentProps<'a'>) {
   const safe = safeLink(href)
-  if (!safe) return <span>{children}</span>
+  if (!safe) return <span dir={dir}>{children}</span>
   return (
-    <a href={safe} target="_blank" rel="noopener noreferrer" className="text-ink">
+    <a href={safe} dir={dir} target="_blank" rel="noopener noreferrer" className="text-ink">
       {children}
     </a>
   )
@@ -68,18 +70,18 @@ function Picture({ src, alt }: ComponentProps<'img'>) {
   const source = typeof src === 'string' ? src : ''
   if (source.startsWith('/')) return <MediaView path={decodedPath(source)} />
   const safe = safeLink(source)
-  if (!safe) return <span>{alt}</span>
+  if (!safe) return <bdi>{alt}</bdi>
   return (
     <a href={safe} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-ink">
       <ExternalLink className="size-3.5" aria-hidden="true" />
-      {alt || 'Image'}
+      <bdi>{alt || 'Image'}</bdi>
     </a>
   )
 }
 
 function Code(props: ComponentProps<'code'> & { 'data-block'?: unknown; node?: unknown }) {
   const { className, children } = props
-  if (!('data-block' in props)) return <code>{children}</code>
+  if (!('data-block' in props)) return <code dir="ltr">{children}</code>
   const language = /language-([\w+#.-]+)/.exec(className ?? '')?.[1] ?? null
   const code = String(children ?? '').replace(/\n+$/, '')
   if (language?.toLowerCase() === 'mermaid') return <DiagramBlock source={code} />
@@ -90,17 +92,17 @@ const components = {
   a: Link,
   img: Picture,
   code: Code,
-  inlineCode: ({ children }: ComponentProps<'code'>) => <code>{children}</code>,
+  inlineCode: ({ children }: ComponentProps<'code'>) => <code dir="ltr">{children}</code>,
   table: ReplyTable,
   data: DetectedData
 }
 
 const noItems: readonly DetectedItem[] = []
-const plainPlugins = Object.values(defaultRehypePlugins)
+const plainPlugins = [...Object.values(defaultRehypePlugins), rehypeDirection]
 
 /** Markdown alone, as a side answer or a reply's text shows it. */
 export const MessageMarkdown = memo(function MessageMarkdown({ text, className, items = noItems }: { text: string; className?: string; items?: readonly DetectedItem[] }) {
-  const rehypePlugins = useMemo(() => (items.length > 0 ? [...plainPlugins, [rehypeDetected, { items }] as [typeof rehypeDetected, { items: readonly DetectedItem[] }]] : undefined), [items])
+  const rehypePlugins = useMemo(() => (items.length > 0 ? [...plainPlugins, [rehypeDetected, { items }] as [typeof rehypeDetected, { items: readonly DetectedItem[] }]] : plainPlugins), [items])
   return (
     <DetectedItemsContext.Provider value={items}>
       <Streamdown mode="static" controls={false} plugins={{ math }} rehypePlugins={rehypePlugins} components={components} className={cn('message-markdown message-text text-ink', className)} parseIncompleteMarkdown={false}>
@@ -147,7 +149,7 @@ export const MessageBody = memo(function MessageBody({ text, place, spokenTexts,
  * Port of Links.swift's `detect`: only what reads as an address, `https://…`, `www.…` or
  * `name@host`. A file name such as `README.md` isn't a web site (`.md` is a country's domain).
  */
-const linkPattern = /\b(?:https?:\/\/|www\.)[^\s<>"'`]+[^\s<>"'`.,;:!?)\]}]|[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b/gi
+const linkPattern = /\b(?:https?:\/\/|www\.)[^\s<>"'`]+[^\s<>"'`.,;:!?،؛؟)\]}]|[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b/gi
 
 export type TextPart = { kind: 'text'; text: string } | { kind: 'link'; text: string; href: string }
 
@@ -167,23 +169,53 @@ export function linkParts(text: string): TextPart[] {
   return parts
 }
 
-/** Your own words: plain, with the addresses in them as links, and with what `items` finds in them to click. */
+interface LinePiece {
+  text: string
+  node: ReactNode
+}
+
+/**
+ * Your own words: plain, with the addresses in them as links, and with what `items` finds in them
+ * to click. Each line is its own block, reading in its own direction; it keeps its line break, so
+ * the words select and copy exactly as written.
+ */
 export function PlainText({ text, items = noItems }: { text: string; items?: readonly DetectedItem[] }) {
-  return (
-    <span className="whitespace-pre-wrap">
-      {linkParts(text).map((part, index) =>
-        part.kind === 'text' ? (
-          items.length === 0 ? (
-            part.text
-          ) : (
-            <Fragment key={index}>{detectedParts(part.text, items).map((piece, at) => (piece.item === null ? piece.text : <DetectedWords key={at} item={items[piece.item]}>{piece.text}</DetectedWords>))}</Fragment>
-          )
-        ) : (
-          <a key={index} href={part.href} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
-            {part.text}
-          </a>
-        )
-      )}
-    </span>
-  )
+  const lines: LinePiece[][] = [[]]
+  const add = (piece: LinePiece) => lines[lines.length - 1].push(piece)
+  for (const part of linkParts(text)) {
+    if (part.kind === 'link') {
+      const link = (
+        <a href={part.href} dir="ltr" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
+          {part.text}
+        </a>
+      )
+      add({ text: part.text, node: link })
+      continue
+    }
+    for (const piece of detectedParts(part.text, items)) {
+      if (piece.item !== null) {
+        // Whole, even over two lines, as an address can be.
+        add({ text: piece.text, node: <DetectedWords item={items[piece.item]}>{piece.text}</DetectedWords> })
+        continue
+      }
+      for (const words of piece.text.split(/(?<=\n)/)) {
+        if (words !== '') add({ text: words, node: words })
+        if (words.endsWith('\n')) lines.push([])
+      }
+    }
+  }
+  let previous: ReturnType<typeof textDirection> = 'auto'
+  const shown = lines.map((line, index) => {
+    if (line.length === 0) return null
+    const direction = textDirection(line.map((piece) => piece.text).join(''))
+    if (direction !== 'auto') previous = direction
+    return (
+      <span key={index} dir={previous} className="message-line">
+        {line.map((piece, at) => (
+          <Fragment key={at}>{piece.node}</Fragment>
+        ))}
+      </span>
+    )
+  })
+  return <span className="block whitespace-pre-wrap">{shown}</span>
 }

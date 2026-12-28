@@ -26,6 +26,7 @@ import { describeError } from '@/gateway/errors'
 import type { Contact } from '@/model/contact'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
 import { deleteRoom, renameRoom, roomEditingUnavailable } from '@/model/rooms/roomEditing'
+import { textDirection } from '@/lib/bidi'
 
 /** As long as the gateway takes. */
 export const longestRoomName = 200
@@ -139,7 +140,7 @@ function RenameRoomSheet({ edit, close }: { edit: RoomEdit; close: () => void })
         <label htmlFor={id} className="sr-only">
           Room name
         </label>
-        <Input id={id} value={name} autoFocus placeholder="Room name" onChange={(event) => setName(event.target.value)} />
+        <Input id={id} value={name} dir={textDirection(name)} autoFocus placeholder="Room name" onChange={(event) => setName(event.target.value)} />
       </SheetSection>
     </SheetForm>
   )
@@ -157,7 +158,7 @@ function DeleteRoomDialog({ edit, close }: { edit: RoomEdit; close: () => void }
     <AlertDialog open onOpenChange={(open) => !open && close()}>
       <AlertDialogContent className="bg-floating">
         <AlertDialogHeader>
-          <AlertDialogTitle>Delete “{edit.contact.name}”?</AlertDialogTitle>
+          <AlertDialogTitle>Delete “<bdi>{edit.contact.name}</bdi>”?</AlertDialogTitle>
           <AlertDialogDescription>The room and its messages will be gone for good, and any Bot still answering stops. The Bots themselves aren’t affected.</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

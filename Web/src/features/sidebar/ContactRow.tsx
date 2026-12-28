@@ -17,7 +17,7 @@ import type { MenuEntry } from '@/components/menu'
 import { MutedMark } from '@/features/notifications/ChatAlertsControls'
 import { ChatContextMenu, MoreButton, ShortcutHint } from '@/features/sidebar/ChatMenu'
 import { useChatPreferences } from '@/features/settings/chatPreferences'
-import { previewText, rowSpeech, stamp } from '@/features/sidebar/speech'
+import { previewDirection, previewText, rowSpeech, stamp } from '@/features/sidebar/speech'
 import { SwipeRow, type Swipes } from '@/features/sidebar/SwipeRow'
 import type { Contact } from '@/model/contact'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
@@ -25,6 +25,7 @@ import { alertsOf } from '@/model/notifications/alertRules'
 import { alertsSummary } from '@/model/notifications/chatAlerts'
 import { useModel } from '@/model/observable'
 import { contactRole } from '@/model/sidebar/botRole'
+import { textDirection } from '@/lib/bidi'
 import { cn } from '@/lib/utils'
 
 export type RowLayout = 'mac' | 'phone' | 'rail'
@@ -138,12 +139,12 @@ export function ContactRow(props: RowProps) {
           <span className={cn('flex min-w-0 flex-1 flex-col', phone ? 'gap-1' : 'gap-0.5')}>
             <span className="flex min-w-0 items-baseline gap-2">
               <span className="flex min-w-0 items-baseline gap-[5px]">
-                <span className={cn('truncate text-ink', phone ? 'text-[17px]' : 'text-[14px] font-medium')}>{contact.name}</span>
+                <span dir={textDirection(contact.name)} className={cn('truncate text-ink', phone ? 'text-[17px]' : 'text-[14px] font-medium')}>{contact.name}</span>
                 {contact.isPinned && <Pin className="size-[10px] shrink-0 fill-current text-secondary-ink/75" aria-hidden="true" />}
                 {gateway && <MutedMark gateway={gateway} contact={contact} className={cn('shrink-0 self-center text-secondary-ink/75', phone ? 'size-3' : 'size-[10px]')} />}
                 {/* Quiet, so the name still leads; it gives way before the name is cut short. */}
                 {role && (
-                  <span aria-hidden="true" className={cn('min-w-0 shrink-[100] truncate rounded-full border border-border px-1.5 text-secondary-ink', phone ? 'text-[13.5px]' : 'text-[11px]')}>
+                  <span aria-hidden="true" dir={textDirection(role)} className={cn('min-w-0 shrink-[100] truncate rounded-full border border-border px-1.5 text-secondary-ink', phone ? 'text-[13.5px]' : 'text-[11px]')}>
                     {role}
                   </span>
                 )}
@@ -152,7 +153,7 @@ export function ContactRow(props: RowProps) {
             </span>
             {/* The text's own height: the taller badge overhangs it rather than moving the row when a count appears. */}
             <span className={cn('flex min-w-0 items-center gap-2', phone ? 'h-[19px]' : 'h-4')}>
-              <span className={cn('min-w-0 flex-1 truncate text-secondary-ink', phone ? 'text-[15.5px]' : 'text-[13px]')}>{preview}</span>
+              <span dir={previewDirection(contact, preview)} className={cn('min-w-0 flex-1 truncate text-secondary-ink', phone ? 'text-[15.5px]' : 'text-[13px]')}>{preview}</span>
               <ContactIndicator needsYou={false} unreadCount={contact.unreadCount} isMarkedUnread={contact.isMarkedUnread} />
             </span>
           </span>

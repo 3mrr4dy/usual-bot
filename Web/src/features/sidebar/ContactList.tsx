@@ -352,7 +352,7 @@ export function ContactList({ gateway, layout, query, selected, onOpen: open, on
       <AlertDialog open={deleting !== null} onOpenChange={(open) => !open && setDeleting(null)}>
         <AlertDialogContent className="bg-floating shadow-float">
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete “{deleting?.name}”?</AlertDialogTitle>
+            <AlertDialogTitle>Delete “<bdi>{deleting?.name}</bdi>”?</AlertDialogTitle>
             <AlertDialogDescription>Its chats move to Other.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

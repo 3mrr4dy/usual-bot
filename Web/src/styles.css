@@ -118,7 +118,7 @@
 }
 
 @theme inline {
-  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-sans: 'WhatsApp Sans Arabic', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -196,11 +196,21 @@
     @apply bg-window text-foreground font-sans antialiased;
     font-size: 14px;
   }
+  /* A surrounding control may align left. Its label follows the words instead. */
+  :where(span[dir], input[dir], textarea[dir]) {
+    text-align: start;
+  }
   /* Messages: 15 px, line height 1.5, letter-spacing 0.2 (Theme.swift); 18 on phones. */
   .message-text {
     font-size: 15px;
     line-height: 1.5;
     letter-spacing: 0.2px;
+  }
+  /* Arabic joins must not inherit the extra tracking of Latin chat text. */
+  .message-text:dir(rtl),
+  .message-text :where([dir]):dir(rtl) {
+    letter-spacing: normal;
+    line-height: 1.65;
   }
   @media (max-width: 640px) {
     .message-text {

@@ -16,6 +16,7 @@ import { useActiveGateway } from '@/model/react'
 import { createRoom, newRoomRouting, roomEditingUnavailable } from '@/model/rooms/roomEditing'
 import type { RoomRouting } from '@/model/rooms/roomSettings'
 import { type LeadChoice, resolvedLead } from '@/model/rooms/whoAnswers'
+import { textDirection } from '@/lib/bidi'
 import { cn } from '@/lib/utils'
 // Rename Room… and Delete Room… in the sidebar's menu come with rooms.
 import '@/features/rooms/RoomEditing'
@@ -99,7 +100,7 @@ function NewRoomSheet({ gateway, close, created }: { gateway: GatewayModel; clos
         <label htmlFor={nameId} className="sr-only">
           Name
         </label>
-        <Input id={nameId} value={name} autoFocus placeholder={suggestion || 'Room name'} onChange={(event) => setName(event.target.value)} />
+        <Input id={nameId} value={name} dir={textDirection(name)} autoFocus placeholder={suggestion || 'Room name'} onChange={(event) => setName(event.target.value)} />
       </SheetSection>
       <SheetSection
         title={<span id={`${nameId}-bots`}>Bots</span>}
@@ -126,7 +127,7 @@ function NewRoomSheet({ gateway, close, created }: { gateway: GatewayModel; clos
                   className="flex min-h-11 w-full cursor-pointer items-center gap-2.5 px-3 py-1.5 text-left outline-none focus-visible:bg-selection disabled:cursor-default disabled:opacity-50"
                 >
                   <AgentAvatar contact={{ ...agent, activity: 'idle' }} size={28} />
-                  <span className="min-w-0 flex-1 truncate text-[14px] text-ink">{agent.name}</span>
+                  <span dir={textDirection(agent.name)} className="min-w-0 flex-1 truncate text-[14px] text-ink">{agent.name}</span>
                   {isPicked ? (
                     <span className="grid size-[18px] place-items-center rounded-full bg-ink text-window" aria-hidden="true">
                       <Check className="size-3" strokeWidth={3} />

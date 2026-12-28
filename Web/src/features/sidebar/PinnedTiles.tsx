@@ -14,6 +14,7 @@ import { ChatContextMenu, ShortcutHint } from '@/features/sidebar/ChatMenu'
 import { pressHandlers } from '@/features/sidebar/ContactRow'
 import { rowSpeech } from '@/features/sidebar/speech'
 import type { Contact } from '@/model/contact'
+import { textDirection } from '@/lib/bidi'
 import { cn } from '@/lib/utils'
 
 /** Grok's sizes: the phone's tiles are much the larger. */
@@ -157,7 +158,7 @@ function Tile({
               </span>
             )}
           </span>
-          <span className="w-full truncate text-center text-ink" style={{ fontSize: size.name }}>
+          <span dir={textDirection(contact.name)} className="w-full truncate text-center text-ink" style={{ fontSize: size.name }}>
             {contact.name}
           </span>
           {number !== null && <ShortcutHint number={number} label={numberKey} className="absolute top-1 right-1.5" />}

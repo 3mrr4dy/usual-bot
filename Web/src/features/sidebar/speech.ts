@@ -9,6 +9,7 @@ import type { Activity, Contact } from '@/model/contact'
 import type { SidebarBlock } from '@/model/sidebar/blocks'
 import { contactRole } from '@/model/sidebar/botRole'
 import { snoozedLine } from '@/model/sidebar/snoozeWording'
+import { textDirection } from '@/lib/bidi'
 
 function facts(activity: Activity, unreadCount: number, marked: boolean): string[] {
   const said: string[] = []
@@ -52,6 +53,11 @@ export function previewText(contact: Contact, advanced = false, now = Date.now()
   if (contact.backgroundWork) return advanced ? contact.backgroundWork : processesPlainSummary
   if (contact.activity === 'working' && !contact.preview) return 'Working…'
   return contact.preview ?? ''
+}
+
+/** The direction of the row's second line: its message's own, not that of our "Paused · " before it. */
+export function previewDirection(contact: Contact, preview: string): ReturnType<typeof textDirection> {
+  return textDirection(contact.preview && preview.endsWith(contact.preview) ? contact.preview : preview)
 }
 
 const startOfDay = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()

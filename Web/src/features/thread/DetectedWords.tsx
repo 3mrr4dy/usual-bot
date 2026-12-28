@@ -10,6 +10,7 @@ import { announce } from '@/components/announce'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { DetectedItemsContext } from '@/features/thread/detectedMarks'
 import { fileName, openMedia, useMediaSource } from '@/features/thread/mediaSource'
+import { textDirection } from '@/lib/bidi'
 import { calendarFile, copiedPath, type DetectedItem, detectedEvent, dialled, mapsURL } from '@/model/chat/detectedText'
 
 /** The `<data>` a reply's Markdown marks its items with (`rehypeDetected`). */
@@ -25,6 +26,8 @@ export function DetectedWords({ item, children }: { item: DetectedItem; children
   const source = useMediaSource()
   const copy = (words: string) => void navigator.clipboard?.writeText(words).then(() => announce('Copied'))
   const kind = item.kind
+  // A date, path or phone number keeps its order inside Arabic or Hebrew words.
+  const direction = kind.type === 'address' ? textDirection(item.text) : 'ltr'
   const [open, setOpen] = useState(false)
   const touched = useRef(false)
   return (
@@ -35,6 +38,7 @@ export function DetectedWords({ item, children }: { item: DetectedItem; children
             holding it open the message's own menu. */}
         <span
           role="button"
+          dir={direction}
           tabIndex={0}
           onPointerDown={(event) => {
             touched.current = event.pointerType !== 'mouse'
@@ -51,7 +55,7 @@ export function DetectedWords({ item, children }: { item: DetectedItem; children
         </span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="max-w-80 bg-floating shadow-float">
-        <DropdownMenuLabel className="truncate text-[12px] font-normal text-secondary-ink">{item.text}</DropdownMenuLabel>
+        <DropdownMenuLabel dir={direction} className="truncate text-[12px] font-normal text-secondary-ink">{item.text}</DropdownMenuLabel>
         {kind.type === 'date' && (
           <>
             <DropdownMenuItem onSelect={() => addToCalendar(item)}>

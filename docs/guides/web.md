@@ -7,6 +7,19 @@ talks to the same Hermes gateway, so your chats, rooms and routines are the same
 There's no Usual Bot website to sign in to. You run it yourself, next to your gateway or anywhere
 that can reach it, from a Docker image.
 
+## Writing in Arabic
+
+Type in Arabic or English in the same chat. The composer follows your words, and each
+paragraph of a reply can start on its own side. A list keeps its markers together and a
+table follows its headings. Code, phone numbers and links keep their reading order.
+Switching languages leaves the controls in place and the text you copy unchanged.
+
+The default build uses your device's fonts. To use WhatsApp Sans for Arabic in a private
+build, supply a licensed copy of `whatsapp-sans.woff2` in `Web/src/theme/fonts/` before
+building the web client. For the Apple apps, put it in
+`Packages/UsualUI/Sources/UsualUI/Resources/`. The font file stays out of Git but is
+included in the resulting build. Only share a build if you have distribution rights.
+
 ## How it works
 
 ```
