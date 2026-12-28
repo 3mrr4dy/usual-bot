@@ -60,10 +60,12 @@ async function show(startsRail: boolean, canLeaveRail = true) {
 const button = (name: string) => page.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)
 const footer = () => [...page.querySelectorAll('footer button')].map((item) => item.getAttribute('aria-label'))
 
-it('stacks the rail’s buttons, Search among them', async () => {
+it('keeps only expand and account on the rail and moves Search into the account menu', async () => {
   await show(true)
-  expect(footer()).toEqual(['Expand Sidebar', 'New Bot or Room', 'Search', 'Apps', 'Gateway Work, Connected'])
-  act(() => button('Search')!.click())
+  expect(footer()).toEqual(['Expand Sidebar', 'Gateway Work, Connected'])
+  await open(button('Gateway Work, Connected')!)
+  const search = [...document.querySelectorAll<HTMLElement>('[role=menuitem]')].find((item) => item.textContent?.startsWith('Search'))
+  await act(async () => search!.click())
   expect(setPalette).toHaveBeenCalledWith(true)
 })
 
@@ -72,9 +74,12 @@ const items = () => [...document.querySelectorAll('[role^="menuitem"]')].map((it
 
 it('keeps every page a button away in the rail, even one that can’t expand', async () => {
   await show(true, false)
-  expect(footer()).toEqual(['New Bot or Room', 'Search', 'Apps', 'Gateway Work, Connected'])
-  await open(button('Apps')!)
-  expect(items().map((text) => /^(Library|Routines|Plugins)/.exec(text)?.[0])).toEqual(['Library', 'Routines', 'Plugins'])
+  expect(footer()).toEqual(['Gateway Work, Connected'])
+  await open(button('Gateway Work, Connected')!)
+  expect(items()).toContain('New Bot or Room')
+  const apps = [...document.querySelectorAll<HTMLElement>('[role=menuitem]')].find((item) => item.textContent === 'Apps')
+  await open(apps!)
+  expect(items().map((text) => /^(Library|Routines|Plugins|Waiting on you)/.exec(text)?.[0])).toEqual(expect.arrayContaining(['Library', 'Routines', 'Plugins', 'Waiting on you']))
 })
 
 it('has Settings in the rail’s gateway menu', async () => {

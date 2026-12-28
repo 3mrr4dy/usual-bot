@@ -122,7 +122,7 @@ export class GatewayStore {
   snapshot(): OfflineSnapshot {
     const model = this.model
     const threads: Record<string, CachedThread> = {}
-    for (const [id, thread] of model.threads) if (thread.phase === 'ready') threads[id] = thread.cacheEntry()
+    for (const [id, thread] of model.threads) if (thread.phase === 'ready' && !model.sessionContacts?.has(id)) threads[id] = thread.cacheEntry()
     const rooms: Record<string, CachedRoom> = {}
     for (const [id, room] of model.rooms) rooms[id] = room.cacheEntry()
     return { version: 1, contacts: model.contacts, hiddenBots: model.hiddenBots, threads, rooms, pictures: model.pictures.all }

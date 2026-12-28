@@ -86,6 +86,8 @@ export class GatewayModel extends Observable {
   readonly plugin = new PluginStatus()
   readonly readSync: ReadSync
   /** One chat per Bot that has one, kept across roster reads. */
+  /** Visible sessions are addressable by the chat components but never enter the Bot roster. */
+  readonly sessionContacts = new Map<string, Contact>()
   readonly threads = new Map<string, ChatThread>()
   readonly rooms = new Map<string, RoomThread>()
   /** Bots made, renamed, re-pictured or deleted here that a roster read may not show yet. */
@@ -293,7 +295,7 @@ export class GatewayModel extends Observable {
 
   /** A Bot or room by ID, hidden Bots included. */
   contact(id: string): Contact | null {
-    return this.contacts.find((contact) => contact.id === id) ?? this.hiddenBots.find((contact) => contact.id === id) ?? null
+    return this.sessionContacts.get(id) ?? this.contacts.find((contact) => contact.id === id) ?? this.hiddenBots.find((contact) => contact.id === id) ?? null
   }
 
   /** The chat with a Bot, made when first asked for. Not from a render: making one tells the sidebar. */
@@ -354,7 +356,7 @@ export class GatewayModel extends Observable {
   setVisibleContact(id: string | null) {
     if (id === this.visibleContactId) return
     this.visibleContactId = id
-    if (id !== null && !this.isDemo) local.set(GatewayStore.lastChatKey(this.id), id)
+    if (id !== null && !this.isDemo && !this.sessionContacts.has(id)) local.set(GatewayStore.lastChatKey(this.id), id)
     const contact = id === null ? null : this.contact(id)
     if (contact?.kind === 'agent') {
       // Made even while offline: a Bot with no Bot Chat yet is then kept, and opened when the link

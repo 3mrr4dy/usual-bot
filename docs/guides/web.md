@@ -22,6 +22,18 @@ included in the resulting build. Only share a build if you have distribution rig
 
 ## Sessions and saved prompts
 
+The two icons in the sidebar header switch between **Bots** and **Sessions**.
+Bots opens by default. Sessions replaces the Bot list with independent conversations
+on the gateway's default profile. Type directly on the start page or choose **+**.
+Send the first message
+to save it on the gateway. Each session has its own draft. You can search, rename,
+pin and archive sessions. Names, pins and archive marks are local to this browser.
+Switch back to Bots to return to your chat. Find pending approvals in
+**Apps → Waiting on you** or in the chat. In the narrow rail, open Apps from the
+account menu at the bottom.
+
+### A Bot's earlier chats
+
 Move the pointer to the top of a Bot chat or use Tab to reveal **Sessions**.
 On a phone, choose **More → Sessions**.
 New Chat asks for confirmation and starts fresh. One chat stays active for each Bot.

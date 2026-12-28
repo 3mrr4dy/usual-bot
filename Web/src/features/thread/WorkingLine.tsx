@@ -3,7 +3,7 @@
  * while you wait. One line from the moment you send until its words come: the same face stays in the
  * same place while what's beside it changes, and the steps so far open under it.
  */
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, LoaderCircle } from 'lucide-react'
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { AgentAvatar } from '@/components/avatar/AgentAvatar'
 import type { Contact } from '@/model/contact'
@@ -91,7 +91,9 @@ export function WorkingRow({ words, still = false }: { words: WorkingWords; stil
   const elapsed = useReplyElapsed(words.since ?? null)
   return (
     <span className="working-row flex h-7 min-w-0 items-center gap-2 text-[13px] text-ink">
-      {contact && <AgentAvatar contact={{ ...contact, activity: still ? 'idle' : 'working' }} size={24} />}
+      {contact && (contact.id.startsWith('session:')
+        ? <LoaderCircle aria-hidden="true" className={cn('size-4 shrink-0 text-secondary-ink', !still && 'motion-safe:animate-spin')} />
+        : <AgentAvatar contact={{ ...contact, activity: still ? 'idle' : 'working' }} size={24} />)}
       <Words words={words} />
       {elapsed && (
         // Not part of the status: a screen reader would say every second.

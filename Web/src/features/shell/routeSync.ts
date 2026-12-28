@@ -72,9 +72,9 @@ export function useRouteSync({ app, gateway, route, isPhone }: { app: AppModel; 
   const visible = gateway && routeGatewayId(route) === gateway.id ? visibleContactOf(route, isPhone) : null
   const known = visible !== null && gateway?.contact(visible) !== null
   useEffect(() => {
-    if (!gateway) return
+    if (!gateway || route.kind === 'workspace') return
     gateway.setVisibleContact(known ? visible : null)
-  }, [gateway, visible, known])
+  }, [gateway, visible, known, route.kind])
   useEffect(() => () => gateway?.setVisibleContact(null), [gateway])
 
   // A Bot renamed on the gateway since the address was made: its chat moved to the new name.
@@ -97,6 +97,6 @@ export function useRouteSync({ app, gateway, route, isPhone }: { app: AppModel; 
   const title = contactId ? gateway?.contact(contactId)?.name : null
   useEffect(() => {
     // Through the notifications, which put the unread count in front (model/notifications/pageTitle.ts).
-    setPageTitle(route.kind === 'settings' ? 'Settings – Usual Bot' : route.kind === 'routines' ? 'Routines – Usual Bot' : title ? `${title} – Usual Bot` : 'Usual Bot')
+    setPageTitle(route.kind === 'workspace' ? 'Sessions – Usual Bot' : route.kind === 'settings' ? 'Settings – Usual Bot' : route.kind === 'routines' ? 'Routines – Usual Bot' : title ? `${title} – Usual Bot` : 'Usual Bot')
   }, [title, route.kind])
 }

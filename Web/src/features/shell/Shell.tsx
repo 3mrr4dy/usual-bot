@@ -17,6 +17,7 @@ import { useIsPhone, useShellNavigation, useShellRoute } from '@/features/shell/
 import { ShellOverlays } from '@/features/shell/Overlays'
 import { useRouteSync } from '@/features/shell/routeSync'
 import { parseRoute, routeContactId, routeGatewayId, routeHasPanel, type ShellRoute } from '@/features/shell/routes'
+import { Workspace } from '@/features/sessionWorkspace/Workspace'
 import { ShellPages } from '@/features/shell/ShellPages'
 import { ShellProvider, useShellState } from '@/features/shell/ShellContext'
 import { ShortcutsSheet } from '@/features/shell/ShortcutsSheet'
@@ -81,6 +82,7 @@ function ShellFor({ app, gateway }: { app: AppModel; gateway: GatewayModel }) {
 
   const base = underneath(route, location.state)
   const onGateway = routeGatewayId(base) === gateway.id
+  const workspace = onGateway && base.kind === 'workspace'
   const routines = onGateway && base.kind === 'routines'
   const contactId = onGateway ? routeContactId(base) : route.kind === 'settings' && !isPhone ? gateway.lastChat : null
   const spec = !isPhone && routeHasPanel(base) && contactId ? panelSpecOf(contactId) : null
@@ -115,10 +117,11 @@ function ShellFor({ app, gateway }: { app: AppModel; gateway: GatewayModel }) {
   useShortcut('keyboardShortcuts', () => shell.setShortcutsSheet(true))
   useShortcut('details', () => (openChat ? navigation.toggleDetails() : false))
   useShortcut('terminal', () => (openIsBot && !isPhone ? shell.setTerminalShown(!shell.terminalShown) : false))
-  useShortcut('toggleSidebar', () => (isPhone ? false : shell.toggleSidebar()))
+  useShortcut('toggleSidebar', () => (isPhone || workspace ? false : shell.toggleSidebar()))
   useShortcut('previousChat', () => step(-1))
   useShortcut('nextChat', () => step(1))
   useShortcut('goToChat', (event) => {
+    if (workspace) return false
     const number = chatNumber(event)
     const id = number === null ? undefined : order[number - 1]
     if (!id) return false
@@ -126,6 +129,7 @@ function ShellFor({ app, gateway }: { app: AppModel; gateway: GatewayModel }) {
   })
   function step(by: number): void | false {
     // From the address as it is now: a key pressed again before the page caught up steps on from there.
+    if (workspace) return false
     const current = routeContactId(parseRoute(window.location.pathname))
     const next = stepChat(current, by, order)
     if (!next || next === current) return false
@@ -163,7 +167,7 @@ function ShellFor({ app, gateway }: { app: AppModel; gateway: GatewayModel }) {
 
   return (
     <ShellProvider value={shell}>
-      <ShellPages
+      {workspace ? <Workspace key={gateway.id} gateway={gateway} selected={base.session} phone={isPhone} /> : <ShellPages
         isPhone={isPhone}
         open={pushed}
         list={() => <PhoneList gateway={gateway} watch={watch} selected={null} />}
@@ -172,7 +176,7 @@ function ShellFor({ app, gateway }: { app: AppModel; gateway: GatewayModel }) {
         render={pushedPage}
         empty={<NoChat gateway={gateway} />}
         onBack={() => (pushed === routinesKey ? navigation.closeRoutines() : navigation.closeChat())}
-      />
+      />}
       <ShellOverlays route={route} gatewayId={gateway.id} />
       {/* The Go menu's numbers: the palette always shows which ⌥ number opens a chat. */}
       <CommandPalette app={app} gateway={gateway} numbers={chatNumbers} />

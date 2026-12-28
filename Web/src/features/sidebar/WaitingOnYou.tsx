@@ -1,19 +1,15 @@
 /**
- * Port of UsualUI/QuickMessage/WaitingSheet.swift and WaitingOnYou.swift's rows: "Waiting on you"
- * at the top of the sidebar (wide) and the chat list (phone), and the sheet it opens. Approvals are
- * answered in place, a room reply that stopped partway is tried again in place, and the rest open
- * their chat. Answering the last one leaves the sheet saying so.
+ * Port of UsualUI/QuickMessage/WaitingSheet.swift. Opened from Apps or an installed shortcut.
+ * Approvals are answered in place, a room reply that stopped partway is tried again in place,
+ * and the rest open their chat. Answering the last one leaves the sheet saying so.
  */
-import { ChevronRight, CircleCheck, Hand } from 'lucide-react'
+import { ChevronRight, CircleCheck } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { ContactAvatar } from '@/components/avatar/AgentAvatar'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useChatPreferences } from '@/features/settings/chatPreferences'
 import { CardButton } from '@/features/thread/cards/Card'
-import { useShell } from '@/features/shell/ShellContext'
-import { playOrder, takeOrder } from '@/features/sidebar/sidebarMotion'
-import { Snapshot } from '@/features/sidebar/Snapshot'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
 import { type Observable, useModel } from '@/model/observable'
 import { sidebarWaitingRows, type WaitingRow } from '@/model/sidebar/waiting'
@@ -41,67 +37,6 @@ function useWaitingRows(gateway: GatewayModel, advanced: boolean): WaitingRow[] 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gateway, key])
   return rows
-}
-
-/** The row above the chats: "Waiting on you" and how many, a row like the others with only its hand and number in amber. In the rail, those two alone. Nothing while nothing waits. */
-export function WaitingEntryRow({ gateway, layout, list, openChat }: { gateway: GatewayModel; layout: 'mac' | 'phone' | 'rail'; list: HTMLElement | null; openChat: (id: string) => void }) {
-  const shell = useShell()
-  const advanced = useChatPreferences().advancedView
-  const count = useWaitingRows(gateway, advanced).length
-  const open = () => shell.showDialog((close) => <WaitingSheet gateway={gateway} openChat={openChat} close={close} />)
-  return (
-    <>
-      {/* It comes and goes on its own, and the chats below make room for it. */}
-      <Snapshot stamp={String(count > 0)} take={() => takeOrder(list)} play={(before) => playOrder(list, before)} />
-      {count > 0 && <EntryRow count={count} layout={layout} open={open} />}
-    </>
-  )
-}
-
-function EntryRow({ count, layout, open }: { count: number; layout: 'mac' | 'phone' | 'rail'; open: () => void }) {
-  const label = `Waiting on you, ${count} waiting`
-  const shown = count > 99 ? '99+' : count
-  if (layout === 'rail') {
-    return (
-      <div data-place="waiting" data-words="" className="flex justify-center">
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <button
-              type="button"
-              onClick={open}
-              aria-label={label}
-              className="relative inline-flex h-11 w-[54px] cursor-pointer items-center justify-center rounded-[13px] text-needs-you-ink outline-none hover:bg-selection/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 motion-safe:transition-colors motion-safe:duration-150"
-            >
-              <Hand className="size-[18px]" strokeWidth={1.75} aria-hidden="true" />
-              <span className="absolute right-1.5 bottom-1.5 min-w-4 rounded-full bg-window px-0.5 text-center text-[11px] leading-4 font-semibold tabular-nums">{shown}</span>
-            </button>
-          </TooltipTrigger>
-          <TooltipContent side="right">Waiting on you</TooltipContent>
-        </Tooltip>
-      </div>
-    )
-  }
-  return (
-    <button
-      type="button"
-      data-place="waiting"
-      data-words=""
-      onClick={open}
-      aria-label={label}
-      title={layout === 'mac' ? 'Approvals, questions and sign-ins waiting on you' : undefined}
-      className={cn(
-        'flex w-full cursor-pointer items-center text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
-        layout === 'phone' ? 'min-h-12 gap-4 px-4 active:bg-selection' : 'min-h-9 gap-3 rounded-[13px] px-2.5 hover:bg-selection/60 motion-safe:transition-colors motion-safe:duration-150'
-      )}
-    >
-      {/* In the column of the chats' pictures, so the words line up with their names. */}
-      <span className={cn('inline-flex shrink-0 justify-center text-needs-you-ink', layout === 'phone' ? 'w-12' : 'w-[35px]')}>
-        <Hand className={layout === 'phone' ? 'size-5' : 'size-4'} strokeWidth={1.75} aria-hidden="true" />
-      </span>
-      <span className={cn('min-w-0 flex-1 truncate text-ink', layout === 'phone' ? 'text-[17px]' : 'text-[13.5px]')}>Waiting on you</span>
-      <span className={cn('shrink-0 font-medium text-needs-you-ink tabular-nums', layout === 'phone' ? 'text-[16px]' : 'text-[13px]')}>{shown}</span>
-    </button>
-  )
 }
 
 /** Every row, approvals answered in place. */

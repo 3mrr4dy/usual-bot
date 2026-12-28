@@ -43,7 +43,7 @@ test.describe('wide page', () => {
 
   test('New Chat keeps the named session and starts a separate conversation', async ({ page }) => {
     await page.goto('/g/demo-work/c/tutor')
-    const open = page.getByRole('button', { name: 'Sessions', exact: true })
+    const open = page.getByRole('main').getByRole('button', { name: 'Sessions', exact: true })
     await open.click()
     const sessions = page.getByRole('dialog', { name: 'Sessions', exact: true })
     await sessions.getByRole('button', { name: /^More for / }).click()

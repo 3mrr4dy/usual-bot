@@ -3,12 +3,13 @@
  * `NewsDot`, `SignOutNote`, `signOutConfirmation`).
  *
  * Which gateway, whether it's reachable, switching to the other one, naming it and signing out: the
- * sidebar's footer on a wide page, and the rail's last button, whose menu has Settings too. The phone
+ * sidebar's footer on a wide page, and the rail's last button, whose menu holds the sidebar actions. The phone
  * has the same in Settings, behind the gear.
  */
 import type { GatewaySummary } from '@shared/api'
-import { Check, LogOut, Pencil, Plus, Settings } from 'lucide-react'
+import { Check, LayoutGrid, ListFilter, LogOut, Pencil, Plus, RefreshCw, Search, Settings } from 'lucide-react'
 import { useState } from 'react'
+import { DropdownMenuEntries } from '@/components/menu'
 import { Button } from '@/components/ui/button'
 import {
   AlertDialog,
@@ -28,6 +29,12 @@ import { displayAddress } from '@/gateway/errors'
 import { type LinkState, linkStatusText } from '@/gateway/linkStatus'
 import { withShortcut } from '@/features/shell/keyboard'
 import { useShellNavigation } from '@/features/shell/navigation'
+import { useShell } from '@/features/shell/ShellContext'
+import type { UpdateWatch } from '@/features/shell/updates'
+import { useAppsMenu } from '@/features/sidebar/AppsMenu'
+import { filterEntries } from '@/features/sidebar/SidebarFilter'
+import { useModel } from '@/model/observable'
+import { useUnreadOnly } from '@/model/sidebar/unread'
 import type { AppModel } from '@/model/AppModel'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
 import { textDirection } from '@/lib/bidi'
@@ -64,7 +71,8 @@ function GatewayDisc({ name, state, size }: { name: string; state: LinkState; si
  * Which gateway you're on and how it's doing, in words: its name over "Connected", or what's wrong,
  * or that the other gateway has something new. In the rail it's the disc alone and a tooltip.
  */
-export function GatewayStatusButton({ app, gateway, rail = false, worthDoing = 0 }: { app: AppModel; gateway: GatewayModel; rail?: boolean; worthDoing?: number }) {
+export function GatewayStatusButton({ app, gateway, railWatch, worthDoing = 0 }: { app: AppModel; gateway: GatewayModel; railWatch?: UpdateWatch; worthDoing?: number }) {
+  const rail = !!railWatch
   const navigation = useShellNavigation()
   const [renaming, setRenaming] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
@@ -79,16 +87,14 @@ export function GatewayStatusButton({ app, gateway, rail = false, worthDoing = 0
       <button
         type="button"
         aria-label={`Gateway ${name}, ${status}`}
-        aria-description={[news, worthDoing > 0 ? 'Things worth doing in Settings' : null].filter(Boolean).join('. ') || undefined}
+        aria-description={[rail ? 'Menu with Search, New Bot or Room, Apps and Settings' : null, news, worthDoing > 0 ? 'Things worth doing in Settings' : null].filter(Boolean).join('. ') || undefined}
         className={cn(
           'ui-press relative flex cursor-pointer items-center outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 motion-safe:transition-[background-color,scale] motion-safe:duration-150',
           rail ? 'mt-1.5 size-11 justify-center rounded-full hover:bg-selection' : 'h-11 min-w-0 flex-1 gap-2.5 rounded-[13px] ps-1.5 pe-2 text-start hover:bg-selection/60 aria-expanded:bg-selection'
         )}
       >
         <GatewayDisc name={name} state={state} size={rail ? 35 : 30} />
-        {rail ? (
-          (news || worthDoing > 0) && <span aria-hidden="true" className="absolute top-1 right-1 size-2.5 rounded-full border-2 border-window bg-primary" />
-        ) : (
+        {!rail && (
           <span className="flex min-w-0 flex-1 flex-col">
             <span dir={textDirection(name)} className="truncate text-[13.5px] leading-[18px] font-medium text-ink">
               {name}
@@ -106,7 +112,7 @@ export function GatewayStatusButton({ app, gateway, rail = false, worthDoing = 0
         <Tooltip>
           <TooltipTrigger asChild>{button}</TooltipTrigger>
           <TooltipContent side={rail ? 'right' : 'top'} className="max-w-64">
-            <bdi>{name}</bdi>: {[status, news].filter(Boolean).join('. ')}
+            {rail && 'Menu · '}<bdi>{name}</bdi>: {[status, news].filter(Boolean).join('. ')}
           </TooltipContent>
         </Tooltip>
         <DropdownMenuContent side={rail ? 'right' : 'top'} align={rail ? 'end' : 'start'} className="w-64 bg-floating shadow-float">
@@ -115,17 +121,9 @@ export function GatewayStatusButton({ app, gateway, rail = false, worthDoing = 0
             <span className="text-[12px] font-normal whitespace-normal text-secondary-ink">{status}</span>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
+          {railWatch && <RailActions gateway={gateway} watch={railWatch} worthDoing={worthDoing} />}
           <GatewayChoices app={app} onPick={(id) => navigation.openGateway(id)} />
           <DropdownMenuSeparator />
-          {rail && (
-            <DropdownMenuItem onSelect={() => navigation.openSettings()}>
-              <Settings aria-hidden="true" />
-              <span className="flex min-w-0 flex-col">
-                {withShortcut('Settings', 'settings')}
-                {worthDoing > 0 && <span className="text-[12px] text-secondary-ink">{worthDoing === 1 ? '1 thing' : `${worthDoing} things`} worth doing</span>}
-              </span>
-            </DropdownMenuItem>
-          )}
           <DropdownMenuItem onSelect={() => setRenaming(true)}>
             <Pencil aria-hidden="true" />
             Rename Gateway…
@@ -138,6 +136,40 @@ export function GatewayStatusButton({ app, gateway, rail = false, worthDoing = 0
       </DropdownMenu>
       <RenameGatewayDialog app={app} gatewayId={gateway.id} open={renaming} onOpenChange={setRenaming} />
       <SignOutDialog app={app} gatewayId={gateway.id} name={name} open={signingOut} onOpenChange={setSigningOut} />
+    </>
+  )
+}
+
+function RailActions({ gateway, watch, worthDoing }: { gateway: GatewayModel; watch: UpdateWatch; worthDoing: number }) {
+  const shell = useShell()
+  const navigation = useShellNavigation()
+  const apps = useAppsMenu(gateway)
+  const filtering = useUnreadOnly().on
+  const stale = useModel(watch).isStale
+  return (
+    <>
+      <DropdownMenuEntries
+        entries={[
+          { kind: 'item', icon: Search, label: withShortcut('Search', 'search'), onSelect: () => shell.setPalette(true) },
+          { kind: 'item', icon: Plus, label: 'New Bot or Room', onSelect: shell.newBot },
+          { kind: 'sub', icon: LayoutGrid, label: 'Apps', entries: apps.entries },
+          { kind: 'sub', icon: ListFilter, label: filtering ? 'Filter · Unread Only' : 'Filter', entries: filterEntries(gateway) },
+          {
+            kind: 'item',
+            icon: Settings,
+            label: withShortcut('Settings', 'settings'),
+            detail: worthDoing > 0 ? `${worthDoing} ${worthDoing === 1 ? 'thing' : 'things'} worth doing` : undefined,
+            onSelect: () => navigation.openSettings()
+          }
+        ]}
+      />
+      {stale && (
+        <DropdownMenuItem onSelect={() => window.location.reload()}>
+          <RefreshCw aria-hidden="true" />
+          Reload to use the new version
+        </DropdownMenuItem>
+      )}
+      <DropdownMenuSeparator />
     </>
   )
 }

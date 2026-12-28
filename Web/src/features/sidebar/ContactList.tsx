@@ -1,7 +1,7 @@
 /**
  * Port of UsualUI/Contacts/ContactList.swift (and SidebarDrag.swift's drop layer, with dnd-kit).
  *
- * The sidebar: "Waiting on you" while anything is, the pinned chats as tiles in the order you put
+ * The sidebar: the pinned chats as tiles in the order you put
  * them, then every other Bot and room by its newest message, grouped into sections once there are
  * any, and last the snoozed chats, folded. A search lists its matches together, snoozed ones too,
  * and the rail groups without tiles or headings and leaves snoozed chats out. The Unread filter
@@ -38,7 +38,6 @@ import { rowMenuEntries } from '@/features/sidebar/rowMenu'
 import { SectionHeader, SectionNameField } from '@/features/sidebar/SectionHeader'
 import { NoUnreadChats, UnreadFilterBar, UnreadPill } from '@/features/sidebar/SidebarFilter'
 import { rowSwipes } from '@/features/sidebar/SwipeRow'
-import { WaitingEntryRow } from '@/features/sidebar/WaitingOnYou'
 import { hideBot } from '@/features/sidebar/botActions'
 import { useShell } from '@/features/shell/ShellContext'
 import type { Contact } from '@/model/contact'
@@ -262,13 +261,12 @@ export function ContactList({ gateway, layout, query, selected, onOpen: open, on
     return <p className={cn('px-4 py-6 text-center text-[13px] text-secondary-ink', layout === 'phone' && 'text-[15px]')}>No chats match “{query.trim()}”</p>
   }
 
-  const waiting = searching ? null : <WaitingEntryRow gateway={gateway} layout={layout} list={listElement} openChat={onOpen} />
   if (filtering && !kept.length) {
+    if (layout !== 'rail') return <NoUnreadChats phone={layout === 'phone'} />
     return (
-      <>
-        {waiting}
-        {layout !== 'rail' && <NoUnreadChats phone={layout === 'phone'} />}
-      </>
+      <button type="button" aria-label="No unread chats. Show all chats" onClick={() => filter.set(false)} className="w-full cursor-pointer py-3 text-xs text-secondary-ink hover:text-ink focus-visible:underline">
+        Show All
+      </button>
     )
   }
 
@@ -284,7 +282,6 @@ export function ContactList({ gateway, layout, query, selected, onOpen: open, on
       {/* What's on show and where, so a chat that moves glides; another list or a search starts afresh. */}
       <Snapshot key={`${gateway.id} ${layout} ${searching}`} stamp={[...visible.map((block) => block.id), ...shownIds, showsSnoozed].join(' ')} take={() => takeOrder(listElement)} play={(before) => !searching && playOrder(listElement, before)} />
       {jump && !jump.isBelow && pill}
-      {waiting}
       {filtering && layout !== 'rail' && <UnreadFilterBar phone={layout === 'phone'} />}
       {visible.map((block, index) => (
         <Block

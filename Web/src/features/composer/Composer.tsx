@@ -90,6 +90,7 @@ export function composerPlaceholder(thread: ChatThread, agentName: string): stri
   // The word the gateway's capsule, the chat's header and the profile use meanwhile.
   if (!thread.isAttached) return thread.canHold ? 'Connecting… Messages wait to send' : 'Connecting…'
   if (thread.questionTheBoxAnswers) return 'Type your answer'
+  if (thread.contactId?.startsWith('session:')) return 'Write a message'
   return `Message ${agentName}`
 }
 
@@ -99,6 +100,7 @@ function ChatBox({ gateway, thread, draft, contact }: { gateway: GatewayModel; t
   useChatPreferences()
   const composer = useComposerState(gateway.id, contact.id)
   const agentName = contact.name
+  const session = contact.id.startsWith('session:')
   const edited = composer.editing === null ? null : (thread.state.items.find((item) => item.id === composer.editing) ?? null)
   const running = thread.state.isRunning
 
@@ -151,7 +153,7 @@ function ChatBox({ gateway, thread, draft, contact }: { gateway: GatewayModel; t
   const approval = thread.approvals[0]
   const placeholder = composerPlaceholder(thread, agentName)
   // With a goal at work, the box's Stop ends only the reply: the goal panel's Stop Goal ends the goal.
-  const stopLabel = thread.goalPhase === 'working' ? 'Stop this reply. The goal carries on.' : `Stop ${agentName}`
+  const stopLabel = thread.goalPhase === 'working' ? 'Stop this reply. The goal carries on.' : session ? 'Stop reply' : `Stop ${agentName}`
   // Offline or reconnecting, a message waits in the chat and goes once it's back (`threadOutbox.ts`).
   const cantSend = thread.canSend || thread.canHold ? null : `${agentName}’s chat is reconnecting. What you wrote stays here; send it once it’s back.`
   const warning = thread.planLimitWarning
@@ -212,7 +214,7 @@ function ChatBox({ gateway, thread, draft, contact }: { gateway: GatewayModel; t
         canSend={thread.canSend || thread.canHold}
         cantSend={cantSend}
         stopLabel={stopLabel}
-        accent={botAccent(contact.id, contact.tint)}
+        accent={session ? null : botAccent(contact.id, contact.tint)}
         attaching={{
           attachments: composer.attachments,
           add: (files) => composer.addAttachments(files),
@@ -228,7 +230,7 @@ function ChatBox({ gateway, thread, draft, contact }: { gateway: GatewayModel; t
         quotes={draft.quotes}
         onQuotes={(quotes) => draft.setQuotes(quotes)}
         editing={edited ? { label: editLabel(thread, edited), stop: () => composer.stopEditing() } : null}
-        startCall={thread.isAttached ? () => shell.startCall(contact.id) : null}
+        startCall={thread.isAttached && !session ? () => shell.startCall(contact.id) : null}
         inCall={shell.calling !== null}
         transcriptionContactId={contact.id}
         commands={{ list: thread.commands, load: () => void thread.loadCommands() }}

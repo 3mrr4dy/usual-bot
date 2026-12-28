@@ -5,6 +5,7 @@
  *
  *   /                                   the gateway in use, its last chat
  *   /g/:gatewayId                       a gateway, no chat open (the phone's chat list)
+ *   /g/:gatewayId/sessions/:id?         regular sessions outside the Bot roster
  *   /g/:gatewayId/c/:contactId          a Bot's chat
  *   /g/:gatewayId/c/:contactId/profile  …with its profile open; `/profile/<page>` for a page in it
  *   /g/:gatewayId/c/:contactId/computer …with its computer over the page (`/browser` for its browser)
@@ -32,6 +33,7 @@ export type ShellRoute =
       screen: ScreenKind | null
     }
   | { kind: 'room'; gatewayId: string; roomId: string; contactId: string; info: boolean }
+  | { kind: 'workspace'; gatewayId: string; session: string | null }
   | { kind: 'routines'; gatewayId: string }
   | { kind: 'settings'; tab: string | null }
   | { kind: 'unknown' }
@@ -53,10 +55,12 @@ export function parseRoute(pathname: string): ShellRoute {
   if (parts[0] !== 'g' || !parts[1]) return { kind: 'unknown' }
   const gatewayId = parts[1]
   if (parts.length === 2) return { kind: 'gateway', gatewayId }
+  if (parts[2] === 'sessions' && parts.length <= 4) return { kind: 'workspace', gatewayId, session: parts[3] ?? null }
   if (parts[2] === 'routines') return parts.length === 3 ? { kind: 'routines', gatewayId } : { kind: 'unknown' }
   const [, , type, id, ...rest] = parts
   if (!id) return { kind: 'unknown' }
   if (type === 'c') {
+    if (id.startsWith('session:')) return { kind: 'unknown' }
     const chat = { kind: 'chat' as const, gatewayId, contactId: id, profile: false, profilePage: '', screen: null }
     if (!rest.length) return chat
     if (rest[0] === 'profile') return { ...chat, profile: true, profilePage: rest.slice(1).join('/') }
@@ -72,7 +76,7 @@ export function parseRoute(pathname: string): ShellRoute {
 
 /** The gateway the address is about, if any. */
 export function routeGatewayId(route: ShellRoute): string | null {
-  return route.kind === 'gateway' || route.kind === 'chat' || route.kind === 'room' || route.kind === 'routines' ? route.gatewayId : null
+  return route.kind === 'workspace' || route.kind === 'gateway' || route.kind === 'chat' || route.kind === 'room' || route.kind === 'routines' ? route.gatewayId : null
 }
 
 /** The chat or room the address opens, as a contact ID (`room:<id>` for a room). */
@@ -103,6 +107,7 @@ export function roomPath(gatewayId: string, roomId: string, options: { info?: bo
 
 /** A Bot's chat or a room, by contact ID; `panel` opens its profile or details. */
 export function contactPath(gatewayId: string, contactId: string, options: { panel?: boolean; messageId?: string | number } = {}): string {
+  if (contactId.startsWith('session:')) return gatewayPath(gatewayId) + '/sessions/' + segment(contactId.slice('session:'.length))
   const roomId = roomIdOf(contactId)
   const path = roomId ? roomPath(gatewayId, roomId, { info: options.panel }) : chatPath(gatewayId, contactId, { profile: options.panel })
   return options.messageId === undefined ? path : `${path}?m=${encodeURIComponent(String(options.messageId))}`

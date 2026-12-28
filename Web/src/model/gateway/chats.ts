@@ -21,14 +21,14 @@ export function chatContext(model: GatewayModel, id: string): ThreadContext {
       const contact = model.contact(id)
       return contact ? profileOf(contact) : id
     },
-    wasRead: () => model.readSync.markRead(id),
+    wasRead: () => { if (!model.sessionContacts?.has(id)) model.readSync.markRead(id) },
     openEnded: () => model.attachChats(),
     earlyEvents: (session) => model.earlyEvents.take(session),
     sidebarChanged: () => model.sidebarChanged(),
     alert: (alert) => model.heard(alert, id),
     alertWithdrawn: (alertId) => model.events.emit('alertWithdrawn', alertId),
     chatOpened: (session) => {
-      if (!model.isDemo && model.http) void noteChat(model.http, session)
+      if (!model.sessionContacts?.has(id) && !model.isDemo && model.http) void noteChat(model.http, session)
     },
     outboxChanged: (outbox) => model.drafts.setOutbox(id, outbox),
     isUnencrypted: () => promptsUnencrypted(typeof window === 'undefined' ? null : { isSecureContext: window.isSecureContext, origin: window.location.origin }, model.summary.address),
@@ -67,6 +67,11 @@ export function roomContext(model: GatewayModel, id: string): RoomContext {
  */
 export function attachChats(model: GatewayModel) {
   if (!model.onlineLink) return
+  // Resume independent sessions only after an explicit open, never by a Bot Chat title.
+  for (const [id, contact] of model.sessionContacts ?? []) {
+    const thread = model.threads.get(id)
+    if (thread?.needsOpening && thread.phase !== 'failed' && !thread.openRetry && (id === model.visibleContactId || thread.state.isRunning)) model.openThread(contact)
+  }
   const chats = model.contacts.filter((contact) => contact.kind === 'agent' && (contact.chatId !== undefined || model.threads.has(contact.id)))
   const visible = chats.find((contact) => contact.id === model.visibleContactId)
   if (visible) model.openThread(visible)

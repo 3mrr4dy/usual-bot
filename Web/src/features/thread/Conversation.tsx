@@ -74,6 +74,7 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
   const composer = useComposerState(gateway.id, contact.id)
   const showsTools = preferences.advancedView
   const agentName = contact.name
+  const session = contact.id.startsWith('session:')
   const items = thread.state.items
   const running = thread.state.isRunning
 
@@ -310,7 +311,7 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
 
   const header = (
     <>
-      <NewChatLine shell={shell} gateway={gateway} contact={contact} />
+      {!session && <NewChatLine shell={shell} gateway={gateway} contact={contact} />}
       {thread.banner && <NoticeLine text={thread.banner} />}
       {items.length === 0 && !running && !hasCards && outbox.length === 0 && <EmptyChatStart contact={contact} send={(text) => thread.send(text)} />}
     </>
@@ -325,7 +326,7 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
             <BotDirectoryContext.Provider value={directory}>
               <WaitingAsksContext.Provider value={waitingAsks}>
                 {/* Your bubbles take the colour of this Bot's Send button (`.bot-chat` in styles.css). */}
-                <div ref={content} className="bot-chat contents" style={{ '--bot-accent': botAccent(contact.id, contact.tint) } as CSSProperties}>
+                <div ref={content} className={session ? 'contents' : 'bot-chat contents'} style={session ? undefined : { '--bot-accent': botAccent(contact.id, contact.tint) } as CSSProperties}>
                   <Transcript
                     items={items}
                     load={load}
@@ -345,7 +346,7 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
                     sent={sent}
                     received={received}
                     header={header}
-                    label={`Conversation with ${agentName}`}
+                    label={session ? 'Session messages' : `Conversation with ${agentName}`}
                   />
                 </div>
                 {pictures.viewer}
@@ -389,9 +390,9 @@ function useChatActions(gateway: GatewayModel, contact: Contact, thread: ChatThr
       edit: (item) => composer().startEditing(gateway.drafts, item),
       retry: () => composer().tryAgain(thread),
       undo: () => composer().undo(thread),
-      markUnread: (item) => gateway.markUnread(contact, thread.readableItems().find((readable) => readable.id === item.id) ?? null),
-      pins: messagePins(gateway, contact.id, (item) => (item.content.kind === 'user' ? 'You' : name)),
-      copyLink: (item) => copyChatLink(gateway.id, contact.id, item)
+      markUnread: contact.id.startsWith('session:') ? null : (item) => gateway.markUnread(contact, thread.readableItems().find((readable) => readable.id === item.id) ?? null),
+      pins: contact.id.startsWith('session:') ? null : messagePins(gateway, contact.id, (item) => (item.content.kind === 'user' ? 'You' : name)),
+      copyLink: contact.id.startsWith('session:') ? null : (item) => copyChatLink(gateway.id, contact.id, item)
     }
     // `decides` stands for what the menu's choices read from the chat.
     // eslint-disable-next-line react-hooks/exhaustive-deps
