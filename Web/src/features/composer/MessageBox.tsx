@@ -11,6 +11,7 @@
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { DictationButton } from '@/features/voice/DictationButton'
+import { Snippets } from '@/features/snippets/Snippets'
 import { isAppleKeyboard } from '@/features/shell/keyboard'
 import { isEditable } from '@/features/shell/useShortcuts'
 import { cn } from '@/lib/utils'
@@ -33,6 +34,7 @@ import { VoiceNoteRecorder } from '@/model/voice/voiceNoteRecorder'
 import type { Attachment } from '@/model/chat/attachment'
 import type { SlashCommand } from '@/model/chat/slashCommand'
 import type { DraftQuote } from '@/model/drafts'
+import { useGateway } from '@/model/react'
 
 /** What a message box needs to send files with a message. Rooms have none: they take text only. */
 export interface AttachmentSending {
@@ -122,6 +124,16 @@ export function MessageBox(props: MessageBoxProps) {
   const [wrapped, setWrapped] = useState(false)
   /** The next text change puts the cursor at its end, so you type on where a pick or prefill ended. */
   const cursorToEnd = useRef(false)
+  /** Where the cursor was when the box last lost focus, and in what text: a saved prompt goes there. */
+  const leftAt = useRef<{ text: string; at: number } | null>(null)
+  /** Where the next text change puts the cursor, after a saved prompt. */
+  const cursorAt = useRef<number | null>(null)
+  /** Saved Prompts just closed: a Return still held from the dialog mustn't send it. */
+  const heldReturn = useRef(false)
+  const gateway = useGateway(props.gatewayId)
+  /** The text Saved Prompts opened for: leaving that chat, gateway or edit closes it. */
+  const promptsKey = JSON.stringify([props.gatewayId, props.conversation, !!editing])
+  const [promptsFor, setPromptsFor] = useState<string | null>(null)
   /** What's current when an upload ends, rather than when it began. */
   const latest = useRef(props)
   useLayoutEffect(() => {
@@ -152,6 +164,27 @@ export function MessageBox(props: MessageBoxProps) {
     cursorToEnd.current = true
     onText(next)
   }
+  useEffect(
+    () => () => {
+      leftAt.current = null
+      setPromptsFor(null)
+    },
+    [promptsKey]
+  )
+  /** A saved prompt joins what's typed, at the cursor or after it all; it never replaces or sends anything. */
+  const insertPrompt = (prompt: string) => {
+    const now = latest.current
+    if (prompt === '' || JSON.stringify([now.gatewayId, now.conversation, !!now.editing]) !== promptsKey) return
+    const box = field.current
+    const cursor = box && box === document.activeElement ? box.selectionEnd : leftAt.current?.text === now.text ? leftAt.current.at : null
+    const before = now.text.slice(0, cursor ?? now.text.length)
+    const after = now.text.slice(before.length)
+    const start = before + (before === '' || /\s$/.test(before) ? '' : cursor === null ? '\n\n' : ' ') + prompt
+    longPaste.forgetUndo()
+    cursorAt.current = start.length
+    now.onText(start + (after === '' || /^\s/.test(after) || /\s$/.test(prompt) ? '' : ' ') + after)
+    focus()
+  }
   const longPaste = useLongPaste({
     text,
     replaceText,
@@ -174,6 +207,10 @@ export function MessageBox(props: MessageBoxProps) {
     if (cursorToEnd.current) {
       cursorToEnd.current = false
       element.setSelectionRange(text.length, text.length)
+    }
+    if (cursorAt.current !== null) {
+      element.setSelectionRange(cursorAt.current, cursorAt.current)
+      cursorAt.current = null
     }
   }, [text, lineHeight, fieldPadding, expanded])
 
@@ -303,6 +340,11 @@ export function MessageBox(props: MessageBoxProps) {
   }
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (!event.repeat) heldReturn.current = false
+    if (heldReturn.current && event.key === 'Enter') {
+      event.preventDefault()
+      return
+    }
     if (longPaste.takeUndo(event.nativeEvent)) {
       event.preventDefault()
       return
@@ -365,6 +407,7 @@ export function MessageBox(props: MessageBoxProps) {
     canQueue: !!props.queue,
     canSubmit
   })
+  const hasLead = (!!attaching || !!gateway) && !dictating
   const placeholder = quotes.length > 0 ? 'Reply…' : props.placeholder
 
   return (
@@ -420,10 +463,10 @@ export function MessageBox(props: MessageBoxProps) {
                   gridTemplateColumns: 'auto 1fr auto',
                   gridTemplateAreas: dictating ? '"text text text" "trail trail trail"' : recordingNote ? '"text text text" "lead note trail"' : '"text text text" "lead . trail"'
                 }
-              : { gridTemplateColumns: attaching && !dictating ? 'auto 1fr auto' : '1fr auto', gridTemplateAreas: attaching && !dictating ? '"lead text trail"' : '"text trail"' }
+              : { gridTemplateColumns: hasLead ? 'auto 1fr auto' : '1fr auto', gridTemplateAreas: hasLead ? '"lead text trail"' : '"text trail"' }
           }
         >
-          {attaching && !dictating && (
+          {hasLead && (
             <div style={{ gridArea: 'lead' }}>
               {recordingNote ? (
                 <VoiceNoteCancelButton recorder={voiceNotes.recorder} phone={phone} size={buttonSize} done={focus} />
@@ -431,13 +474,14 @@ export function MessageBox(props: MessageBoxProps) {
                 <AttachButton
                   phone={phone}
                   size={buttonSize}
-                  onAdd={attaching.add}
+                  onAdd={attaching?.add ?? null}
                   onVoiceNote={
-                    attaching.takesVoiceNotes && !props.inCall && !editing && !VoiceNoteRecorder.hasNote(attaching.attachments)
+                    attaching?.takesVoiceNotes && !props.inCall && !editing && !VoiceNoteRecorder.hasNote(attaching.attachments)
                       ? () => voiceNotes.start((files) => latest.current.attaching?.add(files))
                       : null
                   }
-                  onScreen={!phone && !editing && canSnapshotScreen() ? () => addScreenSnapshot(attaching.attachments, (files) => latest.current.attaching?.add(files), focus) : null}
+                  onScreen={attaching && !phone && !editing && canSnapshotScreen() ? () => addScreenSnapshot(attaching.attachments, (files) => latest.current.attaching?.add(files), focus) : null}
+                  onSavedPrompts={gateway ? () => setPromptsFor(promptsKey) : null}
                 />
               )}
             </div>
@@ -469,8 +513,11 @@ export function MessageBox(props: MessageBoxProps) {
             onPaste={longPaste.onPaste}
             onKeyDown={onKeyDown}
             onFocus={() => setFocused(true)}
-            onBlur={() => setFocused(false)}
-            className={cn('thin-scroll min-w-0 resize-none bg-transparent text-ink outline-none placeholder:text-secondary-ink', expanded ? 'px-2' : attaching && !dictating ? 'pr-1' : 'pl-3')}
+            onBlur={(event) => {
+              setFocused(false)
+              leftAt.current = { text: event.target.value, at: event.target.selectionEnd }
+            }}
+            className={cn('thin-scroll min-w-0 resize-none bg-transparent text-ink outline-none placeholder:text-secondary-ink', expanded ? 'px-2' : hasLead ? 'pr-1' : 'pl-3')}
             style={{ gridArea: 'text', fontSize, lineHeight: `${lineHeight}px`, paddingTop: fieldPadding, paddingBottom: fieldPadding }}
           />
           <div className={cn('flex items-center gap-1.5', dictating && 'min-w-0')} style={{ gridArea: 'trail', justifySelf: dictating ? 'stretch' : 'end' }}>
@@ -508,6 +555,21 @@ export function MessageBox(props: MessageBoxProps) {
         </div>
         <VoiceNoteProblem recorder={voiceNotes.recorder} />
       </div>
+      {gateway && (
+        <Snippets
+          key={promptsKey}
+          open={promptsFor === promptsKey}
+          onOpenChange={(open) => {
+            setPromptsFor(open ? promptsKey : null)
+            if (!open) heldReturn.current = true
+            // Back to typing, without raising a phone's keyboard.
+            if (!open && !usesTouch()) setTimeout(focus)
+          }}
+          gateway={gateway}
+          insert={insertPrompt}
+          draft={text}
+        />
+      )}
     </div>
   )
 }

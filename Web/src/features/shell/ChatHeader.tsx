@@ -7,7 +7,7 @@
  * once it has held a moment. On the right a Bot's browser, computer and terminal, each with a dot
  * while the Bot uses it. On a phone, Back to the list on the left and ⋯ on the right.
  */
-import { ChevronLeft, Ellipsis, Globe, Monitor, SquareTerminal, UserRound, AudioLines } from 'lucide-react'
+import { ChevronLeft, Ellipsis, Globe, History, ListTree, Monitor, SquareTerminal, UserRound, AudioLines } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { ContactAvatar } from '@/components/avatar/AgentAvatar'
 import { IconButton } from '@/components/IconButton'
@@ -21,6 +21,12 @@ import { withShortcut } from '@/features/shell/keyboard'
 import { LinkNoteLine, useDelayedNote } from '@/features/shell/LinkNotes'
 import { useShellNavigation } from '@/features/shell/navigation'
 import { useShell } from '@/features/shell/ShellContext'
+import { useShortcut } from '@/features/shell/useShortcuts'
+import { showSessions } from '@/features/sessions/Sessions'
+import { showChatOutline } from '@/features/thread/ChatOutline'
+import { useLoadedFinder } from '@/features/thread/chatFinder'
+import { askNewChat } from '@/features/thread/NewChat'
+import { newChatUnavailable } from '@/model/chat/freshChat'
 import { useScreenButtons } from '@/features/screen/ScreenView'
 import { useTerminalButton } from '@/features/terminal/TerminalDrawer'
 import { useChatMoreEntries } from '@/features/thread/chatMore'
@@ -39,6 +45,15 @@ export function ChatHeader({ gateway, contact, members, panelShown }: { gateway:
   const thread = useThread(contact.kind === 'agent' ? contact.id : null)
   const note = useDelayedNote(linkNote(gateway.linkState, thread?.isCatchingUp ?? false))
   const isBot = contact.kind === 'agent'
+  const finder = useLoadedFinder(contact.id)
+  const sessions = () => { if (thread) showSessions(shell, gateway, contact, thread) }
+  const outline = () => { if (thread && finder) showChatOutline(shell, gateway, contact, thread) }
+  useShortcut('sessions', sessions, !!thread)
+  useShortcut('chatOutline', outline, !!thread && !!finder)
+  useShortcut('newChat', () => {
+    if (!thread || newChatUnavailable(gateway, thread, contact.name)) return false
+    askNewChat(shell, gateway, contact, thread)
+  }, !!thread)
   const detailsLabel = isBot ? (panelShown ? 'Hide Profile' : 'Show Profile') : panelShown ? 'Hide Room Details' : 'Show Room Details'
 
   if (shell.isPhone) {
@@ -58,7 +73,21 @@ export function ChatHeader({ gateway, contact, members, panelShown }: { gateway:
   }
 
   return (
-    <header className="relative flex h-[54px] shrink-0 items-center justify-center bg-pane px-[9px]">
+    <header className="@container relative flex h-[54px] shrink-0 items-center justify-center bg-pane px-[9px]">
+      {thread && (
+        <div className="absolute left-[9px] flex items-center rounded-full bg-floating shadow-float">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button type="button" aria-label="Sessions" onClick={sessions} className="flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-[13px] font-medium text-ink outline-none hover:bg-selection focus-visible:ring-[3px] focus-visible:ring-ring/50">
+                <History className="size-[17px]" strokeWidth={1.75} aria-hidden="true" />
+                <span className="hidden @[680px]:inline">Sessions</span>
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">{withShortcut('Sessions', 'sessions')}</TooltipContent>
+          </Tooltip>
+          {finder && <IconButton label="Go To" tip={withShortcut('Go to a message, heading or day', 'chatOutline')} look="plain" icon={ListTree} onClick={outline} className="hidden @[420px]:inline-flex" />}
+        </div>
+      )}
       {/* Right-click the name: Open in New Window and Copy Link, as on its sidebar row. */}
       <ContextMenu>
         <Tooltip>

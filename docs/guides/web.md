@@ -20,6 +20,35 @@ building the web client. For the Apple apps, put it in
 `Packages/UsualUI/Sources/UsualUI/Resources/`. The font file stays out of Git but is
 included in the resulting build. Only share a build if you have distribution rights.
 
+## Sessions and saved prompts
+
+Click **Sessions** above a Bot chat, or choose **More → Sessions** on your phone.
+New Chat asks for confirmation and starts fresh. One chat stays active for each Bot.
+Open an earlier session to read, find, copy or export up to its latest 500 messages.
+Copy and export can include sensitive words. Check the text before sharing it.
+
+Search the session names and previews, or choose **Search messages** to look inside earlier
+chats. **Continue** makes an editable excerpt of recent messages. To bring over just a
+passage, select it in the reader and choose **Add to Message**. Review the text and add it
+to your draft. You decide when to send it. **Go To** jumps to a day, question or reply
+heading in the loaded conversation. The command palette also lists these actions.
+
+| Action | Mac | Other keyboards |
+| --- | --- | --- |
+| Sessions | ⌃⌘J | Ctrl+Alt+J |
+| New Chat | ⌃⇧⌘J | Ctrl+Alt+Shift+J |
+| Go To | ⌃⌘G | Ctrl+Alt+G |
+
+Use **+ → Saved Prompts** in a chat or room to save the current draft or write a reusable
+prompt. Selecting a prompt inserts it for editing. Names, pins, archive marks and saved
+prompts stay in this browser and are removed at sign-out. Archive only hides the list entry.
+
+The web server keeps a per-account index of up to 500 earlier session IDs and dates per
+profile. When a browser with older local history opens Sessions it contributes up to 100
+recent entries. A chat retired without any Usual Bot client seeing it may be absent.
+Previews stay local. Explicit sign-out clears the index. The list shows up to 500 sessions
+including the current one.
+
 ## How it works
 
 ```

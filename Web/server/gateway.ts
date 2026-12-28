@@ -154,7 +154,18 @@ export class GatewaySession {
     })
   }
 
+  /** The user signing out: what's kept for the account goes with its sign-in. */
   async signOut() {
+    await this.store.update((state) => {
+      const gateway = state.gateways.find((item) => item.id === this.id)
+      if (!gateway) return
+      delete gateway.tokens
+      delete gateway.sessionIndex
+    })
+  }
+
+  /** The gateway ending the sign-in: the same account may be back, so its session index stays. */
+  private async endSignIn() {
     await this.store.update((state) => {
       const gateway = state.gateways.find((item) => item.id === this.id)
       if (gateway) delete gateway.tokens
@@ -187,7 +198,7 @@ export class GatewaySession {
       body: JSON.stringify({ refresh_token: tokens.refreshToken, provider: tokens.provider })
     })
     if (response.status === 401) {
-      await this.signOut()
+      await this.endSignIn()
       throw signInRequired()
     }
     if (!response.ok) throw await this.failure(response, 'The gateway couldn’t renew this sign-in.')
@@ -203,7 +214,7 @@ export class GatewaySession {
     try {
       fresh = await renewPass(saved, tokens.accessToken, this.other)
     } catch (error) {
-      if (error instanceof GatewayError && error.code === 'sign_in_required') await this.signOut()
+      if (error instanceof GatewayError && error.code === 'sign_in_required') await this.endSignIn()
       throw error
     }
     await this.keep(fresh)

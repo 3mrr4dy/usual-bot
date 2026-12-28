@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { Hono, type Context } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import {
   type AccountInfo,
@@ -13,6 +14,7 @@ import {
 } from '../shared/api.js'
 import { linkPreviewPath } from '../shared/linkPreview.js'
 import { renderedFrameHTML, renderedFramePath, renderedFramePolicy } from '../shared/renderedFrame.js'
+import type { SessionIndexResponse } from '../shared/sessionIndex.js'
 import { widgetFrameHTML, widgetFramePath, widgetFramePolicy } from '../shared/widgetFrame.js'
 import { isAllowedGateway, normalizeAddress } from './address.js'
 import { type AddCloudMachine, addCloudMachine, newGatewayName } from './cloud.js'
@@ -20,6 +22,7 @@ import { config } from './config.js'
 import { GatewayError, GatewaySession } from './gateway.js'
 import { PreviewRefused, sharedLinkPreview } from './linkPreview.js'
 import { contentSecurityPolicy, gatewayPathAllowed, refusal } from './security.js'
+import { badIndex, maxIndexBodyBytes, mergeSessionIndex, parseIndexRequest, parseProfile, readSessionIndex } from './sessionIndex.js'
 import type { SavedGateway, StateStore } from './state.js'
 import { update } from './updates.js'
 
@@ -220,6 +223,24 @@ export function createApp(store: StateStore) {
       if (gateway) gateway.shared = { ...gateway.shared, ...body }
     })
     return c.body(null, 204)
+  })
+
+  // A profile's earlier Bot Chats, IDs and times only (server/sessionIndex.ts).
+  app.get('/api/gateways/:id/session-index', async (c) => {
+    const sessions = await readSessionIndex(store, c.req.param('id'), parseProfile(c.req.query('profile')))
+    return c.json({ sessions } satisfies SessionIndexResponse)
+  })
+
+  const indexBodyLimit = bodyLimit({
+    maxSize: maxIndexBodyBytes,
+    onError: () => {
+      throw badIndex(413)
+    }
+  })
+  app.post('/api/gateways/:id/session-index', indexBodyLimit, async (c) => {
+    const request = parseIndexRequest(await c.req.json<unknown>().catch(() => null))
+    const sessions = await mergeSessionIndex(store, c.req.param('id'), request)
+    return c.json({ sessions } satisfies SessionIndexResponse)
   })
 
   // Who the gateway says you're signed in as, for Settings › Connection. Its /api/auth/ routes

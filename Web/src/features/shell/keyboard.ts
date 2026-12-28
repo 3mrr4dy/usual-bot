@@ -67,6 +67,9 @@ export const shortcuts = {
   previousOfYours: { title: 'Your previous message', section: 'Chat', mac: [{ key: 'arrowup', alt: true, shift: true }], other: [{ key: 'arrowup', alt: true, shift: true }] },
   nextOfYours: { title: 'Your next message', section: 'Chat', mac: [{ key: 'arrowdown', alt: true, shift: true }], other: [{ key: 'arrowdown', alt: true, shift: true }] },
   exportChat: { title: 'Export chat', section: 'Chat', ...appKey('e', true) },
+  sessions: { title: 'Sessions', section: 'Chat', ...appKey('j') },
+  newChat: { title: 'New chat', section: 'Chat', ...appKey('j', true) },
+  chatOutline: { title: 'Go to a message, heading or day', section: 'Chat', ...appKey('g') },
   /** Shown only; the message box queues. */
   queue: { title: 'Send when the reply ends', section: 'Chat', ...shown(['⌥↵'], ['Alt+Enter']) },
   // Safari keeps ⌘. for Stop Loading only while a page loads; ⌃⌘. is there for when it doesn't let go.

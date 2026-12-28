@@ -1,9 +1,11 @@
 /**
  * Port of the chat-handling items in ThreadPane.swift's `moreMenu` and RoomPane.swift's iPhone More
  * menu, for the phone's ⋯: Copy Link, Export Chat… and New Chat… (Bot Chats only), then Find in Chat (or Room)
- * once the conversation has loaded. Go To… (the chat outline) isn't on the web.
+ * once the conversation has loaded. Bot chats also have Sessions and Go To.
  */
-import { AppWindow, Link, type LucideIcon, Search, Share, SquarePen } from 'lucide-react'
+import { AppWindow, History, Link, ListTree, type LucideIcon, Search, Share, SquarePen } from 'lucide-react'
+import { showSessions } from '@/features/sessions/Sessions'
+import { showChatOutline } from '@/features/thread/ChatOutline'
 import { type MenuEntry, separator } from '@/components/menu'
 import { chatLinkEntries, copyChatLink, openChatWindow } from '@/features/shell/chatLinks'
 import type { ShellUI } from '@/features/shell/ShellContext'
@@ -19,7 +21,13 @@ import type { GatewayModel } from '@/model/gateway/GatewayModel'
 export function useChatMoreEntries(shell: ShellUI, gateway: GatewayModel, contact: Contact, thread: ChatThread | null): () => MenuEntry[] {
   const finder = useLoadedFinder(contact.id)
   return () => {
-    const entries: MenuEntry[] = [...chatLinkEntries(gateway.id, contact.id)]
+    const entries: MenuEntry[] = []
+    if (thread && contact.kind === 'agent') {
+      entries.push({ kind: 'item', label: 'Sessions…', icon: History, onSelect: () => showSessions(shell, gateway, contact, thread) })
+      if (finder) entries.push({ kind: 'item', label: 'Go To…', icon: ListTree, onSelect: () => showChatOutline(shell, gateway, contact, thread) })
+      entries.push(separator)
+    }
+    entries.push(...chatLinkEntries(gateway.id, contact.id))
     if (contact.kind === 'agent' && offersExport(gateway, thread)) {
       entries.push({ kind: 'item', label: 'Export Chat…', icon: Share, onSelect: () => askExportChat(shell, gateway, contact, thread) })
     }
@@ -68,15 +76,19 @@ export function paletteChatActions(
   contact: Contact | null,
   thread: ChatThread | null,
   finder: ChatFinder | null,
-  options: { wide: boolean; findKeys?: string; exportKeys?: string }
+  options: { wide: boolean; findKeys?: string; exportKeys?: string; sessionKeys?: string; outlineKeys?: string; newChatKeys?: string }
 ): PaletteChatAction[] {
   if (!contact) return []
   const actions: PaletteChatAction[] = []
+  if (thread && contact.kind === 'agent') {
+    actions.push({ id: 'sessions', title: 'Sessions…', keys: options.sessionKeys, icon: History, run: () => showSessions(shell, gateway, contact, thread) })
+    if (finder) actions.push({ id: 'chat-outline', title: 'Go To…', keys: options.outlineKeys, icon: ListTree, run: () => showChatOutline(shell, gateway, contact, thread) })
+  }
   if (contact.kind === 'agent' && offersExport(gateway, thread)) {
     actions.push({ id: 'export-chat', title: 'Export Chat…', icon: Share, keys: options.exportKeys, run: () => askExportChat(shell, gateway, contact, thread) })
   }
   if (thread && offersNewChat(contact, thread) && newChatUnavailable(gateway, thread, contact.name) === null) {
-    actions.push({ id: 'new-chat', title: `New Chat with ${contact.name}…`, icon: SquarePen, run: () => askNewChat(shell, gateway, contact, thread) })
+    actions.push({ id: 'new-chat', title: `New Chat with ${contact.name}…`, keys: options.newChatKeys, icon: SquarePen, run: () => askNewChat(shell, gateway, contact, thread) })
   }
   if (finder) actions.push({ id: 'find-in-chat', title: findTitle(contact), icon: Search, keys: options.findKeys, run: () => openAfterMenu(finder) })
   if (options.wide) actions.push({ id: 'open-window', title: 'Open in New Window', icon: AppWindow, run: () => openChatWindow(gateway.id, contact.id) })

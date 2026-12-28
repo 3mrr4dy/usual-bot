@@ -17,6 +17,8 @@ import type { ChatThread } from '@/model/chat/ChatThread'
 import { chatKeeps } from '@/model/chat/chatKeeps'
 import { type EarlierChat, type EarlierTranscript, earlierPageLimit } from '@/model/chat/earlierChat'
 import { NewLineKeeper } from '@/model/chat/readState'
+import { saveToSessionIndex } from '@/model/chat/sessionIndex'
+import { sessionLabels } from '@/model/chat/sessionLabels'
 import { ThreadState } from '@/model/chat/threadState'
 import type { HistoryMessage, TranscriptItem } from '@/model/chat/transcriptItem'
 import { type Contact, profileOf } from '@/model/contact'
@@ -107,8 +109,17 @@ export async function startNewChat(model: GatewayModel, contact: Contact, thread
   const fresh = freshChats(model)
   fresh.setStarting(contact.id, true)
   try {
-    if (model.isDemo) demoEarlierChats.set(id, thread.state.items)
-    else await retire(model, id, profileOf(contact))
+    if (model.isDemo) {
+      demoEarlierChats.set(id, thread.state.items)
+      // A demo has no stored ID until it is retired. Its name belongs with the old transcript.
+      const labels = sessionLabels(model)
+      const temporary = contact.chatId ?? `demo-current-${contact.id}`
+      const label = labels.get(contact.id, temporary)
+      if (label.name) {
+        labels.set(contact.id, id, label)
+        labels.reset(contact.id, temporary)
+      }
+    } else await retire(model, id, profileOf(contact))
     startedOver(model, contact.id, thread, earlier)
   } finally {
     fresh.setStarting(contact.id, false)
@@ -143,7 +154,7 @@ export function startedOver(model: GatewayModel, contactId: string, thread: Chat
   if (!contact) return
   // Opening without the old ID finds the Bot's chat by its name, which Hermes gave up with the archive.
   contact.chatId = undefined
-  watchNewChat(model, contactId, thread)
+  watchNewChat(model, contactId, thread, earlier)
   model.openThread(contact)
 }
 
@@ -179,15 +190,20 @@ function clearForNewChat(thread: ChatThread) {
 /**
  * The new chat's first attach. A Hermes whose archive doesn't free the name "Bot Chat" finds the old
  * chat again by title: it's the Bot's chat still, so it's no earlier chat, it's taken out of the
- * archive, and the chat says why nothing changed.
+ * archive, and the chat says why nothing changed. Any other chat proves the old one over, so it's
+ * shared with the other browsers then; if that fails, opening Sessions shares it again.
  */
-function watchNewChat(model: GatewayModel, contactId: string, thread: ChatThread) {
+function watchNewChat(model: GatewayModel, contactId: string, thread: ChatThread, earlier: EarlierChat) {
   const stop = thread.subscribe(() => {
     const stored = thread.storedSessionId
     if (stored === null) return
     stop()
     const keeps = chatKeeps(model)
-    if (!keeps.earlier(contactId).some((chat) => chat.id === stored)) return
+    if (!keeps.earlier(contactId).some((chat) => chat.id === stored)) {
+      const contact = model.contact(contactId)
+      if (contact) void saveToSessionIndex(model.id, profileOf(contact), [earlier]).catch(() => undefined)
+      return
+    }
     keeps.setEarlier(
       contactId,
       keeps.earlier(contactId).filter((chat) => chat.id !== stored)

@@ -12,12 +12,13 @@ import { describeError } from '@/gateway/errors'
 import { SheetForm } from '@/features/profile/SheetForm'
 import type { ShellUI } from '@/features/shell/ShellContext'
 import { dateText } from '@/features/thread/dateLabels'
-import { NoticeLine } from '@/features/thread/FoldedLines'
-import { ItemView } from '@/features/thread/ItemView'
+import { EarlierChatReader } from '@/features/thread/EarlierChatReader'
+import { earlierProblem, earlierSpan } from '@/features/thread/earlierTranscript'
 import type { ChatThread } from '@/model/chat/ChatThread'
 import { chatKeeps } from '@/model/chat/chatKeeps'
 import { type EarlierChat, type EarlierTranscript, earlierChatTitle } from '@/model/chat/earlierChat'
 import { readEarlierChat, startNewChat } from '@/model/chat/freshChat'
+import { sessionLabels } from '@/model/chat/sessionLabels'
 import type { Contact } from '@/model/contact'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
 import { useModel } from '@/model/observable'
@@ -106,33 +107,44 @@ export function NewChatLine({ shell, gateway, contact }: { shell: ShellUI; gatew
   )
 }
 
-export function showEarlierChat(shell: ShellUI, gateway: GatewayModel, contact: Contact, earlier: EarlierChat) {
-  shell.showDialog((close) => <EarlierChatSheet gateway={gateway} contact={contact} earlier={earlier} close={close} />)
+export interface EarlierChatOptions {
+  find?: string
+  /** Offers Add to Message: takes the words picked, for the composer. Nothing is sent. */
+  onUseContext?: (text: string) => void
+}
+
+export function showEarlierChat(shell: ShellUI, gateway: GatewayModel, contact: Contact, earlier: EarlierChat, options: EarlierChatOptions = {}) {
+  shell.showDialog((close) => <EarlierChatSheet gateway={gateway} contact={contact} earlier={earlier} close={close} {...options} />)
 }
 
 /** An earlier chat, read-only: Hermes keeps it archived, and the Bot no longer sees it. */
-function EarlierChatSheet({ gateway, contact, earlier, close }: { gateway: GatewayModel; contact: Contact; earlier: EarlierChat; close: () => void }) {
+function EarlierChatSheet({ gateway, contact, earlier, close, onUseContext, find }: { gateway: GatewayModel; contact: Contact; earlier: EarlierChat; close: () => void } & EarlierChatOptions) {
   const [transcript, setTranscript] = useState<EarlierTranscript | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const load = useCallback(() => {
     setProblem(null)
-    readEarlierChat(gateway, contact, earlier).then(setTranscript, (error: unknown) => setProblem(`Couldn’t open this chat: ${describeError(error)}`))
+    readEarlierChat(gateway, contact, earlier).then(setTranscript, (error: unknown) => setProblem(earlierProblem(error, gateway.isDemo || !!gateway.onlineLink)))
   }, [gateway, contact, earlier])
   useEffect(load, [load])
   const name = contact.name
+  const label = useModel(sessionLabels(gateway)).get(contact.id, earlier.id).name ?? null
+  const takeContext = onUseContext
+    ? (text: string) => {
+        onUseContext(text)
+        close()
+      }
+    : undefined
   return (
-    <SheetForm title={earlierChatTitle(earlier)} action={{ title: 'Done', perform: close }} wide>
-      <p className="text-[12.5px] text-secondary-ink">Read only. {name} no longer sees this chat.</p>
+    <SheetForm title={label ?? earlierChatTitle(earlier)} action={{ title: 'Done', perform: close }} wide>
+      <div className="flex flex-col gap-1 text-[12.5px] text-secondary-ink">
+        <p>{earlierSpan(earlier, transcript)}</p>
+        <p>Read only. {name} no longer sees this chat.</p>
+        {transcript?.isCut && <p>Only its newest messages show here. Find, Copy and Export cover only these.</p>}
+      </div>
       {transcript ? (
-        <div className="flex flex-col gap-3.5">
-          {transcript.isCut && <p className="text-[12.5px] text-secondary-ink">Only its newest messages show here.</p>}
-          {transcript.items.length === 0 && <NoticeLine text="Nothing was said in this chat." />}
-          {transcript.items.map((item) => (
-            <ItemView key={item.id} item={item} scope={`earlier:${earlier.id}`} agentName={name} />
-          ))}
-        </div>
+        <EarlierChatReader earlier={earlier} transcript={transcript} botName={name} title={label} onUseContext={takeContext} initialQuery={find} />
       ) : problem ? (
-        <div className="flex flex-col items-start gap-2 text-[13px]">
+        <div role="alert" className="flex flex-col items-start gap-2 text-[13px]">
           <p className="text-secondary-ink">{problem}</p>
           <Button type="button" variant="outline" size="sm" onClick={load}>
             Try Again

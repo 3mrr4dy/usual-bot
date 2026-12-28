@@ -541,11 +541,15 @@ read at Hermes `2bd378ed1b`.
 
 ## One chat per Bot
 
-- **A Bot has one chat, and the app offers no way to start it over.** Usual Bot is one ongoing
-  conversation with each Bot. New Chat (0.7.0) archived the Bot Chat and kept earlier chats on the
-  device; the developer removed it as a mistake against that, with the earlier chats and their
-  reading. The web client (`Web/`) still has it, pending a decision there.
-- **Nothing special happens when a chat is started over from Hermes's own app.** Archiving the Bot
+- **Each Bot has one active Bot Chat.** Notifications and routines depend on that exact title.
+  The Apple apps no longer offer New Chat. The web client keeps it and offers Sessions for reading
+  earlier chats. Continue prepares an editable draft in the current chat. Renaming only changes a
+  local label. Archiving in the list hides that entry in this browser.
+- **The web server indexes confirmed retirements.** It keeps session IDs and times by account and
+  profile. A retired Bot Chat in Hermes looks like any untitled local chat archived by hand, so
+  guessing from the gateway's archive can expose unrelated conversations. Only share IDs a client
+  saw retire, and never share the preview in this index. Explicit sign-out clears the index.
+- **On Apple, nothing special happens when a chat is started over from Hermes's own app.** Archiving the Bot
   Chat there is the user's own business: the app opens the Bot's chat the ordinary way
   (`BotChat.open`) and doesn't watch for `session.updated` with `archived`. The old sessions stay
   archived on the gateway; the app lists none of them. Files from 0.7.0 still holding the earlier

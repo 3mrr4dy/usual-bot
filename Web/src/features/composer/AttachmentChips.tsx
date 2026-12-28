@@ -5,12 +5,12 @@
  * offers Choose Files and Record Voice Note, as the Mac does, and Add What's on Screen where the
  * browser can share it (`screenSnapshot.ts`); on a phone it offers Photo Library,
  * Take Photo, Scan Document and Choose File, and in a chat Record Voice Note, as the iPhone app
- * does. Scan Document is the browser's camera, one photo (`scannedName`). Files
+ * does. Both offer Saved Prompts, all the + has where files can't go. Scan Document is the browser's camera, one photo (`scannedName`). Files
  * waiting in the box show as tiles above the text, each with a button to remove it; an image as its
  * thumbnail, a long paste as its first line (`PastedTextChip`), and a voice note with what was
  * heard in it (`VoiceNoteChip`). A picture's pencil marks it up before it goes (`MarkupDialog`).
  */
-import { AudioLines, Camera, MonitorUp, Pencil, ScanLine, File as FileIcon, FileText, FolderOpen, Image as ImageIcon, Images, Plus, X } from 'lucide-react'
+import { AudioLines, Bookmark, Camera, MonitorUp, Pencil, ScanLine, File as FileIcon, FileText, FolderOpen, Image as ImageIcon, Images, Plus, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { shownDirection } from '@/features/composer/composerBidi'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -37,28 +37,32 @@ export function AttachButton({
   onAdd,
   disabled,
   onVoiceNote,
-  onScreen
+  onScreen,
+  onSavedPrompts
 }: {
   phone: boolean
   size: number
-  onAdd: (files: Attachment[]) => void
+  /** `null` where files can't go, as in some rooms. */
+  onAdd: ((files: Attachment[]) => void) | null
   disabled?: boolean
   /** Record Voice Note, where a note can go: in a chat, with no call, dictation, edit or note already in the box. */
   onVoiceNote?: (() => void) | null
   /** Add What's on Screen, on a wide page where the browser shares the screen. */
   onScreen?: (() => void) | null
+  /** Saved Prompts…, which opens a dialog. */
+  onSavedPrompts?: (() => void) | null
 }) {
   const any = useRef<HTMLInputElement>(null)
   const photos = useRef<HTMLInputElement>(null)
   const camera = useRef<HTMLInputElement>(null)
   const scan = useRef<HTMLInputElement>(null)
-  // What's on screen gives the box the keyboard once the picture is in; the closing menu mustn't hand it back to +.
+  // What's on screen gives the box the keyboard once the picture is in, and Saved Prompts its dialog; the closing menu mustn't hand it back to +.
   const leavesFocus = useRef(false)
   const take = async (input: HTMLInputElement | null, scanned = false) => {
     if (!input?.files?.length) return
     const picked = await attachmentsFrom(Array.from(input.files))
     input.value = ''
-    onAdd(scanned ? picked.map((file) => ({ ...file, name: scannedName(file.name) })) : picked)
+    onAdd?.(scanned ? picked.map((file) => ({ ...file, name: scannedName(file.name) })) : picked)
   }
   const inputs = (
     <>
@@ -66,6 +70,25 @@ export function AttachButton({
       <input ref={photos} type="file" accept="image/*" multiple hidden tabIndex={-1} aria-hidden="true" onChange={(event) => void take(event.currentTarget)} />
       <input ref={camera} type="file" accept="image/*" capture="environment" hidden tabIndex={-1} aria-hidden="true" onChange={(event) => void take(event.currentTarget)} />
       <input ref={scan} type="file" accept="image/*" capture="environment" hidden tabIndex={-1} aria-hidden="true" onChange={(event) => void take(event.currentTarget, true)} />
+    </>
+  )
+  const keepFocusOut = (event: Event) => {
+    if (!leavesFocus.current) return
+    leavesFocus.current = false
+    event.preventDefault()
+  }
+  const savedPrompts = onSavedPrompts && (
+    <>
+      {onAdd && <DropdownMenuSeparator />}
+      <DropdownMenuItem
+        onSelect={() => {
+          leavesFocus.current = true
+          onSavedPrompts()
+        }}
+      >
+        <Bookmark aria-hidden="true" />
+        Saved Prompts…
+      </DropdownMenuItem>
     </>
   )
   const look = cn(roundButton, phone ? 'bg-ink/8 text-ink' : 'text-secondary-ink hover:bg-ink/8 hover:text-ink')
@@ -79,23 +102,27 @@ export function AttachButton({
               <Plus className="size-[18px]" strokeWidth={2} aria-hidden="true" />
             </button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent side="top" align="start">
-            <DropdownMenuItem onSelect={() => photos.current?.click()}>
-              <Images aria-hidden="true" />
-              Photo Library
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => camera.current?.click()}>
-              <Camera aria-hidden="true" />
-              Take Photo
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => scan.current?.click()}>
-              <ScanLine aria-hidden="true" />
-              Scan Document
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => any.current?.click()}>
-              <FolderOpen aria-hidden="true" />
-              Choose File
-            </DropdownMenuItem>
+          <DropdownMenuContent side="top" align="start" onCloseAutoFocus={keepFocusOut}>
+            {onAdd && (
+              <>
+                <DropdownMenuItem onSelect={() => photos.current?.click()}>
+                  <Images aria-hidden="true" />
+                  Photo Library
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => camera.current?.click()}>
+                  <Camera aria-hidden="true" />
+                  Take Photo
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => scan.current?.click()}>
+                  <ScanLine aria-hidden="true" />
+                  Scan Document
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => any.current?.click()}>
+                  <FolderOpen aria-hidden="true" />
+                  Choose File
+                </DropdownMenuItem>
+              </>
+            )}
             {onVoiceNote && (
               <>
                 <DropdownMenuSeparator />
@@ -105,13 +132,14 @@ export function AttachButton({
                 </DropdownMenuItem>
               </>
             )}
+            {savedPrompts}
           </DropdownMenuContent>
         </DropdownMenu>
       </>
     )
   }
-  if (onVoiceNote || onScreen) {
-    const tip = onVoiceNote && onScreen ? 'Attach files, a voice note, or what’s on screen' : onVoiceNote ? 'Attach files or record a voice note' : 'Attach files or what’s on screen'
+  if (onVoiceNote || onScreen || onSavedPrompts) {
+    const tip = !onAdd ? 'Saved prompts' : onSavedPrompts ? 'Attach files, or add a saved prompt' : onVoiceNote && onScreen ? 'Attach files, a voice note, or what’s on screen' : onVoiceNote ? 'Attach files or record a voice note' : 'Attach files or what’s on screen'
     return (
       <>
         {inputs}
@@ -126,19 +154,13 @@ export function AttachButton({
             </TooltipTrigger>
             <TooltipContent side="top">{tip}</TooltipContent>
           </Tooltip>
-          <DropdownMenuContent
-            side="top"
-            align="start"
-            onCloseAutoFocus={(event) => {
-              if (!leavesFocus.current) return
-              leavesFocus.current = false
-              event.preventDefault()
-            }}
-          >
-            <DropdownMenuItem onSelect={() => any.current?.click()}>
-              <FolderOpen aria-hidden="true" />
-              Choose Files…
-            </DropdownMenuItem>
+          <DropdownMenuContent side="top" align="start" onCloseAutoFocus={keepFocusOut}>
+            {onAdd && (
+              <DropdownMenuItem onSelect={() => any.current?.click()}>
+                <FolderOpen aria-hidden="true" />
+                Choose Files…
+              </DropdownMenuItem>
+            )}
             {onVoiceNote && (
               <DropdownMenuItem onSelect={onVoiceNote}>
                 <AudioLines aria-hidden="true" />
@@ -156,6 +178,7 @@ export function AttachButton({
                 Add What’s on Screen…
               </DropdownMenuItem>
             )}
+            {savedPrompts}
           </DropdownMenuContent>
         </DropdownMenu>
       </>
