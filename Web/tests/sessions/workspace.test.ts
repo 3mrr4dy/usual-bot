@@ -51,7 +51,7 @@ it('only resumes listed sessions and cannot fall back to the Bot Chat after a di
   thread.open()
   await vi.waitFor(() => expect(thread.canSend).toBe(true))
   expect(link.sent.filter(call => call.method === 'session.list')).toEqual([
-    { method: 'session.list', params: { profile: 'default', include_hidden: false, limit: 500 } }
+    { method: 'session.list', params: { profile: 'default', scope: 'stored', picker: true, include_hidden: false, limit: 100 } }
   ])
   expect(link.sent.filter(call => call.method === 'session.resume').map(call => call.params)).toEqual(
     Array(2).fill({ session_id: 'alpha', profile: 'default' })

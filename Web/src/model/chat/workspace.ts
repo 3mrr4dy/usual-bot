@@ -44,8 +44,10 @@ export function regularSessions(result: unknown): WorkspaceRow[] {
     if (row.message_count === 0 && !str(row.title)?.trim() && !str(row.preview)?.trim()) continue
     const id = str(row.resolved_id) || str(row.id)
     if (!validId(id) || found.has(id)) continue
-    const timestamp = Number(row.last_active ?? row.started_at)
-    found.set(id, entry(id, str(row.title) || '', str(row.preview) || '', Number.isFinite(timestamp) ? timestamp * 1000 : 0))
+    const timestamp = Number(row.last_active_at ?? row.last_active ?? row.started_at)
+    const item = entry(id, str(row.title) || str(row.root_title) || '', str(row.preview) || '', Number.isFinite(timestamp) ? timestamp * 1000 : 0)
+    item.running = row.running === true
+    found.set(id, item)
   }
   return [...found.values()]
 }
@@ -84,7 +86,7 @@ export class SessionWorkspace extends Observable {
       const label = this.labels[sessionContact(item.id)]
       return {
         ...item, title: str(label?.title)?.trim() || name || item.title, preview: line?.text ?? item.preview,
-        updatedAt: line?.date ?? item.updatedAt, running: thread?.state.isRunning ?? false,
+        updatedAt: line?.date ?? item.updatedAt, running: thread?.state.isRunning ?? item.running,
         pinned: label?.pinned === true, archived: label?.archived === true
       }
     })
@@ -113,9 +115,20 @@ export class SessionWorkspace extends Observable {
     this.error = null
     this.changed()
     try {
-      const reply = await link.request('session.list', { profile, include_hidden: false, limit: 500 })
-      if (generation !== this.generation || link !== gateway.onlineLink) return
-      const entries = new Map(regularSessions(reply).map((item) => [item.id, item]))
+      // The canonical session.list defaults to live handles. Only stored rows can be reopened later.
+      const entries = new Map<string, WorkspaceRow>()
+      const seen = new Set<string>()
+      let cursor: string | undefined
+      do {
+        const reply = await link.request('session.list', {
+          profile, scope: 'stored', picker: true, include_hidden: false, limit: 100, ...(cursor ? { cursor } : {})
+        })
+        if (generation !== this.generation || link !== gateway.onlineLink) return
+        for (const row of regularSessions(reply)) if (!entries.has(row.id)) entries.set(row.id, row)
+        cursor = str(field(reply, 'next_cursor'))
+        if (!cursor || seen.has(cursor)) break
+        seen.add(cursor)
+      } while (seen.size < 5)
       // A new session may have no stored row until its first prompt.
       for (const id of this.unpublished) {
         const draft = this.entries.get(id)
