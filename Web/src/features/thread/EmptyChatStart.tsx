@@ -5,7 +5,7 @@
  * transcript and goes once anything is in the chat. Rooms keep their own line: their Bots have
  * different roles.
  */
-import { ArrowUp, MessageSquareText } from 'lucide-react'
+import { ArrowUp } from 'lucide-react'
 import { AgentAvatar } from '@/components/avatar/AgentAvatar'
 import { starterSuggestions } from '@/model/bots/botStarters'
 import { moveThroughList } from '@/features/thread/cards/Card'
@@ -16,10 +16,9 @@ import '@/components/stateMotion.css'
 export function EmptyChatStart({ contact, send, disabled = false }: { contact: Contact; send: (text: string) => void; disabled?: boolean }) {
   if (contact.id.startsWith('session:')) {
     return (
-      <div className="state-in mx-auto flex flex-col items-center gap-2 pt-[clamp(32px,22vh,240px)] text-center">
-        <MessageSquareText className="mb-1 size-7 text-secondary-ink" strokeWidth={1.6} aria-hidden="true" />
-        <h2 className="text-[21px] font-medium tracking-tight">New session</h2>
-        <p className="text-[14px] text-secondary-ink">Start a conversation with its own history.</p>
+      <div className="state-in mx-auto flex flex-col items-center gap-2 pt-[clamp(32px,26vh,260px)] text-center">
+        <h2 className="text-[24px] font-semibold tracking-tight text-balance">What are you working on?</h2>
+        <p className="text-[14px] text-secondary-ink">Write a message or attach a file to get started.</p>
       </div>
     )
   }

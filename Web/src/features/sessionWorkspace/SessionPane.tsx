@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input'
 import { textDirection } from '@/lib/bidi'
 import { cn } from '@/lib/utils'
 import type { WorkspaceRow } from './SessionSidebar'
-import '@/features/shell/chatHeader.css'
+import './session.css'
 
 interface SessionPaneProps {
   row: WorkspaceRow | null
@@ -29,18 +29,14 @@ interface SessionPaneProps {
 export function SessionPane({ row, recent, phone, onSelect, onBack, onNew, firstMessage, onFirstMessage, onStart, creating, onRename, onPin, onArchive, children }: SessionPaneProps) {
   const writing = firstMessage.trim().length > 0
   return (
-    <section aria-label={row?.title || 'Sessions'} className="chat-under-header flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-clip bg-pane text-ink">
+    <section aria-label={row?.title || 'Sessions'} className="session-pane flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-clip bg-pane text-ink">
       {(row || phone) && (
-        <header className="chat-header relative z-[5] shrink-0" data-phone={phone || undefined}>
-          <div className="flex min-w-0">
-            {phone && <IconButton label="Back to sessions" icon={ChevronLeft} size={44} look="plain" className="chat-header-glass rtl:[&_svg]:scale-x-[-1]" onClick={onBack} />}
-          </div>
+        <header className={cn('relative z-[5] flex shrink-0 items-center gap-1 px-3', phone ? 'h-[60px]' : 'h-[58px]')}>
+          {phone && <IconButton label="Back to sessions" icon={ChevronLeft} size={44} look="plain" className="-ms-1.5 text-ink rtl:[&_svg]:scale-x-[-1]" onClick={onBack} />}
           {/* Only the header's draft and open menu belong to a particular row. */}
-          {row ? <SessionTitle key={row.id} row={row} phone={phone} onRename={onRename} onPin={onPin} onArchive={onArchive} /> : <span />}
-          <div className="flex min-w-0 justify-end">
-            {/* Beside the list, its own New session is already in view. */}
-            {phone && row && <IconButton label="New session" icon={SquarePen} size={44} look="plain" className="chat-header-glass" onClick={onNew} />}
-          </div>
+          <div className="flex min-w-0 flex-1">{row && <SessionTitle key={row.id} row={row} phone={phone} onRename={onRename} onPin={onPin} onArchive={onArchive} />}</div>
+          {/* Beside the list, its own New session is already in view. */}
+          {phone && row && <IconButton label="New session" icon={SquarePen} size={44} look="plain" className="-me-1.5 text-ink" onClick={onNew} />}
         </header>
       )}
       {row ? (
@@ -126,7 +122,7 @@ function SessionTitle({ row, phone, onRename, onPin, onArchive }: SessionTitlePr
     const name = draft.trim()
     return (
       <form
-        className="pointer-events-auto flex w-[min(420px,calc(100cqw-2*var(--side)-16px))] items-center gap-1"
+        className="flex w-full max-w-md items-center gap-1"
         onSubmit={(event) => {
           event.preventDefault()
           if (!name) return
@@ -164,7 +160,7 @@ function SessionTitle({ row, phone, onRename, onPin, onArchive }: SessionTitlePr
               setDraft(row.title)
             }
           }}
-          className={cn('chat-name group/title flex min-w-0 cursor-pointer items-center gap-2 rounded-full ps-4 pe-3 outline-none', phone ? 'h-11' : 'h-[41px]')}
+          className={cn('group/title flex min-w-0 cursor-pointer items-center gap-2 rounded-[10px] outline-none hover:bg-ink/5 focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-expanded:bg-ink/5 motion-safe:transition-colors', phone ? 'h-11 px-2' : 'h-9 px-2.5')}
         >
           <span dir={textDirection(title)} className={cn('min-w-0 truncate font-medium', phone ? 'text-[17px]' : 'text-[15px]')}>{title}</span>
           {row.running && <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-online" />}
@@ -173,7 +169,7 @@ function SessionTitle({ row, phone, onRename, onPin, onArchive }: SessionTitlePr
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
-        align="center"
+        align="start"
         onCloseAutoFocus={(event) => {
           // The inline editor has already claimed focus when Rename closes this menu.
           if (field.current) event.preventDefault()

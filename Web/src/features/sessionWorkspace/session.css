@@ -1,0 +1,59 @@
+/* Sessions use a single reading column with neutral blocks for the user's messages. */
+.session-pane {
+  --column-max: 736px;
+  --user-bubble: var(--bubble);
+  --user-bubble-ink: var(--ink);
+}
+.dark .session-pane {
+  --user-bubble: #262626;
+}
+
+/* Every turn stands on its own, with room under a reply for its actions. */
+.session-pane [role='log'] > .max-w-\(--column-max\) {
+  gap: 26px;
+  padding-bottom: 36px;
+}
+.session-pane [role='log'] .-mt-3 {
+  margin-top: 0;
+}
+
+/* A reply: no fill, no edge, the whole column. Each paragraph then starts at its own language's side. */
+.session-pane .bot-side[data-message-words] {
+  width: 100%;
+  max-width: none;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+.session-pane .message-row.items-start .message-content {
+  flex: 1;
+  max-width: none;
+}
+.session-pane .bot-side .message-text {
+  line-height: 1.6;
+}
+.session-pane .bot-side .message-text:dir(rtl),
+.session-pane .bot-side .message-text :where([dir]):dir(rtl) {
+  line-height: 1.75;
+}
+
+/* A reply's actions go in the gap below it: beside it there is no room left. */
+.session-pane .message-row.items-start .message-actions {
+  position: absolute;
+  top: 100%;
+  left: -5px;
+  padding: 0;
+}
+
+.session-pane .bg-user-bubble.message-text {
+  background-image: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .session-pane, aside[aria-label='Sessions'] > nav {
+    animation: session-arrive 180ms ease-out;
+  }
+}
+@keyframes session-arrive {
+  from { opacity: 0; transform: translateY(4px); }
+}
