@@ -68,8 +68,8 @@ test.describe('voice notes', () => {
     const main = chat(page, 'Tutor')
     await main.getByRole('button', { name: 'Attach' }).click()
     await page.getByRole('menuitem', { name: 'Record Voice Note' }).click()
-    await expect(main.getByRole('status', { name: /^Recording a voice note, / })).toBeVisible()
-    await page.waitForTimeout(1_500)
+    // Wait for actual microphone samples. A busy browser can still have an empty buffer after 1.5 s.
+    await expect(main.getByRole('status', { name: /^Recording a voice note, 0:0[1-9]$/ })).toBeVisible()
     await main.getByRole('button', { name: 'Stop recording' }).click()
 
     // The demo's speech-to-text answers after a moment.
