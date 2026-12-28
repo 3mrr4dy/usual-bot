@@ -115,7 +115,8 @@ export class SessionWorkspace extends Observable {
     this.error = null
     this.changed()
     try {
-      // The canonical session.list defaults to live handles. Only stored rows can be reopened later.
+      // Hermes lists open local sessions separately from closed conversations. A second
+      // browser may still have a session open when this browser reloads.
       const entries = new Map<string, WorkspaceRow>()
       const seen = new Set<string>()
       let cursor: string | undefined
@@ -129,6 +130,9 @@ export class SessionWorkspace extends Observable {
         if (!cursor || seen.has(cursor)) break
         seen.add(cursor)
       } while (seen.size < 5)
+      const live = await link.request('session.list', { profile, scope: 'live', picker: true, include_hidden: false, limit: 200 })
+      if (generation !== this.generation || link !== gateway.onlineLink) return
+      for (const row of regularSessions(live)) entries.set(row.id, row)
       // A new session may have no stored row until its first prompt.
       for (const id of this.unpublished) {
         const draft = this.entries.get(id)

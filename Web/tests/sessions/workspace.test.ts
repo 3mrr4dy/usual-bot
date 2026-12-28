@@ -51,7 +51,8 @@ it('only resumes listed sessions and cannot fall back to the Bot Chat after a di
   thread.open()
   await vi.waitFor(() => expect(thread.canSend).toBe(true))
   expect(link.sent.filter(call => call.method === 'session.list')).toEqual([
-    { method: 'session.list', params: { profile: 'default', scope: 'stored', picker: true, include_hidden: false, limit: 100 } }
+    { method: 'session.list', params: { profile: 'default', scope: 'stored', picker: true, include_hidden: false, limit: 100 } },
+    { method: 'session.list', params: { profile: 'default', scope: 'live', picker: true, include_hidden: false, limit: 200 } }
   ])
   expect(link.sent.filter(call => call.method === 'session.resume').map(call => call.params)).toEqual(
     Array(2).fill({ session_id: 'alpha', profile: 'default' })
@@ -76,6 +77,24 @@ it('creates one visible session, keeps an unpublished draft, and isolates the hi
   expect(model.thread(sessionContact('fresh')).sessionId).toBe('live')
   expect(parseRoute(contactPath('g', sessionContact('fresh')))).toEqual({ kind: 'workspace', gatewayId: 'g', session: 'fresh' })
   expect(parseRoute('/g/g/c/session%3Afresh/profile').kind).toBe('unknown')
+})
+
+it('loads stored pages and sessions open in another client without duplicates or a hidden bot', async () => {
+  const { link, space } = setup()
+  link.answers['session.list'] = ({ scope, cursor, limit, include_hidden }) => {
+    if (Number(limit) > 200 || include_hidden) throw new Error('invalid_params')
+    if (scope === 'live') return { sessions: [
+      { id: 'open', source: 'local', running: true }, { id: 'other', source: 'tui' },
+      { id: 'default', source: 'local', title: 'Bot Chat' }
+    ] }
+    return cursor === 'p2' ? { sessions: [{ id: 'older', source: 'cli' }] }
+      : { sessions: [{ id: 'open', source: 'local' }], next_cursor: 'p2' }
+  }
+  await space.refresh()
+  expect(space.error).toBeNull()
+  expect(space.rows.map(row => row.id)).toEqual(['open', 'older', 'other'])
+  expect(space.rows[0].running).toBe(true)
+  expect(link.sent).toHaveLength(3)
 })
 
 it('leaves an offline workspace retryable without creating a local chat', async () => {
