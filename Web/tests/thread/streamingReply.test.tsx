@@ -24,6 +24,8 @@ describe('what of an unfinished reply shows', () => {
     ['Look:\n/home/hermes/pic', 'Look:'],
     ['Hello <!-- not for', 'Hello '],
     ['Total\n-', 'Total'],
+    ['Hello <!-', 'Hello'],
+    ['ده **', 'ده'],
     ['Prices\n\n| Name | Cost |', 'Prices\n'],
     ['Media: the plan', 'Media: the plan']
   ])('%j', (draft, shown) => {
@@ -64,6 +66,16 @@ describe('revealed', () => {
 
   it('takes a different reply as it is', () => {
     expect(revealed('Old words', 'New', 32)).toBe('New')
+  })
+
+  it('waits for the rest of a last word until it settles', () => {
+    expect(revealed('أهلا', 'أهلا مرح', 32, false).trimEnd()).toBe('أهلا')
+    expect(revealed('أهلا', 'أهلا مرحبا ', 32, false)).toBe('أهلا مرحبا ')
+    expect(revealed('أهلا', 'أهلا مرحبا', 32)).toBe('أهلا مرحبا')
+  })
+
+  it('keeps what a changed reply shares', () => {
+    expect(revealed('One two three', 'One two four five', 1)).toBe('One two four')
   })
 })
 
@@ -117,6 +129,48 @@ describe('on the page', () => {
     expect(page.textContent).toBe('First words and then quite a few more words arrive together')
     expect(page.querySelector('.bubble-incoming')).toBe(bubble)
     expect(drawn).toHaveBeenCalledTimes(1)
+  })
+
+  it('spreads a burst over several updates, with nothing left of the waiting line over the first words', () => {
+    const thread = { state: new ThreadState(), streaming: new StreamSignal() }
+    const draw = (streams: boolean) =>
+      act(() => root.render(<StreamingReply thread={thread} agentName="Scout" joinsAbove={false} streams={streams} working={{ text: 'Thinking…' }} steps={null} still={false} onDrawn={() => undefined} />))
+    draw(false)
+    expect(page.querySelector('.working-row')).not.toBeNull()
+    const reply = Array.from({ length: 60 }, (_, index) => `word${index}`).join(' ')
+    thread.state.beginTurn()
+    thread.state.apply({ type: 'message.delta', session_id: 's', payload: { text: reply } } as never)
+    draw(true)
+
+    const lengths = [0]
+    for (let turn = 0; turn < 30; turn++) {
+      frame()
+      const shown = page.querySelector('.bubble-incoming')?.textContent ?? ''
+      if (shown) expect(page.querySelector('.working-row')).toBeNull()
+      lengths.push(shown.length)
+    }
+    expect(lengths[1]).toBeGreaterThan(0)
+    expect(lengths[lengths.length - 1]).toBe(reply.length)
+    const steps = lengths.slice(1).map((length, index) => length - lengths[index])
+    expect(Math.min(...steps)).toBeGreaterThanOrEqual(0)
+    expect(Math.max(...steps)).toBeLessThan(reply.length / 3)
+  })
+
+  it('says sooner what a running tool does under the words', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const thread = { state: new ThreadState(), streaming: new StreamSignal() }
+    thread.state.beginTurn()
+    thread.state.apply({ type: 'message.delta', session_id: 's', payload: { text: 'Let me look.' } } as never)
+    const draw = (working: { text: string; target?: string }) =>
+      act(() => root.render(<StreamingReply thread={thread} agentName="Scout" joinsAbove={false} streams working={working} steps={null} still={false} onDrawn={() => undefined} />))
+    draw({ text: 'Thinking…' })
+    act(() => vi.advanceTimersByTime(1000))
+    expect(page.querySelector('.working-row')).toBeNull()
+    draw({ text: 'Reading', target: 'notes.md' })
+    act(() => vi.advanceTimersByTime(800))
+    expect(page.querySelector('.working-row')).not.toBeNull()
+    expect(page.querySelector('.bubble-incoming')?.textContent).toBe('Let me look.')
+    vi.useRealTimers()
   })
 
   it('keeps one line from sending to the last tool, then the reply takes its place', () => {

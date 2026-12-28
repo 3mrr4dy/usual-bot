@@ -108,6 +108,7 @@ test.describe('with motion', () => {
   }
 
   test('lets go the moment you scroll up while words are coming in', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('usualbot.streamBotReplies', '1'))
     await open(page)
     await send(page)
     await expect(log(page).getByText('I read the notes')).toBeVisible({ timeout: 20_000 })

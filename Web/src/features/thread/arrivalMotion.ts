@@ -166,8 +166,7 @@ export function useArrivalMotion({
     for (const element of root.querySelectorAll('[data-row-live] > *')) {
       if (seen.current.has(element)) continue
       seen.current.add(element)
-      // A room's message on its way rises by itself (`.row-rise`), and the waiting line goes as the reply comes (`.working-leaves`).
-      if (still || element.matches('.row-rise, .working-leaves')) continue
+      if (still || element.matches('.row-rise')) continue
       settle(element, wait)
       settled = true
     }

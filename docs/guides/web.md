@@ -20,6 +20,14 @@ building the web client. For the Apple apps, put it in
 `Packages/UsualUI/Sources/UsualUI/Resources/`. The font file stays out of Git but is
 included in the resulting build. Only share a build if you have distribution rights.
 
+## How replies appear
+
+In a Bot chat the Bot's picture moves while it works. **Typing…** appears as it writes.
+Each finished message arrives in one bubble. For a live preview, turn on **Settings →
+General → Chat → Show Bot replies as they’re written**. The choice stays in this browser.
+Standalone sessions display text as it arrives. In either mode you can stop a reply or
+queue your next message while the Bot works.
+
 ## Sessions and saved prompts
 
 The two icons in the sidebar header switch between **Bots** and **Sessions**.

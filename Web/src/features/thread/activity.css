@@ -56,12 +56,6 @@
     }
   }
 
-  @keyframes activity-out {
-    to {
-      opacity: 0;
-    }
-  }
-
   @keyframes activity-words-out {
     to {
       opacity: 0;
@@ -82,8 +76,22 @@
     animation: activity-words-out 0.14s ease-in forwards;
   }
 
-  .working-leaves {
-    animation: activity-out 0.14s ease-in forwards;
+  .working-row[data-phase='waiting'] .reply-face,
+  .working-row[data-phase='typing'] .reply-face {
+    transform-origin: 50% 82%;
+    animation: reply-glance 3.2s ease-in-out infinite;
+  }
+  .reply-typing {
+    animation: reply-type-in 180ms ease-out both;
+  }
+  @keyframes reply-glance {
+    0%, 100% { transform: translateY(0) rotate(0deg); }
+    14%, 32% { transform: translateY(-1px) rotate(-7deg); }
+    48%, 57% { transform: translateY(0) rotate(3deg); }
+    73%, 85% { transform: translateY(-1px) rotate(9deg); }
+  }
+  @keyframes reply-type-in {
+    from { opacity: 0; transform: translateY(2px); }
   }
 
   .activity-chevron {

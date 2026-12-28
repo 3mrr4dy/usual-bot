@@ -138,12 +138,13 @@ describe('workingWords', () => {
     expect(workingWords(state({ draft: 'Hel' }))).toEqual({ text: 'Typing…' })
   })
 
-  it('says what kind of tool runs, and Hermes’s mood between tools without its face to screen readers', () => {
-    expect(workingWords(state({ mood: { face: '(¬‿¬)', verb: 'pondering' } }))).toEqual({ text: '(¬‿¬) pondering…', spoken: 'pondering…' })
+  it('keeps an ordinary wait stable across gateway moods, and preserves useful activity', () => {
+    expect(workingWords(state({ mood: { face: '(¬‿¬)', verb: 'pondering' } }))).toEqual({ text: 'Thinking…' })
+    expect(workingWords(state({ mood: { face: '(°□°)', verb: 'musing' } }), true)).toEqual({ text: 'Thinking…' })
     const reading = item(0, { kind: 'activity', steps: [{ id: '1', name: 'read_file', context: 'notes.md', state: 'running' }] })
     expect(workingWords(state({ items: [reading] }))).toEqual({ text: 'Reading…' })
-    expect(workingWords(state({ thought: 'Check the logs next.' }))).toEqual({ text: 'Check the logs next.' })
-    expect(workingWords(state({ thought: '- **Check** the `logs` next' }))).toEqual({ text: 'Check the logs next' })
+    expect(workingWords(state({ thought: 'Check the logs next.' }))).toEqual({ text: 'Thinking…' })
+    expect(workingWords(state({ thought: '- **Check** the `logs` next' }), true)).toEqual({ text: 'Check the logs next' })
   })
 
   it('goes on naming the running tool, and what it works on, after you write another message', () => {

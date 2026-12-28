@@ -148,7 +148,7 @@ export function spokenTexts(shown: TranscriptItem, items: readonly TranscriptIte
 /** One empty set for every message without voice memos, so a row that didn't change isn't built again. */
 const noTranscripts: Record<string, string> = Object.freeze({}) as Record<string, string>
 
-/** The words, and what screen readers say when that differs: they leave Hermes's faces out. */
+/** Progress announced in the waiting row, with optional tool details. */
 export interface WorkingWords {
   text: string
   spoken?: string
@@ -167,9 +167,8 @@ export const reconnectingWords = 'Reconnecting…'
 const plainThought = (line: string) => line.replace(/^[\s>#]*(?:[-*+]\s+)?/, '').replace(/\*\*|__|`/g, '').trim()
 
 /**
- * What the turn is doing, for a chat that shows no reply being written: a wait or the Bot's
- * reasoning first, then the kind of tool running, then the face and verb Hermes picked for this
- * model call. `showsTools` puts the tool first, with what it works on.
+ * Waiting for the model is a single stable state. Terminal faces and randomly chosen verbs
+ * never become chat text. The advanced view adds tool targets and shared reasoning.
  */
 export function workingWords(state: Pick<ThreadState, 'draft' | 'live' | 'items'> & { replyClock?: ThreadState['replyClock'] }, showsTools = false): WorkingWords {
   const words = workingActivity(state, showsTools)
@@ -187,14 +186,9 @@ function workingActivity(state: Pick<ThreadState, 'draft' | 'live' | 'items'>, s
   if (state.draft !== '') return { text: typingWords }
   const step = runningStep(state.items)
   if (step && showsTools) return { text: doing(step.name), target: stepTarget(step), progress: step.progress }
-  const said = state.live.status ?? plainThought(state.live.thought ?? '')
+  const said = state.live.status ?? (showsTools ? plainThought(state.live.thought ?? '') : '')
   if (said) return { text: said }
   if (step) return { text: `${doing(step.name)}…` }
-  const mood = state.live.mood
-  if (mood) {
-    const verb = `${mood.verb}…`
-    return { text: [mood.face, verb].filter(Boolean).join(' '), spoken: verb }
-  }
   return { text: thinkingWords }
 }
 

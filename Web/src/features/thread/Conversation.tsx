@@ -143,10 +143,13 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
   /** Between the gateway going and coming back, what the turn does is unknown. */
   const lost = !gateway.isDemo && !gateway.linkState.isOnline
   const { live: doing, replyClock } = thread.state
-  // The reply being written shows in its bubble, which says enough: this is for when its words pause.
-  const now = works ? workingWords({ draft: '', live: doing, items, replyClock }, showsTools) : null
+  // In Bot chats the typing line holds the place of a complete message. The gateway
+  // still receives stop/queue and approval events immediately in either mode.
+  const progressive = session || preferences.streamBotReplies
+  const writing = !progressive && thread.state.showsWords
+  const now = works ? workingWords({ draft: writing ? thread.state.draft : '', live: doing, items, replyClock }, showsTools) : null
   const working = now && lost ? { text: reconnectingWords, since: now.since } : now
-  const streams = running && !runsForABot && thread.state.showsWords
+  const streams = progressive && running && !runsForABot && thread.state.showsWords
   const lastShown = streams ? items.findLast((item) => showsTools || !isToolActivity(item)) : undefined
   const content = useRef<HTMLDivElement>(null)
   const drawn = useRef(false)
@@ -160,7 +163,7 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
   useSealedInPlace({ content, drawn, load, items, streams })
   // The tools used since the Bot last said something open under the waiting line; once it speaks, they're a line of their own there.
   const newest = items[items.length - 1]
-  const currentRun = working && !speaks && showsTools && newest?.content.kind === 'activity' ? newest.content.steps : null
+  const currentRun = working && !writing && !speaks && showsTools && newest?.content.kind === 'activity' ? newest.content.steps : null
   const [openedRuns] = useState(() => new Set<string>())
 
   // MARK: What the rows share.

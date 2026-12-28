@@ -12,7 +12,7 @@ import type { ToolStep } from '@/model/chat/transcriptItem'
 import { textDirection } from '@/lib/bidi'
 import { cn } from '@/lib/utils'
 import { StepList, useOpenedRun } from '@/features/thread/StepLines'
-import { thinkingWords, type WorkingWords } from '@/features/thread/transcriptRows'
+import { thinkingWords, typingWords, type WorkingWords } from '@/features/thread/transcriptRows'
 import '@/features/thread/activity.css'
 
 /** The Bot this conversation is with, for its working avatar; `null` in a room. */
@@ -85,16 +85,22 @@ function Phrase({ words }: { words: WorkingWords }) {
   )
 }
 
-/** What a Bot is doing beside its face with the working dot, and how long the reply has gone. `still`: nothing is known to be happening, as while the chat reconnects. */
+/** The same face waits, looks around and then types. A tool or network delay has its own explanation. */
 export function WorkingRow({ words, still = false }: { words: WorkingWords; still?: boolean }) {
   const contact = useContext(ChatContactContext)
-  const elapsed = useReplyElapsed(words.since ?? null)
+  const bot = contact && !contact.id.startsWith('session:') ? contact : null
+  const waiting = words.text === thinkingWords
+  const typing = words.text === typingWords
+  const elapsed = useReplyElapsed(waiting || typing ? null : words.since ?? null)
   return (
-    <span className="working-row flex h-7 min-w-0 items-center gap-2 text-[13px] text-ink">
-      {contact && (contact.id.startsWith('session:')
-        ? <LoaderCircle aria-hidden="true" className={cn('size-4 shrink-0 text-secondary-ink', !still && 'motion-safe:animate-spin')} />
-        : <AgentAvatar contact={{ ...contact, activity: still ? 'idle' : 'working' }} size={24} />)}
-      <Words words={words} />
+    <span className="working-row flex h-7 min-w-0 items-center gap-2 text-[13px] text-secondary-ink" data-phase={waiting ? 'waiting' : typing ? 'typing' : 'activity'}>
+      {bot ? <AgentAvatar contact={{ ...bot, activity: still ? 'idle' : 'working' }} size={26} showsStatus={false} className="reply-face" />
+        : contact && <LoaderCircle aria-hidden="true" className={cn('size-4 shrink-0 text-secondary-ink', !still && 'motion-safe:animate-spin')} />}
+      {waiting || typing ? (
+        <span role="status" aria-live="polite" aria-atomic="true" className={waiting ? 'sr-only' : 'reply-typing text-[15px] leading-[22px]'}>
+          {waiting ? `${bot?.name ?? 'Assistant'} is working` : typingWords}
+        </span>
+      ) : <Words words={words} />}
       {elapsed && (
         // Not part of the status: a screen reader would say every second.
         <span role="timer" aria-label={elapsed.spoken} className="shrink-0 text-secondary-ink tabular-nums">

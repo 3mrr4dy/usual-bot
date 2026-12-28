@@ -6,7 +6,7 @@
  * Unfinished words do nothing: links are words, pictures their description, code and tables have no
  * buttons, and files, widgets and diagrams wait for the finished message, which `ItemView` draws.
  */
-import { type ComponentProps, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type ComponentProps, memo, useLayoutEffect, useMemo } from 'react'
 import { createMathPlugin } from '@streamdown/math'
 import { defaultRehypePlugins, parseMarkdownIntoBlocks, Streamdown } from 'streamdown'
 import { useReducedMotion } from '@/features/shell/navigation'
@@ -15,7 +15,7 @@ import { withMath } from '@/features/thread/mathText'
 import { rehypeDirection } from '@/features/thread/messageDirection'
 import { streamingMarkdown, usePaused, useRevealed } from '@/features/thread/replyStream'
 import type { WorkingWords } from '@/features/thread/transcriptRows'
-import { WorkingLine, WorkingRow } from '@/features/thread/WorkingLine'
+import { WorkingLine } from '@/features/thread/WorkingLine'
 import { textDirection } from '@/lib/bidi'
 import { cn } from '@/lib/utils'
 import type { ChatThread } from '@/model/chat/ChatThread'
@@ -90,9 +90,6 @@ export function StreamingMarkdown({ text }: { text: string }) {
   )
 }
 
-/** How long the waiting line takes to go as the reply comes in its place (ms), as `.working-leaves` in activity.css. */
-const leaveTime = 160
-
 /**
  * The end of a running chat: the waiting line, then the reply in its place as its words come, and
  * the waiting line under it when they pause. `streams`: the turn is writing words. `working`: what
@@ -119,31 +116,17 @@ export function StreamingReply({
   still: boolean
   onDrawn: () => void
 }) {
-  useModel(thread.streaming)
+  useModel(streams ? thread.streaming : null)
   const reduced = useReducedMotion()
   const words = useRevealed(streams ? thread.state.draft : '', reduced)
   const text = useMemo(() => streamingMarkdown(words), [words])
   const shows = text.trim() !== ''
-  const paused = usePaused(words, shows)
+  const paused = usePaused(words, shows, working?.target !== undefined)
   useLayoutEffect(() => {
     if (shows) onDrawn()
   }, [shows, onDrawn])
+  // The words take the line's place in one step: one fading over them hides the first of them.
   const waits = working !== null && (!shows || paused || still)
-  // The line that waited goes where it was while the reply comes in over it. One with steps doesn't: their finished line takes its place.
-  const [leaving, setLeaving] = useState<WorkingWords | null>(null)
-  const waited = useRef<WorkingWords | null>(null)
-  useLayoutEffect(() => {
-    const before = waited.current
-    if (shows) waited.current = null
-    // The first words clear what it was doing, before any of them show.
-    else if (!streams) waited.current = waits && steps === null ? working : null
-    if (shows && before && !reduced) setLeaving(before)
-  }, [shows, streams, waits, steps, working, reduced])
-  useEffect(() => {
-    if (!leaving) return
-    const timer = setTimeout(() => setLeaving(null), leaveTime)
-    return () => clearTimeout(timer)
-  }, [leaving])
   return (
     <>
       {shows && (
@@ -152,11 +135,6 @@ export function StreamingReply({
             <StreamingMarkdown text={text} />
           </AgentBubble>
         </article>
-      )}
-      {leaving && (
-        <div key="leaving" aria-hidden="true" className="working-leaves pointer-events-none absolute top-0">
-          <WorkingRow words={leaving} />
-        </div>
       )}
       {waits && <WorkingLine key="working" words={working} steps={shows ? null : steps} agentName={agentName} still={still} />}
     </>
