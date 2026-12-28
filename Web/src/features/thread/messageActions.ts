@@ -3,7 +3,7 @@
  * message. Set by the chat or room; reactions exist only in chats with one Bot (rooms have no
  * reaction call). One menu, two ways in: right-click (or touch and hold) and the ⋯ on the bar.
  */
-import { Copy, EyeOff, Link, MessageSquareQuote, Pencil, Pin, PinOff, Reply, RotateCw, Smile, Square, Undo2, Volume2 } from 'lucide-react'
+import { Copy, EyeOff, Link, MessageSquareQuote, Pencil, Pin, PinOff, Reply, RotateCw, Smile, Square, TextQuote, Undo2, Volume2 } from 'lucide-react'
 import { createContext } from 'react'
 import { announce } from '@/components/announce'
 import { type MenuEntry, separator, tidy } from '@/components/menu'
@@ -61,11 +61,13 @@ export interface MenuState {
   selection: string
   copy: () => void
   readAloud: () => void
+  /** Save as Prompt…: offered on your own messages that have words. */
+  saveAsPrompt: () => void
   /** More Reactions…: the whole palette. */
   pickReaction: () => void
 }
 
-/** The message's menu: reactions, then Reply, Mark as Unread and Pin, as Grok groups them; Copy, Copy Link and Read Aloud; then Edit, Try Again and Undo, greyed out with the reason when they can't run. */
+/** The message's menu: reactions, then Reply, Mark as Unread and Pin, as Grok groups them; Copy, Copy Link, Save as Prompt and Read Aloud; then Edit, Try Again and Undo, greyed out with the reason when they can't run. */
 export function messageMenu(actions: MessageActions, state: MenuState): MenuEntry[] {
   const { item } = state
   const entries: MenuEntry[] = []
@@ -105,6 +107,7 @@ export function messageMenu(actions: MessageActions, state: MenuState): MenuEntr
     const copyLink = actions.copyLink
     entries.push({ kind: 'item', label: 'Copy Link', icon: Link, onSelect: () => copyLink(item) })
   }
+  if (item.content.kind === 'user' && state.text.trim() !== '') entries.push({ kind: 'item', label: 'Save as Prompt…', icon: TextQuote, onSelect: state.saveAsPrompt })
   if (state.readsAloud) entries.push({ kind: 'item', label: state.isReading ? 'Stop Reading' : 'Read Aloud', icon: state.isReading ? Square : Volume2, onSelect: state.readAloud })
   const canEdit = actions.canEdit(item)
   const canRetry = actions.canRetry(item)

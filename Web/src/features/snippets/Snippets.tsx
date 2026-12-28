@@ -1,6 +1,7 @@
 /**
  * Saved prompts, opened from the message box: search and insert one, or save, change and delete
- * them. Inserting only fills the message box; you send it. Laid out as the command palette.
+ * them. One with blanks, such as {{domain}}, asks for them first. Inserting only fills the message
+ * box; you send it. Laid out as the command palette.
  * Web only for now: the Apple apps have no counterpart.
  */
 import { Command as CommandPrimitive } from 'cmdk'
@@ -22,6 +23,8 @@ import { Command, CommandGroup, CommandItem, CommandList } from '@/components/ui
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { shownDirection, useFieldDirection } from '@/features/composer/composerBidi'
 import { formatCombo, isAppleKeyboard } from '@/features/shell/keyboard'
+import { PromptFields } from '@/features/snippets/PromptFields'
+import { promptVariables } from '@/features/snippets/promptVariables'
 import { SnippetEditor, type SnippetDraft } from '@/features/snippets/SnippetEditor'
 import { matchingSnippets, snippetsOf, snippetTitle, type Snippet, type SnippetLibrary } from '@/features/snippets/snippetLibrary'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
@@ -50,6 +53,8 @@ type Question = { kind: 'delete' } | { kind: 'discard'; leave: () => void }
 function SnippetsDialog({ open, onOpenChange, gateway, insert, draft }: SnippetsProps) {
   const library = useModel(snippetsOf(gateway))
   const [editing, setEditing] = useState<{ start: SnippetDraft; now: SnippetDraft } | null>(null)
+  /** The prompt whose blanks are being filled in. */
+  const [filling, setFilling] = useState<Snippet | null>(null)
   const [question, setQuestion] = useState<Question | null>(null)
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState('')
@@ -60,6 +65,7 @@ function SnippetsDialog({ open, onOpenChange, gateway, insert, draft }: Snippets
   if (open !== wasOpen) {
     setWasOpen(open)
     setEditing(null)
+    setFilling(null)
     setQuestion(null)
     if (open) {
       setQuery('')
@@ -90,10 +96,14 @@ function SnippetsDialog({ open, onOpenChange, gateway, insert, draft }: Snippets
     setSelected('')
     showList()
   }
-  const choose = (snippet: Snippet) => {
+  const insertText = (snippet: Snippet, text: string) => {
     library.used(snippet.id)
-    inserting.current = () => insert(snippet.text)
+    inserting.current = () => insert(text)
     onOpenChange(false)
+  }
+  const choose = (snippet: Snippet) => {
+    if (promptVariables(snippet.text).length) setFilling(snippet)
+    else insertText(snippet, snippet.text)
   }
 
   return (
@@ -102,9 +112,11 @@ function SnippetsDialog({ open, onOpenChange, gateway, insert, draft }: Snippets
         showCloseButton={false}
         className="top-4 flex max-h-[calc(100dvh-2rem)] w-[574px] translate-y-0 flex-col gap-0 overflow-hidden rounded-[20px] border-0 bg-floating p-0 shadow-float sm:top-[88px] sm:max-h-[calc(100dvh-120px)] sm:max-w-[574px]"
         onEscapeKeyDown={(event) => {
-          if (!editing) return
+          if (!editing && !filling) return
           event.preventDefault()
-          leaveEditor(showList)
+          if (editing) leaveEditor(showList)
+          // While an input method composes, Escape is for it.
+          else if (!event.isComposing) setFilling(null)
         }}
         onCloseAutoFocus={(event) => {
           const run = inserting.current
@@ -123,6 +135,13 @@ function SnippetsDialog({ open, onOpenChange, gateway, insert, draft }: Snippets
             save={save}
             cancel={() => leaveEditor(showList)}
             remove={() => setQuestion({ kind: 'delete' })}
+          />
+        ) : filling ? (
+          <PromptFields
+            title={snippetTitle(filling)}
+            prompt={filling.text}
+            insert={(text) => insertText(filling, text)}
+            cancel={() => setFilling(null)}
           />
         ) : (
           <SnippetList library={library} query={query} setQuery={setQuery} selected={selected} setSelected={setSelected} draft={draft} choose={choose} edit={edit} />

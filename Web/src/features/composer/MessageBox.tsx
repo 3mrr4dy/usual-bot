@@ -13,7 +13,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { DictationButton } from '@/features/voice/DictationButton'
 import { Snippets } from '@/features/snippets/Snippets'
 import { isAppleKeyboard } from '@/features/shell/keyboard'
-import { isEditable } from '@/features/shell/useShortcuts'
+import { isEditable, useShortcut } from '@/features/shell/useShortcuts'
 import { cn } from '@/lib/utils'
 import { AttachButton, AttachmentChips } from '@/features/composer/AttachmentChips'
 import { attachmentsFrom, pastedFiles } from '@/features/composer/attachments'
@@ -26,7 +26,7 @@ import { boxKeyDecision, usesTouch } from '@/features/composer/keys'
 import { QuoteChips, ReplyChip } from '@/features/composer/QuoteChips'
 import { hasReplies, quotedMessage } from '@/features/composer/quotes'
 import { useCommandReturn } from '@/features/composer/sendKey'
-import { complete, menuFor, menuText, type Mention, returnPicks, slashWord, type Suggestion } from '@/features/composer/slash'
+import { complete, menuFor, menuText, type Mention, returnPicks, slashWord, type Suggestion, withoutSavedPromptsCommand } from '@/features/composer/slash'
 import { SuggestionMenu, suggestionOptionId } from '@/features/composer/SuggestionMenu'
 import { useVoiceNoteRecorder, VoiceNoteCancelButton, VoiceNoteLevels, VoiceNoteProblem, VoiceNoteStopButton } from '@/features/composer/VoiceNoteParts'
 import { pictureNotesMessage } from '@/model/chat/markup'
@@ -109,6 +109,21 @@ function dictationLook(phone: boolean): string {
     : '[&_button]:size-7 [&_button]:shadow-none [&_button:not([aria-pressed=true])]:bg-transparent [&_button:not([aria-pressed=true])]:text-secondary-ink [&_button:not([aria-pressed=true]):hover]:bg-ink/8 [&_button:not([aria-pressed=true]):hover]:text-ink'
 }
 
+/** The Return that opens Saved Prompts, still held, mustn't choose a prompt there: its repeats stop here until a key goes up or another down. */
+function ignoreHeldReturn() {
+  const listener = (event: KeyboardEvent) => {
+    if (event.type === 'keydown' && event.repeat && event.key === 'Enter') {
+      event.preventDefault()
+      event.stopPropagation()
+      return
+    }
+    window.removeEventListener('keydown', listener, true)
+    window.removeEventListener('keyup', listener, true)
+  }
+  window.addEventListener('keydown', listener, true)
+  window.addEventListener('keyup', listener, true)
+}
+
 export function MessageBox(props: MessageBoxProps) {
   const { text, onText, attaching, quotes, editing, phone } = props
   const field = useRef<HTMLTextAreaElement>(null)
@@ -150,7 +165,8 @@ export function MessageBox(props: MessageBoxProps) {
   const recordingNote = voiceNotes.recorder.isRecording
   const expanded = dictating || recordingNote || (phone ? focused && !!props.opensForTyping : wrapped)
 
-  const menu = menuFor(text, { commands: props.commands?.list ?? null, mentions: props.mentions ?? [], dismissedText })
+  const canOpenPrompts = !!gateway && !dictating && !recordingNote
+  const menu = menuFor(text, { commands: props.commands?.list ?? null, mentions: props.mentions ?? [], dismissedText, savedPrompts: canOpenPrompts })
   const shownHighlight = Math.min(highlighted, Math.max(menu.length - 1, 0))
   const isEmpty = text.trim() === ''
   const hasNothingToSay = isEmpty && !hasReplies(quotes)
@@ -171,6 +187,12 @@ export function MessageBox(props: MessageBoxProps) {
     },
     [promptsKey]
   )
+  const openPrompts = () => {
+    ignoreHeldReturn()
+    setPromptsFor(promptsKey)
+  }
+  // An input method's keys are its own; Safari marks some only with 229.
+  useShortcut('savedPrompts', (event) => (event.keyCode === 229 ? false : openPrompts()), canOpenPrompts)
   /** A saved prompt joins what's typed, at the cursor or after it all; it never replaces or sends anything. */
   const insertPrompt = (prompt: string) => {
     const now = latest.current
@@ -285,13 +307,22 @@ export function MessageBox(props: MessageBoxProps) {
   }, [canAttach, add])
 
   const pick = (item: Suggestion) => {
+    if (item.kind === 'command' && item.local) longPaste.forgetUndo()
     replaceText(complete(text, item))
     focus()
+    if (item.kind === 'command' && item.local) openPrompts()
   }
 
   const submit = (queueing = false) => {
     // Return while a voice note records stops it; it then waits in the box with the rest.
     if (recordingNote) return void voiceNotes.recorder.finish()
+    const withoutCommand = canOpenPrompts ? withoutSavedPromptsCommand(text, props.commands?.list ?? null) : null
+    if (withoutCommand !== null) {
+      longPaste.forgetUndo()
+      replaceText(withoutCommand)
+      openPrompts()
+      return
+    }
     if (!canSubmit) return
     if (attaching && pastesAsText) {
       // Long pastes that can't go as files now go as text: to wait offline, or to steer.
@@ -481,7 +512,7 @@ export function MessageBox(props: MessageBoxProps) {
                       : null
                   }
                   onScreen={attaching && !phone && !editing && canSnapshotScreen() ? () => addScreenSnapshot(attaching.attachments, (files) => latest.current.attaching?.add(files), focus) : null}
-                  onSavedPrompts={gateway ? () => setPromptsFor(promptsKey) : null}
+                  onSavedPrompts={gateway ? openPrompts : null}
                 />
               )}
             </div>

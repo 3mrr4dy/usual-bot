@@ -21,8 +21,11 @@ export interface Mention {
   contact: Contact | null
 }
 
-/** Something the message box's menu offers: a skill or command after `/`, or a room member after `@`. */
-export type Suggestion = { kind: 'command'; command: SlashCommand } | { kind: 'mention'; mention: Mention }
+/**
+ * Something the message box's menu offers: a skill or command after `/`, or a room member after `@`.
+ * A `local` command is the app's own: picking it opens Saved Prompts, and it's never sent.
+ */
+export type Suggestion = { kind: 'command'; command: SlashCommand; local?: boolean } | { kind: 'mention'; mention: Mention }
 
 export function suggestionId(item: Suggestion): string {
   return item.kind === 'command' ? item.command.name : '@' + item.mention.id
@@ -63,6 +66,32 @@ export function commandSuggestions(list: readonly SlashCommand[] | null, text: s
   return matches.length === 1 && matches[0].name.toLowerCase() === '/' + query.toLowerCase() ? [] : matches
 }
 
+/** The names that open Saved Prompts, the first being the one offered. */
+const savedPromptsNames = ['/prompts', '/saved-prompts']
+
+/** The names a skill or command of the Bot's doesn't have: its own always keep theirs. */
+function freeSavedPromptsNames(list: readonly SlashCommand[] | null): string[] {
+  return savedPromptsNames.filter((name) => !list?.some((command) => command.name.toLowerCase() === name))
+}
+
+/**
+ * The draft without the Saved Prompts command it starts with, or `null` when it starts with none.
+ * Checked before sending, so the command never reaches the gateway, even with the menu closed.
+ */
+export function withoutSavedPromptsCommand(text: string, list: readonly SlashCommand[] | null): string | null {
+  const [, name, rest] = /^\s*(\S*)\s?([\s\S]*)$/.exec(text)!
+  return freeSavedPromptsNames(list).includes(name.toLowerCase()) ? rest : null
+}
+
+/** The `/` menu with Saved Prompts among the Bot's own, which come first where they match as well. */
+function slashSuggestions(list: readonly SlashCommand[] | null, text: string, savedPrompts: boolean): Suggestion[] {
+  const query = slashWord(menuText(text))
+  const name = savedPrompts && query !== null ? freeSavedPromptsNames(list).find((free) => free.startsWith('/' + query.toLowerCase())) : undefined
+  if (query === null || !name) return commandSuggestions(list, text).map((command) => ({ kind: 'command', command }))
+  const local: SlashCommand = { name, description: 'Choose a saved prompt to put in your message', kind: 'command' }
+  return matchingCommands([...(list ?? []), local], query).map((command) => ({ kind: 'command', command, local: command === local }))
+}
+
 /** Puts the picked name in place of the `/word` being typed, with a space to type on after. */
 export function completeCommand(text: string, command: SlashCommand): string {
   const shown = menuText(text)
@@ -92,15 +121,19 @@ export function completeMention(text: string, mention: Mention): string {
 }
 
 /** The `/` menu's matches, else the `@` menu's; nothing while Escape closed it for this text. */
-export function menuFor(text: string, options: { commands: readonly SlashCommand[] | null; mentions: readonly Mention[]; dismissedText: string | null }): Suggestion[] {
+export function menuFor(text: string, options: { commands: readonly SlashCommand[] | null; mentions: readonly Mention[]; dismissedText: string | null; savedPrompts?: boolean }): Suggestion[] {
   if (menuText(text) === options.dismissedText) return []
-  const commands = commandSuggestions(options.commands, text)
-  if (commands.length > 0) return commands.map((command) => ({ kind: 'command', command }))
+  const commands = slashSuggestions(options.commands, text, !!options.savedPrompts)
+  if (commands.length > 0) return commands
   return mentionSuggestions(options.mentions, text).map((mention) => ({ kind: 'mention', mention }))
 }
 
-/** The box's text once `item` is picked. */
+/** The box's text once `item` is picked. A local command leaves it; the rest of the draft stays. */
 export function complete(text: string, item: Suggestion): string {
+  if (item.kind === 'command' && item.local) {
+    const shown = menuText(text)
+    return shown.slice(0, shown.length - (slashWord(shown)?.length ?? 0) - 1)
+  }
   return item.kind === 'command' ? completeCommand(text, item.command) : completeMention(text, item.mention)
 }
 
@@ -110,7 +143,7 @@ export function complete(text: string, item: Suggestion): string {
  * `/status` then Return runs it even while `/statusline` is still offered.
  */
 export function returnPicks(text: string, item: Suggestion): boolean {
-  if (item.kind === 'mention') return true
+  if (item.kind === 'mention' || item.local) return true
   const shown = menuText(text)
   const start = shown.length - ((slashWord(shown)?.length ?? 0) + 1)
   return completionToApplyOnSubmit(shown, item.command.name + ' ', start) !== null

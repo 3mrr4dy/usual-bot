@@ -1,8 +1,8 @@
 /**
  * Port of UsualUI/Contacts/CommandPalette.swift: find a chat or a message, or run an action, from
  * the keyboard (⌘K, or the sidebar's Search). Chats by their newest message, then the few actions,
- * then the messages that match (`SearchResults`), so a long list of messages doesn't push the
- * actions out of sight. The web's own actions: Keyboard Shortcuts, the other gateway, Add Gateway,
+ * then the earlier chats (`EarlierSessions`) and messages that match (`SearchResults`), so a long
+ * list of them doesn't push the actions out of sight. The web's own actions: Keyboard Shortcuts, the other gateway, Add Gateway,
  * the sidebar, a voice call with the open chat's Bot, and Routines (the Mac's ⇧⌘R, which a browser
  * keeps for reloading).
  */
@@ -36,12 +36,18 @@ import { routeContactId } from '@/features/shell/routes'
 import { useShell } from '@/features/shell/ShellContext'
 import { SearchResults } from '@/features/search/SearchResults'
 import { contactMatches } from '@/features/sidebar/chatOrder'
+import { EarlierSessions } from '@/features/sidebar/EarlierSessions'
+import { findEarlierSessions } from '@/features/sidebar/EarlierSessionsSearch'
 import { useLoadedFinder } from '@/features/thread/chatFinder'
 import { paletteChatActions } from '@/features/thread/chatMore'
+import { showEarlierChat } from '@/features/thread/NewChat'
 import { gatewayName } from '@/features/sidebar/GatewayStatusButton'
 import type { AppModel } from '@/model/AppModel'
+import { chatKeeps } from '@/model/chat/chatKeeps'
+import { sessionLabels } from '@/model/chat/sessionLabels'
 import { type Contact, hasUnread } from '@/model/contact'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
+import { useModel } from '@/model/observable'
 import { useThread } from '@/model/react'
 import { markAllRead, unreadOnly } from '@/model/sidebar/unread'
 import { appearance, type Appearance, setAppearance } from '@/theme/appearance'
@@ -94,6 +100,8 @@ function PaletteBody({ app, gateway, numbers, close }: { app: AppModel; gateway:
   const open = openId ? gateway.contact(openId) : null
   const thread = useThread(open?.kind === 'agent' ? open.id : null)
   const finder = useLoadedFinder(open?.id ?? null)
+  useModel(chatKeeps(gateway))
+  useModel(sessionLabels(gateway))
   const contacts = gateway.sidebarContacts
   const byId = new Map([...gateway.hiddenBots, ...contacts].map((contact) => [contact.id, contact]))
   const membersOf = (contact: Contact) => contact.memberIds.flatMap((id) => byId.get(id) ?? [])
@@ -142,6 +150,7 @@ function PaletteBody({ app, gateway, numbers, close }: { app: AppModel; gateway:
 
   const chats = paletteChats(contacts, query)
   const shownActions = matchingActions(actions, query)
+  const earlier = findEarlierSessions(gateway, byId.values(), query)
   const term = query.trim()
   const run = (action: () => void) => {
     close()
@@ -186,8 +195,9 @@ function PaletteBody({ app, gateway, numbers, close }: { app: AppModel; gateway:
             ))}
           </CommandGroup>
         )}
+        <EarlierSessions results={earlier} onOpen={({ contact, chat }) => run(() => showEarlierChat(shell, gateway, contact, chat))} />
         {/* It also says when nothing matches at all, as only it knows whether messages do. */}
-        <SearchResults gatewayId={gateway.id} query={query} variant="palette" onOpen={close} nothingElse={!chats.length && !shownActions.length} />
+        <SearchResults gatewayId={gateway.id} query={query} variant="palette" onOpen={close} nothingElse={!chats.length && !shownActions.length && !earlier.hits.length} />
       </CommandList>
     </Command>
   )

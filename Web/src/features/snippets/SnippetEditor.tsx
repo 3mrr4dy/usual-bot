@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { useFieldDirection } from '@/features/composer/composerBidi'
+import { promptVariables } from '@/features/snippets/promptVariables'
 import { snippetTitle } from '@/features/snippets/snippetLibrary'
 
 export interface SnippetDraft {
@@ -34,6 +35,7 @@ export function SnippetEditor({
   const textDirection = useFieldDirection(draft.text)
   const [failed, setFailed] = useState(false)
   const canSave = draft.text.trim() !== ''
+  const variables = promptVariables(draft.text)
   const submit = () => {
     if (canSave) setFailed(!save())
   }
@@ -62,9 +64,27 @@ export function SnippetEditor({
           autoFocus
           value={draft.text}
           {...textDirection}
+          aria-describedby={`${id}-hint`}
           onChange={(event) => onChange({ ...draft, text: event.target.value })}
           className="max-h-[40dvh] min-h-32 resize-none overflow-y-auto text-start"
         />
+        <p id={`${id}-hint`} className="text-[12.5px] wrap-anywhere text-secondary-ink">
+          {variables.length ? (
+            <>
+              Asks before inserting:{' '}
+              {variables.map((name, index) => (
+                <span key={name}>
+                  {index > 0 && ', '}
+                  <bdi>{name}</bdi>
+                </span>
+              ))}
+            </>
+          ) : (
+            <>
+              For a part that changes each time, type a name like <bdi>{'{{domain}}'}</bdi> or <bdi>{'{{التاريخ}}'}</bdi>.
+            </>
+          )}
+        </p>
       </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor={`${id}-title`}>Name (optional)</Label>

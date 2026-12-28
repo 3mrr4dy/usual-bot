@@ -14,6 +14,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/compon
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { readAloud, stopReadAloud, useReadAloud } from '@/features/voice/readAloud'
+import { SaveMessagePrompt } from '@/features/snippets/SaveMessagePrompt'
 import { useShell } from '@/features/shell/ShellContext'
 import type { TranscriptItem } from '@/model/chat/transcriptItem'
 import { cn } from '@/lib/utils'
@@ -57,7 +58,7 @@ export function MessageRow({
   children: ReactNode
 }) {
   const actions = useContext(MessageActionsContext)
-  const { isPhone } = useShell()
+  const { isPhone, showDialog } = useShell()
   const { readingId } = useReadAloud()
   const row = useRef<HTMLElement>(null)
   const [selection, setSelection] = useState('')
@@ -76,8 +77,10 @@ export function MessageRow({
     void navigator.clipboard?.writeText(text).then(() => announce('Copied'))
   }
   const toggleReading = () => (isReading ? stopReadAloud() : readAloud(text, readingKey))
+  // The shell draws it, so it stays open when this row leaves the page.
+  const saveAsPrompt = () => showDialog((close) => <SaveMessagePrompt text={text} close={close} />)
   const entries = actions
-    ? messageMenu(actions, { item, text, readsAloud: readsAloud && text.trim() !== '', isReading, selection, copy, readAloud: toggleReading, pickReaction: () => setPicking(true) })
+    ? messageMenu(actions, { item, text, readsAloud: readsAloud && text.trim() !== '', isReading, selection, copy, readAloud: toggleReading, saveAsPrompt, pickReaction: () => setPicking(true) })
     : []
   const canReact = actions?.canReact(item) ?? false
   const reactions = item.reactions

@@ -38,10 +38,18 @@ heading in the loaded conversation. The command palette also lists these actions
 | Sessions | ⌃⌘J | Ctrl+Alt+J |
 | New Chat | ⌃⇧⌘J | Ctrl+Alt+Shift+J |
 | Go To | ⌃⌘G | Ctrl+Alt+G |
+| Saved Prompts | ⌃⌘P | Ctrl+Alt+P |
 
 Use **+ → Saved Prompts** in a chat or room to save the current draft or write a reusable
 prompt. Selecting a prompt inserts it for editing. Names, pins, archive marks and saved
 prompts stay in this browser and are removed at sign-out. Archive only hides the list entry.
+Choose **Save as Prompt** on one of your own messages to reuse it. Type `/prompts` in
+the composer to open the list. If your Bot uses that command, try `/saved-prompts` or
+the keyboard shortcut. A prompt such as `Review {{domain}} before {{date}}` asks you
+to fill each blank once and shows a preview before insertion.
+
+The command palette also finds the names and previews of earlier chats kept on this
+device. Use the Sessions dialog for message searches and synced history.
 
 The web server keeps a per-account index of up to 500 earlier session IDs and dates per
 profile. When a browser with older local history opens Sessions it contributes up to 100

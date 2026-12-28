@@ -60,6 +60,7 @@ export const shortcuts = {
     other: [{ key: '?' }, { key: '/', ctrl: true, alt: true }]
   },
   dictate: { title: 'Dictate', section: 'Chat', hint: 'Hold to talk', ...appKey('m') },
+  savedPrompts: { title: 'Saved prompts', section: 'Chat', ...appKey('p') },
   replyToSelection: { title: 'Reply to selection', section: 'Chat', ...appKey('l') },
   // ⌘F is the browser's Find, and ⌃⌘F the Mac's full screen.
   findInChat: { title: 'Find in chat', section: 'Chat', hint: '↵ and ⇧↵ go through what it finds', mac: [{ key: 'f', meta: true, alt: true }], other: [{ key: 'f', ctrl: true, alt: true }] },
