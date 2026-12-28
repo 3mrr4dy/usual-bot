@@ -112,7 +112,7 @@ private struct QueuedMessageRow: View {
                 // What a widget asks is for the agent, as when it's sent at once: only taking it
                 // back is yours.
                 Text("From a widget")
-                    .scaledFont(size: 13)
+                    .chatFont(size: 13)
                     .italic()
                     .foregroundStyle(Theme.secondaryInk)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -121,7 +121,7 @@ private struct QueuedMessageRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     if !message.text.isEmpty {
                         Text(message.text)
-                            .scaledFont(size: 13)
+                            .chatFont(size: 13)
                             .foregroundStyle(message.isSending ? Theme.secondaryInk : Theme.ink)
                             .lineLimit(2, accessibility: 4)
                             .truncationMode(.tail)

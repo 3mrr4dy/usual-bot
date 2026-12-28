@@ -39,8 +39,16 @@
                     string: text,
                     attributes: [
                         .font: NSFont.monospacedSystemFont(ofSize: size, weight: .regular), .foregroundColor: ink,
+                        .paragraphStyle: codeParagraph,
                     ])
             }
+        }
+
+        /// Code reads left to right, whatever its strings and comments are written in.
+        private static var codeParagraph: NSParagraphStyle {
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.baseWritingDirection = .leftToRight
+            return paragraph
         }
 
         static func reply(_ blocks: [MarkdownBlock], size: CGFloat) -> NSAttributedString {
@@ -86,6 +94,14 @@
                 default:
                     continue
                 }
+                paragraph.baseWritingDirection = TextDirection.of(piece.string)
+                if case .listItem = block, paragraph.baseWritingDirection == .rightToLeft {
+                    // Stops are measured from the right, but "left" and "right" stay the screen's:
+                    // swapped, the marker still ends at its column and the words start at theirs.
+                    paragraph.tabStops = paragraph.tabStops.map {
+                        NSTextTab(textAlignment: $0.alignment == .right ? .left : .right, location: $0.location)
+                    }
+                }
                 // The words, not a list item's marker before them.
                 let start =
                     if case .listItem(let marker, _, _) = block { ("\t\(marker)\t" as NSString).length } else { 0 }
@@ -118,7 +134,7 @@
             let result = runs(
                 found.isEmpty ? words : DetectedText.mark(words, with: found), size: size, color: userInk, mine: true
             )
-            result.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: result.length))
+            TextDirection.apply(paragraph, to: result)
             return result
         }
 
@@ -136,8 +152,10 @@
                 case .trailing: .right
                 }
             let result = runs(text, size: size, weight: isHeader ? .semibold : .regular, color: ink, inCell: true)
+            // Its sentences read their own way; the column keeps its alignment.
+            paragraph.baseWritingDirection = TextDirection.of(result.string)
             // A cell that starts with a link's icon: its wrapped lines start under the label.
-            if alignment == .leading, result.length > 0,
+            if alignment == .leading, paragraph.baseWritingDirection != .rightToLeft, result.length > 0,
                 let icon = (result.attribute(.attachment, at: 0, effectiveRange: nil) as? NSTextAttachment)?
                     .attachmentCell as? InlineLinkIcon
             {
@@ -174,8 +192,10 @@
                 linked = nil
             }
             for run in text.runs {
-                // A line break inside a block, which mustn't start a paragraph with its spacing.
-                let words = String(text[run.range].characters).replacingOccurrences(of: "\n", with: "\u{2028}")
+                // A line break inside a block mustn't start a paragraph with its spacing. In your
+                // message it does: each line you typed reads its own way.
+                let typed = String(text[run.range].characters)
+                let words = mine ? typed : typed.replacingOccurrences(of: "\n", with: "\u{2028}")
                 let inline = run.inlinePresentationIntent ?? []
                 var font: NSFont
                 var color = color
@@ -190,11 +210,18 @@
                     if inline.contains(.emphasized) {
                         font = NSFont(descriptor: font.fontDescriptor.withSymbolicTraits(.italic), size: size) ?? font
                     }
+                    font = font.withArabic()
                 }
                 var attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
                 // Code keeps its columns.
                 if chip == nil { attributes[.kern] = Theme.messageTracking }
-                if let chip { attributes[.backgroundColor] = chip }
+                if let chip {
+                    attributes[.backgroundColor] = chip
+                    // "--flag" keeps its dashes in front in a right-to-left paragraph.
+                    attributes[.writingDirection] = [
+                        NSWritingDirection.leftToRight.rawValue | NSWritingDirectionFormatType.embedding.rawValue
+                    ]
+                }
                 if inline.contains(.strikethrough) {
                     attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
                 }

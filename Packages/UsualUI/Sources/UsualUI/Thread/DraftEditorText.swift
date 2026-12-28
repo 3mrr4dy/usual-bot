@@ -16,7 +16,7 @@
                 .textInputTint()
                 .scrollContentBackground(.hidden)
                 .scrollIndicators(.never)
-                .font(.system(size: Theme.messageSize))
+                .font(.chat(size: Theme.messageSize))
                 .lineSpacing(Theme.typedLineSpacing)
                 .focused($focused)
                 .onKeyPress(.escape) {

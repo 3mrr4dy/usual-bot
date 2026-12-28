@@ -6,6 +6,8 @@
         /// Mac: past eight lines the field shows eight whole lines, with none of a ninth at
         /// either edge. Wrapping lines are shorter than lines broken by Return, so the eight-line
         /// clip AppKit lays over the field can otherwise show a strip of the next wrapped line.
+        /// Each paragraph also lines up with the side it reads from, which a SwiftUI field on the
+        /// Mac leaves off (`writingDirection(strategy:)` doesn't reach it).
         func macMessageWholeLines() -> some View {
             modifier(MacMessageWholeLines())
         }
@@ -36,6 +38,8 @@
                     MainActor.assumeIsolated { self?.fit() }
                 }
                 fit()
+                // The field may join the window after this view.
+                Task { @MainActor [weak self] in self?.fit() }
             }
 
             override func setFrameSize(_ size: NSSize) {
@@ -47,12 +51,20 @@
 
             func fit() {
                 guard let field = MacTextField.field(over: self) else { return }
+                if !field.resolvesNaturalAlignmentWithBaseWritingDirection {
+                    field.resolvesNaturalAlignmentWithBaseWritingDirection = true
+                    field.needsDisplay = true
+                }
                 // `currentEditor()` commits marked text. The window's first responder is the
                 // editor while this field is being typed in, as `fieldScrollKnob` reads it.
                 guard let editor = field.window?.firstResponder as? NSTextView,
                     let clip = editor.superview as? NSClipView,
                     clip.convert(clip.bounds, to: nil).intersects(convert(bounds, to: nil))
                 else { return }
+                // An editor that opened before the field was found.
+                if let layout = editor.textLayoutManager, !layout.resolvesNaturalAlignmentWithBaseWritingDirection {
+                    layout.resolvesNaturalAlignmentWithBaseWritingDirection = true
+                }
                 if editor.hasMarkedText() { return }
                 // After the marked-text guard, the editor's own layout is safe to read. Count
                 // lines there too: the editor's bounds can still be the clip's height.

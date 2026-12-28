@@ -896,6 +896,7 @@ struct UserBubbleContent: View {
                                     text: shown, ink: Theme.userBubbleInk, mine: true,
                                     highlight: foundWords.highlight
                                 )
+                                .naturalTextDirection()
                                 .messageFont()
                                 .tint(Theme.userBubbleInk)
                                 .detectedTextActions(found)

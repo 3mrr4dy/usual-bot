@@ -127,9 +127,10 @@ extension EnvironmentValues {
         func updateUIView(_ view: UITextView, context: Context) {
             context.coordinator.reply = reply
             guard view.text != text else { return }
-            let font = UIFontMetrics(forTextStyle: .body).scaledFont(for: .systemFont(ofSize: size))
+            let font = UIFontMetrics(forTextStyle: .body).scaledFont(for: .systemFont(ofSize: size)).withArabic()
             let words = NSMutableAttributedString(
                 string: text, attributes: [.font: font, .foregroundColor: UIColor(Theme.ink)])
+            TextDirection.apply(.default, to: words)
             let linked = Links.detect(in: text)
             for (url, range) in linked.runs[\.link] {
                 guard let url else { continue }

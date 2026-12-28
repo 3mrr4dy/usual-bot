@@ -322,7 +322,7 @@ extension DictationBar {
         /// Ink, then the newest chunk in `secondaryInk`. Same size, wrapping and width as the field.
         private var drawnWords: some View {
             Text(Self.attributed(DictatedInk.drawn(runs)))
-                .scaledFont(size: fontSize)
+                .chatFont(size: fontSize)
                 .lineLimit(nil)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -339,7 +339,7 @@ extension DictationBar {
 
         private func measured(_ text: String, _ height: @escaping (CGFloat) -> Void) -> some View {
             Text(text)
-                .scaledFont(size: fontSize)
+                .chatFont(size: fontSize)
                 .lineLimit(nil)
                 .fixedSize(horizontal: false, vertical: true)
                 .onGeometryChange(for: CGFloat.self) {

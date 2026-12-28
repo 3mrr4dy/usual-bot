@@ -65,7 +65,7 @@ struct GrowingTextHeight: Equatable {
                 .scrollContentBackground(.hidden)
                 // `.never`: `.hidden` still shows the system's scroller when a mouse is connected.
                 .scrollIndicators(.never)
-                .font(.system(size: size))
+                .font(.chat(size: size))
                 .lineSpacing(spacing)
                 .frame(height: metrics.height(content: layout.contentHeight ?? metrics.lines(1)))
                 .background(EditorAnchor(layout: layout, text: text, metrics: metrics).accessibilityHidden(true))
@@ -73,7 +73,7 @@ struct GrowingTextHeight: Equatable {
                 .overlay(alignment: .topLeading) {
                     if text.isEmpty {
                         Text(placeholder)
-                            .font(.system(size: size))
+                            .font(.chat(size: size))
                             .foregroundStyle(Color(nsColor: .placeholderTextColor))
                             .lineLimit(1)
                             .padding(.top, metrics.inset)

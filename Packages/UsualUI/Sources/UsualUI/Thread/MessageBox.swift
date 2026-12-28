@@ -712,7 +712,7 @@ struct MessageBox: View {
                         // Stop, this sizes the box to the draft's wrap with the keys still down.
                         if dictationBar, dictation.awaitsKeys {
                             Text(text)
-                                .scaledFont(size: Self.fontSize)
+                                .chatFont(size: Self.fontSize)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.leading, fieldLeading)
                                 .padding(.vertical, Self.fieldPadding)
@@ -1039,7 +1039,7 @@ struct MessageBox: View {
             #if os(iOS)
                 .textFieldStyle(.plain)
             #endif
-            .scaledFont(size: Self.fontSize)
+            .chatFont(size: Self.fontSize)
             // The bar's field has every line, shown from its end (`FieldWords`).
             .lineLimit(barDraws || dictation.awaitsKeys ? 1...1000 : 1...8)
             #if os(macOS)
@@ -1068,6 +1068,8 @@ struct MessageBox: View {
                     TranscribingTail(text: text, fontSize: Self.fontSize).lineLimit(1...8)
                 }
             }
+            // The words a take draws over the field line up as the field's own.
+            .naturalTextDirection()
             .focused($focused)
             // Menu completion wins over sending. A handled key can still trigger onSubmit on iOS.
             .onKeyPress(.return, phases: .down) { press in

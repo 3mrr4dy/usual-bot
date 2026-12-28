@@ -282,12 +282,12 @@ struct ReplyChip: View {
     @ViewBuilder private var label: some View {
         let words = VStack(alignment: .leading, spacing: 2) {
             Text(text)
-                .scaledFont(size: 13)
+                .chatFont(size: 13)
                 .foregroundStyle(Theme.secondaryInk)
                 .lineLimit(1, accessibility: 3)
             if !note.isEmpty {
                 Text(note)
-                    .scaledFont(size: 13)
+                    .chatFont(size: 13)
                     .foregroundStyle(Theme.ink)
                     .lineLimit(1, accessibility: 3)
             }

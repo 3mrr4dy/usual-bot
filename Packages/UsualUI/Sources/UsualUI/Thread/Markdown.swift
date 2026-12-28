@@ -267,6 +267,7 @@ struct MarkdownView: View {
     private let source: String?
     @Environment(\.messageTextSize) private var messageSize
     @Environment(\.detectedText) private var detectedText
+    @Environment(\.layoutDirection) private var layoutDirection
     #if os(iOS)
         /// Find's words, marked as each block is styled. The Mac's text views mark their own.
         private var foundWords = FoundWords()
@@ -378,7 +379,7 @@ struct MarkdownView: View {
                 case .heading(let level, let text):
                     let size = headingSize(level)
                     var heading = text
-                    heading.font = .system(size: size, weight: .semibold)
+                    heading.font = .chat(size: size, weight: .semibold)
                     styledPiece = styled(heading, size: size, weight: .semibold)
                     headed = true
                 default:
@@ -429,19 +430,22 @@ struct MarkdownView: View {
         case .heading(let level, let text):
             let size = headingSize(level)
             replyText(styled(text, size: size, weight: .semibold), size: size)
-                .font(.system(size: size, weight: .semibold))
+                .font(.chat(size: size, weight: .semibold))
                 .padding(.top, 4)
         case .listItem(let marker, let depth, let text):
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(marker).foregroundStyle(Theme.secondaryInk).frame(minWidth: 14, alignment: .trailing)
-                replyText(styled(text))
+                replyText(styled(text)).environment(\.layoutDirection, layoutDirection)
             }
             .padding(.leading, CGFloat(depth) * 18)
+            .mirrored(TextDirection.isRightToLeft(text))
         case .quote(let text):
             replyText(styled(text), ink: Theme.secondaryInk)
+                .environment(\.layoutDirection, layoutDirection)
                 .foregroundStyle(Theme.secondaryInk)
                 .padding(.leading, 12)
                 .overlay(alignment: .leading) { Capsule().fill(Theme.border).frame(width: 3) }
+                .mirrored(TextDirection.isRightToLeft(text))
         case .code(let language, let code):
             if language?.lowercased() == "mermaid" {
                 DiagramBlock(source: code)
@@ -480,9 +484,10 @@ struct MarkdownView: View {
     ) -> some View {
         #if os(iOS)
             InlineLinkReplyText(text: text, ink: ink, size: size, highlight: foundWords.highlight)
+                .naturalTextDirection()
                 .fixedSize(horizontal: false, vertical: true)
         #else
-            Text(text).fixedSize(horizontal: false, vertical: true).tint(Theme.link)
+            Text(text).naturalTextDirection().fixedSize(horizontal: false, vertical: true).tint(Theme.link)
         #endif
     }
 }
@@ -502,9 +507,9 @@ enum MarkdownStyle {
                 text[range].backgroundColor = Theme.codeChip
                 continue
             }
-            var font = Font.system(size: size, weight: inline.contains(.stronglyEmphasized) ? .semibold : weight)
-            if inline.contains(.emphasized) { font = font.italic() }
-            text[range].font = font
+            text[range].font = .chat(
+                size: size, weight: inline.contains(.stronglyEmphasized) ? .semibold : weight,
+                italic: inline.contains(.emphasized))
         }
         return text
     }

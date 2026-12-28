@@ -261,7 +261,7 @@ struct MarkdownTableView: View {
         #if os(macOS)
             if let highlight = foundWords.highlight { shown = highlight.marked(shown) }
             return Text(shown)
-                .font(.system(size: messageSize))
+                .font(.chat(size: messageSize))
                 .fontWeight(isHeader ? .semibold : nil)
                 .foregroundStyle(isHeader ? headerInk : Theme.ink)
                 .lineSpacing(Theme.messageLineSpacing * messageSize / Theme.messageSize)
@@ -272,7 +272,7 @@ struct MarkdownTableView: View {
                 text: shown, ink: isHeader ? headerInk : Theme.ink, inCell: true,
                 highlight: foundWords.highlight
             )
-            .font(.system(size: messageSize))
+            .font(.chat(size: messageSize))
             .fontWeight(isHeader ? .semibold : nil)
             .foregroundStyle(isHeader ? headerInk : Theme.ink)
             .lineSpacing(Theme.messageLineSpacing * messageSize / Theme.messageSize)

@@ -408,9 +408,34 @@
             measuring.ensureLayout(for: measuringContainer)
             PerfCounts.textMeasured(hidden: isOutOfSight)
             let used = measuring.usedRect(for: measuringContainer)
-            let size = CGSize(width: min(ceil(used.width), width), height: ceil(used.height))
+            let size = CGSize(width: min(ceil(usedWidth(used, of: width)), width), height: ceil(used.height))
             sizes[width] = size
             return size
+        }
+
+        /// How wide the measured lines are. A right-to-left paragraph's start at the far edge of
+        /// `width`, so theirs count from there.
+        private func usedWidth(_ used: NSRect, of width: CGFloat) -> CGFloat {
+            guard let textStorage else { return used.width }
+            var mirrored = false
+            var widest: CGFloat = 0
+            measuring.enumerateLineFragments(forGlyphRange: measuring.glyphRange(for: measuringContainer)) {
+                _, line, _, glyphs, _ in
+                let index = self.measuring.characterIndexForGlyph(at: glyphs.location)
+                if Self.startsAtRight(textStorage, at: index) {
+                    mirrored = true
+                    widest = max(widest, width - line.minX)
+                } else {
+                    widest = max(widest, line.maxX)
+                }
+            }
+            return mirrored ? widest : used.width
+        }
+
+        /// Whether the paragraph at `index` lines up with the right edge.
+        private static func startsAtRight(_ text: NSAttributedString, at index: Int) -> Bool {
+            let style = text.attribute(.paragraphStyle, at: index, effectiveRange: nil) as? NSParagraphStyle
+            return style?.baseWritingDirection == .rightToLeft && style?.alignment == .natural
         }
 
         /// Where the first line sits, for what lines up with it (`StripTime`), as last measured.
@@ -891,8 +916,10 @@
                         lines = lines.union(used)
                     }
                     guard !lines.isNull else { return }
+                    let edge = Self.startsAtRight(textStorage, at: range.location) ? bounds.maxX - 3 : 0
                     let bar = NSRect(
-                        x: textContainerOrigin.x, y: textContainerOrigin.y + lines.minY, width: 3, height: lines.height)
+                        x: textContainerOrigin.x + edge, y: textContainerOrigin.y + lines.minY, width: 3,
+                        height: lines.height)
                     NSBezierPath(roundedRect: bar, xRadius: 1.5, yRadius: 1.5).fill()
                 }
             }

@@ -677,7 +677,7 @@ struct TranscribingTail: View {
             let band = Self.band(at: context.date.timeIntervalSinceReferenceDate)
             let fill = reduceMotion ? AnyShapeStyle(Theme.secondaryInk) : AnyShapeStyle(Self.fill(at: band))
             (Text(text).foregroundStyle(.clear) + Text(tail).foregroundStyle(fill))
-                .scaledFont(size: fontSize)
+                .chatFont(size: fontSize)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .allowsHitTesting(false)
