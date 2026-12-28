@@ -1,0 +1,134 @@
+/*
+ * The open chat's bar, after Grok Bot for Mac 1.15: the name in a dark capsule in the middle, with
+ * everything else kept quiet around it. Colours only through the tokens in src/styles.css.
+ */
+
+/* The sides take what they need and share what's left, so the name is centred while there's room and gives way, shortened, before it touches a button. */
+.chat-header {
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
+  column-gap: 8px;
+  align-items: center;
+  height: 54px;
+  padding: 10px 10px 3px;
+  /* Only its buttons take the pointer: between them it's the conversation's. */
+  pointer-events: none;
+}
+.chat-header button {
+  pointer-events: auto;
+}
+
+/* How far the conversation reaches up behind the bar: the bar's height (Transcript.tsx). What else sits at the top (Find, pins, notices) stays below it. */
+.chat-under-header {
+  --chat-header-overlap: 54px;
+}
+/* A notice below the name can wrap to several lines on a narrow screen. */
+.chat-under-header:has(> [data-finding-notice]) {
+  --chat-header-overlap: 0px;
+}
+/* Words fade out before they'd run into the name and the buttons. */
+.chat-under-header .edge-scrim-top {
+  background: linear-gradient(
+    to bottom,
+    var(--pane),
+    color-mix(in srgb, var(--pane) 97%, transparent) 45%,
+    color-mix(in srgb, var(--pane) 70%, transparent) 70%,
+    transparent
+  );
+}
+
+/* A very long name stops at its widest, still in the middle of its column. */
+.chat-header > .chat-name {
+  justify-self: center;
+}
+
+/* The capsule: a hairline of light round its edge, over a deep soft shadow. */
+.chat-name {
+  background: var(--surface);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--ink) 9%, transparent),
+    0 1px 2px color-mix(in srgb, var(--scrim) 24%, transparent),
+    0 8px 24px -6px color-mix(in srgb, var(--scrim) 40%, transparent);
+  transition:
+    background-color 0.16s ease-out,
+    transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.dark .chat-name {
+  background: var(--bubble);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--ink) 9%, transparent),
+    0 1px 2px var(--scrim),
+    0 10px 28px -6px var(--scrim);
+}
+.chat-name:hover,
+.chat-name[aria-expanded='true'] {
+  background: color-mix(in srgb, var(--ink) 5%, var(--surface));
+}
+.dark .chat-name:hover,
+.dark .chat-name[aria-expanded='true'] {
+  background: color-mix(in srgb, var(--ink) 5%, var(--bubble));
+}
+.chat-name:active {
+  transform: scale(0.985);
+}
+/* The box-shadow above would hide the focus ring, which is one too. */
+.chat-name:focus-visible,
+.chat-header-glass:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--ring) 50%, transparent);
+  outline-offset: 1px;
+}
+
+/* Another chat's name settles in; the capsule stays where it is. */
+@keyframes chat-name-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+}
+.chat-name-content {
+  animation: chat-name-in 0.18s ease-out;
+}
+
+/* A control's own disc: a thin wash, not a raised button. */
+.chat-header-glass {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 6%, transparent);
+  transition:
+    background-color 0.14s ease-out,
+    color 0.14s ease-out;
+}
+.chat-header-glass:hover,
+.chat-header-glass[data-state='open'] {
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+}
+
+/* Go To and the Bot's tools wait out of sight for a pointer on one of the bar's buttons or the keyboard in it. One in use or switched on stays. Always there for touch, which can't hover. */
+@media (hover: hover) {
+  .chat-header-tool {
+    opacity: 0;
+    transition:
+      opacity 0.14s ease-out,
+      background-color 0.14s ease-out,
+      color 0.14s ease-out;
+  }
+  .chat-header:hover .chat-header-tool,
+  .chat-header:has(:focus-visible) .chat-header-tool,
+  .chat-header-tool[data-working],
+  .chat-header-tool[aria-pressed='true'] {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-name,
+  .chat-header-glass,
+  .chat-header-tool {
+    transition: none;
+  }
+  .chat-name:active {
+    transform: none;
+  }
+  .chat-name-content {
+    animation: none;
+  }
+}

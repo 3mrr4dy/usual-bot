@@ -18,6 +18,7 @@ import { MutedMark } from '@/features/notifications/ChatAlertsControls'
 import { ChatContextMenu, MoreButton, ShortcutHint } from '@/features/sidebar/ChatMenu'
 import { useChatPreferences } from '@/features/settings/chatPreferences'
 import { previewDirection, previewText, rowSpeech, stamp } from '@/features/sidebar/speech'
+import { SelectionPlate } from '@/features/sidebar/SelectionPlate'
 import { SwipeRow, type Swipes } from '@/features/sidebar/SwipeRow'
 import type { Contact } from '@/model/contact'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
@@ -66,6 +67,9 @@ export function pressHandlers(open: () => void) {
   }
 }
 
+/** The avatar gives under a press. Not the whole row: a transform there would lift its sliding selection over its neighbours. */
+export const pressedAvatar = 'inline-flex shrink-0 motion-safe:transition-transform motion-safe:duration-150 motion-safe:group-active/chat:scale-[0.94]'
+
 export function ContactRow(props: RowProps) {
   const { contact, members, layout, selected, number, numberKey, menu, onOpen, draggable, pinTarget = false, highlighted = false, gateway = null, swipes = null } = props
   const drag = useDraggable({ id: contact.id, disabled: !draggable })
@@ -96,13 +100,17 @@ export function ContactRow(props: RowProps) {
             }}
             onClick={press.onClick}
             className={cn(
-              'relative cursor-pointer rounded-[12px] px-1.5 py-2 outline-none hover:bg-selection/60 focus-visible:ring-[3px] focus-visible:ring-ring/50',
-              (selected || highlighted || drop.isOver) && 'bg-selection',
+              'group/chat relative flex size-[54px] shrink-0 cursor-pointer items-center justify-center rounded-[13px] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 motion-safe:transition-colors motion-safe:duration-150',
+              !selected && 'hover:bg-selection/60',
+              (highlighted || drop.isOver) && 'bg-selection hover:bg-selection',
               drag.isDragging && 'opacity-40'
             )}
           >
-            <ContactAvatar contact={contact} members={members} size={44} showsStatus={false} />
-            <span className="absolute right-0 bottom-1.5">
+            {selected && <SelectionPlate className="rounded-[13px]" />}
+            <span className={pressedAvatar}>
+              <ContactAvatar contact={contact} members={members} size={36} showsStatus={false} />
+            </span>
+            <span className="sidebar-badge absolute right-1 bottom-1">
               {number !== null ? <ShortcutHint number={number} label={numberKey} className="translate-x-1" /> : <AvatarBadge contact={contact} />}
             </span>
           </button>
@@ -130,12 +138,16 @@ export function ContactRow(props: RowProps) {
             'flex w-full cursor-pointer items-center text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
             phone
               ? 'relative gap-4 py-3 pr-4 pl-4 after:absolute after:right-0 after:bottom-0 after:left-[80px] after:h-px after:bg-border active:bg-selection'
-               : 'gap-3 rounded-[12px] px-2.5 py-2 hover:bg-selection/60',
-            !phone && (selected || highlighted) && 'bg-selection hover:bg-selection',
+              : 'group/chat relative gap-3 rounded-[13px] px-2.5 py-2 motion-safe:transition-colors motion-safe:duration-150',
+            !phone && !selected && 'hover:bg-selection/60',
+            !phone && highlighted && 'bg-selection hover:bg-selection',
             drag.isDragging && 'opacity-40'
           )}
         >
-          <ContactAvatar contact={contact} members={members} size={phone ? 48 : 36} />
+          {!phone && selected && <SelectionPlate className="rounded-[13px]" />}
+          <span className={phone ? 'contents' : pressedAvatar}>
+            <ContactAvatar contact={contact} members={members} size={phone ? 48 : 36} />
+          </span>
           <span className={cn('flex min-w-0 flex-1 flex-col', phone ? 'gap-1' : 'gap-0.5')}>
             <span className="flex min-w-0 items-baseline gap-2">
               <span className="flex min-w-0 items-baseline gap-[5px]">
@@ -154,7 +166,9 @@ export function ContactRow(props: RowProps) {
             {/* The text's own height: the taller badge overhangs it rather than moving the row when a count appears. */}
             <span className={cn('flex min-w-0 items-center gap-2', phone ? 'h-[19px]' : 'h-4')}>
               <span dir={previewDirection(contact, preview)} className={cn('min-w-0 flex-1 truncate text-secondary-ink', phone ? 'text-[15.5px]' : 'text-[13px]')}>{preview}</span>
-              <ContactIndicator needsYou={false} unreadCount={contact.unreadCount} isMarkedUnread={contact.isMarkedUnread} />
+              <span className="sidebar-badge contents">
+                <ContactIndicator needsYou={false} unreadCount={contact.unreadCount} isMarkedUnread={contact.isMarkedUnread} />
+              </span>
             </span>
           </span>
           {number !== null && <ShortcutHint number={number} label={numberKey} />}

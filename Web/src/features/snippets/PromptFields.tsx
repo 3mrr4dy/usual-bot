@@ -97,8 +97,10 @@ export function PromptFields({
       </div>
       <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
         <Button type="button" variant="ghost" className="me-auto" onClick={() => insert(prompt)}>Insert as Written</Button>
-        <Button type="button" variant="outline" onClick={cancel}>Back</Button>
-        <Button type="submit" disabled={!ready}>Insert</Button>
+        <div className="flex gap-2">
+          <Button type="button" variant="outline" onClick={cancel}>Back</Button>
+          <Button type="submit" disabled={!ready}>Insert</Button>
+        </div>
       </div>
     </form>
   )

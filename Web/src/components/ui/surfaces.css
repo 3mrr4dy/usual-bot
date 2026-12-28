@@ -1,0 +1,104 @@
+/*
+ * What floats: menus, popovers, tooltips and dialogs. Outside Tailwind's layers on purpose, so the
+ * `bg-floating shadow-float` most callers pass keeps working and still gets this edge and shadow.
+ *
+ * Motion only touches `opacity` and `scale`. `translate` stays free for centring a dialog, and
+ * `transform` for Radix's positioning. No entrance keeps its last frame: a scaled menu would become
+ * the containing block of its open submenu and clip it.
+ */
+.ui-surface {
+  --ui-edge: rgb(0 0 0 / 0.08);
+  --ui-shadow: 0 2px 6px rgb(0 0 0 / 0.05), 0 10px 30px rgb(0 0 0 / 0.12);
+}
+
+/* On #202020 the page's own fills would vanish, so what sits on the surface is one step lighter. */
+.dark .ui-surface {
+  --floating: #202020;
+  --popover: var(--floating);
+  --surface: #282828;
+  --card: var(--surface);
+  --bubble: #2a2a2a;
+  --secondary: var(--bubble);
+  --muted: var(--bubble);
+  --selection: #303030;
+  --accent: #353535;
+  --border: #323232;
+  --ui-edge: rgb(255 255 255 / 0.1);
+  --ui-shadow: 0 2px 6px rgb(0 0 0 / 0.24), 0 12px 32px rgb(0 0 0 / 0.4);
+}
+
+/* A full-screen room, such as the picture viewer, asks for no shadow and gets no edge either. */
+.ui-surface:not(.shadow-none) {
+  box-shadow:
+    0 0 0 1px var(--ui-edge),
+    var(--ui-shadow);
+}
+
+.ui-dialog:not(.shadow-none) {
+  --ui-shadow: 0 4px 12px rgb(0 0 0 / 0.08), 0 24px 64px rgb(0 0 0 / 0.2);
+}
+
+.dark .ui-dialog:not(.shadow-none) {
+  --ui-shadow: 0 4px 12px rgb(0 0 0 / 0.24), 0 24px 64px rgb(0 0 0 / 0.48);
+}
+
+.ui-backdrop {
+  background-color: color-mix(in srgb, var(--scrim) 65%, transparent);
+}
+
+@keyframes ui-pop-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+
+@keyframes ui-dialog-in {
+  from {
+    opacity: 0;
+    scale: 0.98;
+  }
+}
+
+@keyframes ui-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes ui-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+.ui-pop:is([data-state='open'], [data-state='delayed-open']) {
+  animation: ui-pop-in 130ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ui-dialog[data-state='open'] {
+  animation: ui-dialog-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ui-backdrop[data-state='open'] {
+  animation: ui-fade-in 180ms ease-out;
+}
+
+/* Leaving is a plain fade, and nothing on its way out catches a click meant for what's behind. */
+.ui-pop[data-state='closed'] {
+  pointer-events: none;
+  animation: ui-fade-out 80ms ease-out forwards;
+}
+
+.ui-dialog[data-state='closed'],
+.ui-backdrop[data-state='closed'] {
+  pointer-events: none;
+  animation: ui-fade-out 110ms ease-out forwards;
+}
+
+/* A button that opens something doesn't shrink: the menu is placed against it as it's pressed. */
+@media (prefers-reduced-motion: no-preference) {
+  .ui-press:active:not(:disabled, [aria-disabled='true'], [aria-haspopup], [data-variant='link']) {
+    scale: 0.97;
+  }
+}

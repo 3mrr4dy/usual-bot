@@ -13,25 +13,88 @@
   }
 }
 
-/* A row arriving: yours rises from the message box, a reply settles in (TranscriptView.swift's `arrival`). */
+/* A row in a conversation arrives by arrivalMotion.ts: a class would play again each time you open
+   the chat. These are for a card outside one, such as above the message box, and a room's message
+   on its way. */
 @keyframes thread-settle {
   from {
     opacity: 0;
     transform: translateY(6px);
   }
 }
+.card-settle {
+  animation: thread-settle 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+[data-row-id] .card-settle,
+[data-row-live] .card-settle {
+  animation: none;
+}
 @keyframes thread-rise {
   from {
     opacity: 0;
-    transform: translateY(18px);
+    transform: translateY(18px) scale(0.94);
   }
 }
-.card-settle,
-.row-settle {
-  animation: thread-settle 0.22s ease-out;
-}
 .row-rise {
-  animation: thread-rise 0.25s ease-out;
+  transform-origin: 100% 100%;
+  animation: thread-rise 0.46s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* A message's React, Reply and More: there while the pointer is on it, the keyboard is in them or
+   one of their menus is open. Outside `(hover: hover)`, so a tap on a tablet shows them too. */
+.message-actions {
+  opacity: 0;
+  transform: translateY(3px);
+  transition:
+    opacity 0.12s ease-out,
+    transform 0.12s ease-out;
+}
+.message-row:hover .message-actions,
+.message-actions:focus-within,
+.message-actions:has([data-state='open']) {
+  opacity: 1;
+  transform: none;
+  transition-duration: 0.18s;
+}
+/* In a narrow conversation, such as beside a side panel, they'd take the message's width: they go
+   under it instead. Their place is always kept, so nothing moves as they show, and 4px of it is the
+   gap to the next message, the least there is between two (a group's). */
+.message-row {
+  container: message-row / inline-size;
+}
+@container message-row (max-width: 520px) {
+  .message-beside {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+  .message-beside[data-mine] {
+    align-items: flex-end;
+  }
+  .message-beside > * {
+    max-width: 100%;
+  }
+  .message-actions {
+    align-self: auto;
+    margin-inline-start: var(--bubble-inset, 0);
+    margin-bottom: -4px;
+    padding-bottom: 0;
+  }
+  /* Its reactions or Stop Reading come next, and reactions reach 4px up. */
+  .message-beside:not(:last-child) > .message-actions {
+    margin-bottom: 4px;
+  }
+}
+/* The tap that shows them mustn't press one you couldn't see. */
+@media (hover: none) {
+  .message-actions {
+    pointer-events: none;
+  }
+  .message-row:hover .message-actions,
+  .message-actions:focus-within,
+  .message-actions:has([data-state='open']) {
+    pointer-events: auto;
+  }
 }
 
 /*

@@ -29,6 +29,7 @@ import {
 import { contactMatches, neighbour } from '@/features/sidebar/chatOrder'
 import { ContactRow, type RowLayout } from '@/features/sidebar/ContactRow'
 import { drop, dropTarget, type DropTarget, type Over, sameTarget } from '@/features/sidebar/dropRules'
+import { useSlidingSelection } from '@/features/sidebar/SelectionPlate'
 import { PinnedTiles } from '@/features/sidebar/PinnedTiles'
 import { rowMenuEntries } from '@/features/sidebar/rowMenu'
 import { SectionHeader, SectionNameField } from '@/features/sidebar/SectionHeader'
@@ -89,6 +90,7 @@ export function ContactList({ gateway, layout, query, selected, onOpen: open, on
   // State, not a ref: the list can first appear after the Unread filter showed nothing.
   const [listElement, setListElement] = useState<HTMLDivElement | null>(null)
   const onScreen = useRowsOnScreen(listElement)
+  useSlidingSelection(listElement, layout === 'phone' ? null : selected)
 
   const sections = gateway.sections
   const contacts = gateway.sidebarContacts
@@ -275,7 +277,7 @@ export function ContactList({ gateway, layout, query, selected, onOpen: open, on
   )
 
   const list = (
-    <div ref={setListElement} onKeyDown={moveSelection} className={cn('flex flex-col', layout === 'phone' ? 'pb-2' : layout === 'rail' ? 'gap-1 px-1.5 py-1.5' : 'gap-1 px-2.5 py-1.5')}>
+    <div ref={setListElement} onKeyDown={moveSelection} className={cn('isolate flex flex-col', layout === 'phone' ? 'pb-2' : layout === 'rail' ? 'gap-1 px-1.5 py-1.5' : 'gap-1 px-2.5 py-1.5')}>
       {jump && !jump.isBelow && pill}
       {waiting && <div className={layout === 'phone' ? undefined : 'pb-1'}>{waiting}</div>}
       {filtering && layout !== 'rail' && <UnreadFilterBar phone={layout === 'phone'} />}
@@ -306,7 +308,7 @@ export function ContactList({ gateway, layout, query, selected, onOpen: open, on
           ) : (
             <>
               {showsHeadings && !block.isPinned && heading(block)}
-              {layout === 'rail' && index > 0 && <hr className="mx-2 my-1 border-border" />}
+              {layout === 'rail' && index > 0 && <hr className="mx-3 my-1 border-border" />}
               {!isFolded(block) &&
                 (showsHeadings && !block.contacts.length ? (
                   <p className={cn('text-secondary-ink', layout === 'phone' ? 'px-4 py-2 text-[15px]' : 'px-2.5 py-2 text-[13px]')}>

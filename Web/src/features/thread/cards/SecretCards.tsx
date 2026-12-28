@@ -10,20 +10,23 @@ import { KeyRound, Lock, TriangleAlert } from 'lucide-react'
 import { useId, useState } from 'react'
 import { Input } from '@/components/ui/input'
 import { UnencryptedConsent } from '@/features/profile/ProfileParts'
+import { textDirection } from '@/lib/bidi'
 import type { SecretPrompt, VaultPrompt } from '@/model/chat/prompts'
-import { CardActions, CardButton, CardCode, CardNote, CardSurface, CardTitle } from '@/features/thread/cards/Card'
+import { CardActions, CardButton, CardCode, CardNote, CardStatus, CardSurface, CardTitle } from '@/features/thread/cards/Card'
+
+const fieldLook = 'h-10 rounded-[12px] bg-pane shadow-none dark:bg-pane'
 
 /** The card's heading. */
 export function secretTitle(prompt: SecretPrompt, agentName: string): string {
   return prompt.prompt.kind === 'secret' ? `${agentName} needs a secret` : `${agentName} needs your sudo password`
 }
 
-export function SecretCard({ prompt, agentName, isUnencrypted, onAnswer, onSkip }: { prompt: SecretPrompt; agentName: string; isUnencrypted: boolean; onAnswer: (value: string) => void; onSkip: () => void }) {
+export function SecretCard({ prompt, agentName, isUnencrypted, disabled = false, onAnswer, onSkip }: { prompt: SecretPrompt; agentName: string; isUnencrypted: boolean; /** Offline: nothing can be sent or skipped, and what's typed stays. */ disabled?: boolean; onAnswer: (value: string) => void; onSkip: () => void }) {
   const [value, setValue] = useState('')
   const field = useId()
   const kind = prompt.prompt
   const send = () => {
-    if (value === '') return
+    if (disabled || value === '') return
     const entered = value
     setValue('')
     onAnswer(entered)
@@ -33,8 +36,8 @@ export function SecretCard({ prompt, agentName, isUnencrypted, onAnswer, onSkip 
       <CardTitle icon={kind.kind === 'secret' ? KeyRound : Lock}>{secretTitle(prompt, agentName)}</CardTitle>
       {kind.kind === 'secret' ? (
         <>
-          {kind.message && <p className="line-clamp-4 text-[13px] text-ink">{kind.message}</p>}
-          {kind.help && <CardNote className="line-clamp-[8]">{kind.help}</CardNote>}
+          {kind.message && <p dir={textDirection(kind.message)} className="text-[14px] leading-[1.45] text-ink">{kind.message}</p>}
+          {kind.help && <CardNote>{kind.help}</CardNote>}
           <CardCode>{kind.name}</CardCode>
         </>
       ) : (
@@ -50,15 +53,17 @@ export function SecretCard({ prompt, agentName, isUnencrypted, onAnswer, onSkip 
         <label htmlFor={field} className="sr-only">
           {kind.kind === 'secret' ? 'Secret' : 'Password'}
         </label>
-        <Input id={field} type="password" autoComplete="off" spellCheck={false} autoCapitalize="none" placeholder={kind.kind === 'secret' ? 'Secret' : 'Password'} value={value} onChange={(event) => setValue(event.target.value)} className="bg-pane" />
+        <Input id={field} type="password" autoComplete="off" spellCheck={false} autoCapitalize="none" placeholder={kind.kind === 'secret' ? 'Secret' : 'Password'} value={value} onChange={(event) => setValue(event.target.value)} className={fieldLook} />
         {isUnencrypted && (
           <p className="flex items-start gap-2 text-[12.5px] text-needs-you-ink">
             <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
             This gateway uses plain http, so others on your network could read what you send.
           </p>
         )}
+        {disabled && <CardStatus tone="waiting">Reconnecting to the gateway. You can answer once it’s back.</CardStatus>}
         <CardActions>
           <CardButton
+            disabled={disabled}
             onClick={() => {
               setValue('')
               onSkip()
@@ -66,7 +71,7 @@ export function SecretCard({ prompt, agentName, isUnencrypted, onAnswer, onSkip 
           >
             Skip
           </CardButton>
-          <CardButton prominent type="submit" disabled={value === ''}>
+          <CardButton prominent type="submit" disabled={disabled || value === ''}>
             {isUnencrypted ? 'Send Unencrypted' : 'Send'}
           </CardButton>
         </CardActions>
@@ -109,12 +114,15 @@ export function VaultCard({
   prompt,
   agentName,
   isUnencrypted,
+  disabled = false,
   onAnswer,
   onSkip
 }: {
   prompt: VaultPrompt
   agentName: string
   isUnencrypted: boolean
+  /** Offline: nothing can be sent or skipped, and what's typed stays. */
+  disabled?: boolean
   /** Sends the secret, the identifier for a login, and your say-so on an unencrypted address; `false` when it didn't go. */
   onAnswer: (secret: string, identifier: string | null, allowingUnencrypted: boolean) => boolean
   onSkip: () => void
@@ -125,7 +133,7 @@ export function VaultCard({
   const ids = useId()
   const kind = prompt.prompt.kind
   const isLogin = kind === 'saveLogin'
-  const canSend = secret !== '' && (!isLogin || identifier !== '') && (!isUnencrypted || allows)
+  const canSend = !disabled && secret !== '' && (!isLogin || identifier !== '') && (!isUnencrypted || allows)
   const site = vaultSite(prompt)
   const clear = () => {
     setIdentifier('')
@@ -150,7 +158,7 @@ export function VaultCard({
             <label htmlFor={`${ids}-user`} className="sr-only">
               Email or username
             </label>
-            <Input id={`${ids}-user`} autoComplete="off" spellCheck={false} autoCapitalize="none" placeholder="Email or username" value={identifier} onChange={(event) => setIdentifier(event.target.value)} className="bg-pane" />
+            <Input id={`${ids}-user`} autoComplete="off" spellCheck={false} autoCapitalize="none" placeholder="Email or username" value={identifier} onChange={(event) => setIdentifier(event.target.value)} className={fieldLook} />
           </>
         )}
         <label htmlFor={`${ids}-secret`} className="sr-only">
@@ -165,11 +173,13 @@ export function VaultCard({
           placeholder={secretLabel}
           value={secret}
           onChange={(event) => setSecret(event.target.value)}
-          className="bg-pane"
+          className={fieldLook}
         />
         {isUnencrypted && <UnencryptedConsent allowed={allows} onChange={setAllows} />}
+        {disabled && <CardStatus tone="waiting">Reconnecting to the gateway. You can answer once it’s back.</CardStatus>}
         <CardActions>
           <CardButton
+            disabled={disabled}
             onClick={() => {
               clear()
               onSkip()

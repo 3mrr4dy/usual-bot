@@ -10,10 +10,11 @@
  */
 import { Clock, CreditCard, Cpu, TextQuote, TriangleAlert, UserX, X, type LucideIcon } from 'lucide-react'
 import { useState } from 'react'
+import { IconButton } from '@/components/IconButton'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { ModelList, useModelPicking } from '@/features/composer/ModelPicker'
 import { ModelSetupSheet } from '@/features/setup/ModelSettings'
+import { textDirection } from '@/lib/bidi'
 import type { ChatThread } from '@/model/chat/ChatThread'
 import type { Contact } from '@/model/contact'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
@@ -21,7 +22,7 @@ import { modelSetup, type ModelSetup } from '@/model/setup/modelSetup'
 import { useModel } from '@/model/observable'
 import { type FailureAction, failureAction, failureErrorCode, failureHint, failureTitle, limitTime, type TurnFailure } from '@/model/chat/turnFailure'
 import { ErrorCodeLine } from '@/features/report/ErrorCodeLine'
-import { CardButton, CardSurface } from '@/features/thread/cards/Card'
+import { CardButton, CardNote, CardSurface, CardTitle } from '@/features/thread/cards/Card'
 import { NoticeLine } from '@/features/thread/FoldedLines'
 
 const symbols: Record<TurnFailure['reason']['kind'], LucideIcon> = {
@@ -60,25 +61,18 @@ export function TurnFailureCard({ gateway, thread, failure, contact }: { gateway
   const models = action ? modelPage(setup, action, contact) : null
   const hint = failureHint(failure, page !== null || models !== null)
   const code = failureErrorCode(failure)
-  const Icon = symbols[failure.reason.kind]
   return (
     <CardSurface label={title}>
-      <div className="flex items-start gap-2">
-        <h3 className="flex min-w-0 flex-1 items-start gap-2 text-[13.5px] font-semibold text-ink">
-          <Icon className="mt-0.5 size-4 shrink-0 text-needs-you-ink" aria-hidden="true" />
-          <span className="min-w-0">{title}</span>
-        </h3>
-        <button
-          type="button"
-          onClick={() => thread.dismissFailure()}
-          aria-label="Dismiss"
-          className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-secondary-ink outline-none hover:bg-ink/8 hover:text-ink focus-visible:ring-[3px] focus-visible:ring-ring/50"
-        >
-          <X className="size-3.5" aria-hidden="true" />
-        </button>
-      </div>
-      {detail && <p className="line-clamp-[8] text-[12.5px] text-secondary-ink select-text">{detail}</p>}
-      {hint && <p className="text-[13px] text-ink">{hint}</p>}
+      <CardTitle icon={symbols[failure.reason.kind]} trailing={<IconButton label="Dismiss" icon={X} look="plain" size={28} onClick={() => thread.dismissFailure()} />}>
+        {title}
+      </CardTitle>
+      {/* All of Hermes's words, scrolled when long. */}
+      {detail && (
+        <p dir={textDirection(detail)} className="max-h-40 overflow-y-auto text-[13px] leading-[1.45] text-secondary-ink select-text">
+          {detail}
+        </p>
+      )}
+      {hint && <p dir={textDirection(hint)} className="text-[14px] leading-[1.45] text-ink">{hint}</p>}
       <ActionRow thread={thread} action={action} contact={contact} page={page} models={models} online={gateway.linkState.kind === 'online'} carryOn={carryOn} />
       {code && <ErrorCodeLine code={code} />}
     </CardSurface>
@@ -115,8 +109,8 @@ function ActionRow({ action, ...props }: ActionProps & { action: FailureAction |
   const { thread } = props
   if (thread.retryAt !== null) {
     return (
-      <div className="flex items-center gap-2">
-        <span className="flex flex-1 items-center gap-1.5 text-[13px] text-secondary-ink">
+      <div className="flex flex-wrap items-center gap-2 pt-1">
+        <span role="status" className="flex flex-[1_1_9rem] items-center gap-1.5 text-[13px] text-secondary-ink">
           <Clock className="size-3.5 shrink-0" aria-hidden="true" />
           Trying again at {limitTime(thread.retryAt)}
         </span>
@@ -130,15 +124,11 @@ function ActionRow({ action, ...props }: ActionProps & { action: FailureAction |
   // The Model page opens whatever the chat's state.
   const unavailable = props.models === null ? thread.failureActionUnavailable : null
   const button = <ActionButton {...props} action={action} disabled={unavailable !== null} />
-  if (unavailable === null) return <div className="flex">{button}</div>
   return (
-    <div className="flex">
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <span tabIndex={0}>{button}</span>
-        </TooltipTrigger>
-        <TooltipContent>{unavailable}</TooltipContent>
-      </Tooltip>
+    <div className="flex flex-col items-start gap-2 pt-1">
+      {button}
+      {/* In words, not a tooltip: a phone has no pointer to hover with. */}
+      {unavailable !== null && <CardNote>{unavailable}</CardNote>}
     </div>
   )
 }

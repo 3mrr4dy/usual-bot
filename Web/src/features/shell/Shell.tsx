@@ -15,6 +15,7 @@ import { ChatArea, NoChat, panelSpecOf } from '@/features/shell/ChatArea'
 import { isAppleKeyboard } from '@/features/shell/keyboard'
 import { useIsPhone, useShellNavigation, useShellRoute } from '@/features/shell/navigation'
 import { ShellOverlays } from '@/features/shell/Overlays'
+import { PhoneStack } from '@/features/shell/PhoneStack'
 import { useRouteSync } from '@/features/shell/routeSync'
 import { parseRoute, routeContactId, routeGatewayId, routeHasPanel, type ShellRoute } from '@/features/shell/routes'
 import { ShellProvider, useShellState } from '@/features/shell/ShellContext'
@@ -144,26 +145,32 @@ function ShellFor({ app, gateway }: { app: AppModel; gateway: GatewayModel }) {
     sections.clearProblem()
   }, [sections, sectionProblem])
 
-  const chat = contactId ? (
-    <ChatArea gateway={gateway} contactId={contactId} panelWidth={panelWidth} setPanelWidth={(width) => spec && panels.setWidth(spec, width)} />
-  ) : null
+  const chatOf = (id: string) => (
+    <ChatArea gateway={gateway} contactId={id} panelWidth={panelWidth} setPanelWidth={(width) => spec && panels.setWidth(spec, width)} />
+  )
+  const chat = contactId ? chatOf(contactId) : null
+
+  // The phone's pushed page, by gateway: one from another gateway has nothing to slide away.
+  const chatPrefix = `chat ${gateway.id} `
+  const routinesKey = `routines ${gateway.id}`
+  const pushed = onGateway && contactId ? chatPrefix + contactId : routines ? routinesKey : null
+  const pushedPage = (key: string) => {
+    if (key === routinesKey) return <AllRoutinesPage gateway={gateway} isPhone />
+    if (!key.startsWith(chatPrefix)) return null
+    const id = key.slice(chatPrefix.length)
+    // A Bot just deleted goes at once, not as a page that says it's gone.
+    return key === pushed || gateway.contact(id) ? chatOf(id) : null
+  }
 
   return (
     <ShellProvider value={shell}>
       {isPhone ? (
-        <div className="relative h-full w-full overflow-hidden bg-window">
-          {chat && onGateway ? (
-            <div key={contactId} className="push-in absolute inset-0 flex">
-              {chat}
-            </div>
-          ) : routines ? (
-            <div key="routines" className="push-in absolute inset-0 flex">
-              {routines}
-            </div>
-          ) : (
-            <PhoneList gateway={gateway} watch={watch} selected={null} />
-          )}
-        </div>
+        <PhoneStack
+          open={pushed}
+          list={<PhoneList gateway={gateway} watch={watch} selected={null} />}
+          render={pushedPage}
+          onBack={() => (pushed === routinesKey ? navigation.closeRoutines() : navigation.closeChat())}
+        />
       ) : (
         <div className="flex h-full w-full overflow-hidden bg-window">
           <Sidebar app={app} gateway={gateway} watch={watch} size={size} selected={contactId} numbers={numbers} numberKey={numberKey} />

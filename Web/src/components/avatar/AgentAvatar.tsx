@@ -1,22 +1,21 @@
 /**
  * Port of UsualUI/Avatar/AgentAvatar.swift and AvatarArt.swift.
  *
- * A Bot's avatar: the picture it was given in the official app, or else its character on a soft
- * circle in its colour. The main Bot, Hermes, wears the app icon in place of a character. A working
+ * A Bot's avatar: the picture it was given in the official app, or else its glyph, a free-standing
+ * form in its colour with two eyes (`BotGlyph`). The main Bot, Hermes, has a form of its own. A working
  * Bot wears a green dot with a ring growing out of it, one that needs you an amber dot. Sizes are in
  * CSS pixels; the browser's zoom grows them.
  */
 import type { CSSProperties } from 'react'
-import { agentTint, avatarStyle } from '@/components/avatar/avatarStyle'
+import { BotGlyph } from '@/components/avatar/BotGlyph'
 import { useApp } from '@/model/react'
 import { useModel } from '@/model/observable'
 import { type Activity, type Contact, isMainBot } from '@/model/contact'
 import { cn } from '@/lib/utils'
-import hermesMark from '@artwork/hermes-mark.png'
 import './avatar.css'
 
 // The characters are plain PNGs in UsualUI's resources, shared with the Apple apps. Only their
-// addresses are bundled; each loads when an avatar shows it.
+// addresses are bundled; each loads when a starter Bot's picture is drawn from it.
 const art: Record<string, string> = Object.fromEntries(
   Object.entries(import.meta.glob<string>('@artwork/Avatars/avatar-*.png', { eager: true, query: '?url', import: 'default' })).flatMap(
     ([path, url]) => {
@@ -31,7 +30,7 @@ export function avatarArt(character: string): string | undefined {
   return art[character]
 }
 
-/** A Bot's own picture on the gateway in use, as a data URL, or `null` to draw its character. */
+/** A Bot's own picture on the gateway in use, as a data URL, or `null` to draw its glyph. */
 export function useBotPicture(contactId: string): string | null {
   const app = useApp()
   const pictures = useModel(app.active?.pictures ?? null)
@@ -43,6 +42,7 @@ export function AgentAvatar({
   size = 44,
   showsStatus = true,
   picture,
+  cutOut = false,
   className
 }: {
   contact: Pick<Contact, 'id' | 'tint' | 'activity' | 'kind' | 'details'>
@@ -51,39 +51,24 @@ export function AgentAvatar({
   showsStatus?: boolean
   /** The Bot's own picture; left out, it's read from the gateway in use. */
   picture?: string | null
+  /** Parts it from the avatar under it, with an edge in the window's colour. */
+  cutOut?: boolean
   className?: string
 }) {
   const own = useBotPicture(contact.id)
   const shown = picture === undefined ? own : picture
-  const style = avatarStyle(contact.id)
-  const tint = agentTint(contact.id, contact.tint)
-  const main = isMainBot(contact as Contact)
   return (
     <span className={cn('relative inline-block shrink-0', className)} style={{ width: size, height: size }} aria-hidden="true">
-      <span
-        className="absolute inset-0 overflow-hidden rounded-full bg-pane"
-        style={!shown && !main ? { backgroundColor: `color-mix(in srgb, ${tint} 28%, var(--pane))` } : undefined}
-      >
-        {shown ? (
-          <img src={shown} alt="" draggable={false} className="size-full object-cover" />
-        ) : main ? (
-          // The icon's framing (`scripts/make-app-icon.swift`): the drawing 104% wide on white, 3%
-          // right of centre, its bust running 6% off the bottom. The rim keeps the white disc round
-          // on a white list in light mode.
-          <span className="absolute inset-0 rounded-full border border-border bg-artwork-fill">
-            <img
-              src={hermesMark}
-              alt=""
-              draggable={false}
-              className="absolute inset-0 size-full"
-              style={{ transform: `translate(${0.03 * size}px, ${0.0626 * size}px) scale(1.04)` }}
-            />
+      {shown ? (
+        <>
+          {cutOut && <span className="absolute -inset-[2px] rounded-full bg-window" />}
+          <span className="absolute inset-0 overflow-hidden rounded-full bg-pane">
+            <img src={shown} alt="" draggable={false} className="size-full object-cover" />
           </span>
-        ) : avatarArt(style.character) ? (
-          // The art keeps a transparent margin; fill more of the circle with the character.
-          <img src={avatarArt(style.character)} alt="" draggable={false} className="size-full scale-[1.15] object-contain" />
-        ) : null}
-      </span>
+        </>
+      ) : (
+        <BotGlyph id={contact.id} tint={contact.tint} main={isMainBot(contact as Contact)} working={contact.activity === 'working'} cutOut={cutOut} />
+      )}
       {showsStatus && <StatusDot activity={contact.activity} avatar={size} />}
     </span>
   )
@@ -126,8 +111,7 @@ export function RoomAvatar({ members, size = 44, activity = 'idle' }: { members:
       )}
       {second && (
         <span className="absolute" style={{ left: offset, top: offset }}>
-          <span className="absolute -inset-[2px] rounded-full bg-window" />
-          <AgentAvatar contact={{ ...second, activity: 'idle' }} size={memberSize} />
+          <AgentAvatar contact={{ ...second, activity: 'idle' }} size={memberSize} cutOut />
           <StatusDot activity={activity} avatar={memberSize} />
         </span>
       )}

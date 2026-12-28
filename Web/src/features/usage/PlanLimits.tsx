@@ -4,14 +4,16 @@
  * Settings › Usage: how much of each subscription's limits is used, one section per login, when
  * the gateway reports any. Nothing shows for API keys, which have no such limits.
  *
- * Above the message box: a strip when the subscription a chat or room runs on is near a limit (90%
+ * Above the message box: a notice when the subscription a chat or room runs on is near a limit (90%
  * and up), or past it. The ✕ hides a warning until the next band (95%) or the limit resets; a
  * used-up limit stays, since replies won't come until then. The message box stays usable: Hermes's
  * numbers can be minutes old, and a fallback model may still answer.
  */
 import { OctagonX, TriangleAlert, X } from 'lucide-react'
 import { useEffect, useSyncExternalStore } from 'react'
+import { chipTarget, StatusChip } from '@/features/composer/ComposerBars'
 import { local } from '@/lib/storage'
+import { cn } from '@/lib/utils'
 import type { Contact } from '@/model/contact'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
 import { useModel } from '@/model/observable'
@@ -108,27 +110,43 @@ export function usePlanLimitShown(warning: PlanLimitWarning | null): boolean {
   return isUsedUp(warning.limit) || !String(keys).split('\n').includes(warning.dismissKey)
 }
 
-/** The strip itself, for a chat (`chatWarningText`) or a room (`roomWarningText`). */
+/**
+ * The notice itself, for a chat (`chatWarningText`) or a room (`roomWarningText`): a chip with the
+ * provider and how much is used while near the limit, and the whole sentence once it's used up.
+ */
 export function PlanLimitNotice({ warning, text }: { warning: PlanLimitWarning; text: string }) {
   const shown = usePlanLimitShown(warning)
-  const usedUp = isUsedUp(warning.limit)
   if (!shown) return null
-  const Icon = usedUp ? OctagonX : TriangleAlert
+  if (isUsedUp(warning.limit)) {
+    return (
+      <div role="status" data-notice-full="" className="flex items-start gap-2 rounded-[18px] border border-border bg-floating py-2 pr-3.5 pl-3.5 shadow-float">
+        <OctagonX className="mt-0.5 size-3.5 shrink-0 text-danger" aria-hidden="true" />
+        <p className="flex-1 text-[12.5px] text-ink">{text}</p>
+      </div>
+    )
+  }
   return (
-    <div className="flex items-start gap-2 rounded-[18px] border border-border bg-floating py-2 pr-2 pl-3.5 shadow-float" role="status">
-      <Icon className={`mt-0.5 size-3.5 shrink-0 ${usedUp ? 'text-danger' : 'text-needs-you-ink'}`} aria-hidden="true" />
-      <p className="flex-1 text-[12.5px] text-ink">{text}</p>
-      {!usedUp && (
-        <button
-          type="button"
-          aria-label="Hide this warning"
-          className="grid size-[22px] shrink-0 cursor-pointer place-items-center rounded-full text-secondary-ink outline-none hover:bg-selection focus-visible:ring-[3px] focus-visible:ring-ring/50"
-          onClick={() => dismiss(warning.dismissKey)}
-        >
-          <X className="size-3" aria-hidden="true" />
-        </button>
-      )}
-    </div>
+    <StatusChip
+      icon={TriangleAlert}
+      tint="text-needs-you-ink"
+      label={
+        <>
+          <span className="truncate">{warning.provider}</span>
+          {/* Rounded as the sentence rounds it. */}
+          <span className="shrink-0 text-secondary-ink tabular-nums">{Math.min(99, Math.floor(warning.limit.usedPercent))}% used</span>
+        </>
+      }
+      detail={text}
+    >
+      <button
+        type="button"
+        aria-label="Hide this warning"
+        className={cn('grid size-[26px] shrink-0 cursor-pointer place-items-center rounded-full text-secondary-ink transition-colors hover:bg-selection hover:text-ink motion-reduce:transition-none', chipTarget)}
+        onClick={() => dismiss(warning.dismissKey)}
+      >
+        <X className="size-3" aria-hidden="true" />
+      </button>
+    </StatusChip>
   )
 }
 

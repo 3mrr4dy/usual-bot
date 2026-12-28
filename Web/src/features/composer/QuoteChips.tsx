@@ -25,7 +25,7 @@ function ChipButton({ label, onClick }: { label: string; onClick: () => void }) 
           type="button"
           aria-label={label}
           onClick={onClick}
-          className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-full text-secondary-ink outline-none hover:bg-ink/8 hover:text-ink focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          className="composer-press grid size-6 shrink-0 cursor-pointer place-items-center rounded-full text-secondary-ink outline-none hover:bg-ink/8 hover:text-ink focus-visible:ring-[3px] focus-visible:ring-ring/50"
         >
           <X className="size-3" strokeWidth={2.5} aria-hidden="true" />
         </button>
@@ -179,7 +179,7 @@ export function ReplyField({ excerpt, note, onNote, onSubmit }: { excerpt: strin
               type="button"
               aria-label="Add Reply"
               onClick={onSubmit}
-              className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-full text-secondary-ink outline-none hover:bg-ink/8 hover:text-ink focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              className="composer-press grid size-6 shrink-0 cursor-pointer place-items-center rounded-full text-secondary-ink outline-none hover:bg-ink/8 hover:text-ink focus-visible:ring-[3px] focus-visible:ring-ring/50"
             >
               <CornerDownLeft className="size-3.5" aria-hidden="true" />
             </button>

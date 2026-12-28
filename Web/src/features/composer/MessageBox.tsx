@@ -21,6 +21,7 @@ import { pastesGoAsText, puttingBack, useLongPaste, withPastes } from '@/feature
 import { addScreenSnapshot, canSnapshotScreen } from '@/features/composer/screenSnapshot'
 import { SendButtons, sendButtonKind } from '@/features/composer/ComposerButtons'
 import { type ApprovalKeys, approvalKeyChoice } from '@/features/composer/approvalKeys'
+import { fitField, useCapsule } from '@/features/composer/capsule'
 import { useFieldDirection } from '@/features/composer/composerBidi'
 import { boxKeyDecision, usesTouch } from '@/features/composer/keys'
 import { QuoteChips, ReplyChip } from '@/features/composer/QuoteChips'
@@ -35,6 +36,7 @@ import type { Attachment } from '@/model/chat/attachment'
 import type { SlashCommand } from '@/model/chat/slashCommand'
 import type { DraftQuote } from '@/model/drafts'
 import { useGateway } from '@/model/react'
+import '@/features/composer/composer.css'
 
 /** What a message box needs to send files with a message. Rooms have none: they take text only. */
 export interface AttachmentSending {
@@ -100,13 +102,13 @@ export interface MessageBoxProps {
 const maxLines = 8
 
 /**
- * The dictation controls in the box's own look: the mic is a bare icon on the Mac and a grey disc on
+ * The dictation controls in the box's own look: the mic is a grey disc, edged on the Mac (`composer.css`) and plain on
  * a phone, the box's size, rather than a floating button; while it listens it stays filled.
  */
 function dictationLook(phone: boolean): string {
   return phone
     ? '[&_button]:size-[34px] [&_button]:shadow-none [&_button:not([aria-pressed=true])]:bg-ink/8'
-    : '[&_button]:size-7 [&_button]:shadow-none [&_button:not([aria-pressed=true])]:bg-transparent [&_button:not([aria-pressed=true])]:text-secondary-ink [&_button:not([aria-pressed=true]):hover]:bg-ink/8 [&_button:not([aria-pressed=true]):hover]:text-ink'
+    : '[&_button]:size-7 [&_button]:shadow-none [&_button:not([aria-pressed=true])]:text-secondary-ink [&_button:not([aria-pressed=true]):hover]:text-ink'
 }
 
 /** The Return that opens Saved Prompts, still held, mustn't choose a prompt there: its repeats stop here until a key goes up or another down. */
@@ -127,6 +129,8 @@ function ignoreHeldReturn() {
 export function MessageBox(props: MessageBoxProps) {
   const { text, onText, attaching, quotes, editing, phone } = props
   const field = useRef<HTMLTextAreaElement>(null)
+  const box = useRef<HTMLDivElement>(null)
+  const surface = useRef<HTMLDivElement>(null)
   const direction = useFieldDirection(text)
   const listId = useId()
   const commandReturn = useCommandReturn()
@@ -158,8 +162,9 @@ export function MessageBox(props: MessageBoxProps) {
   const fontSize = phone ? 17 : 15
   const lineHeight = phone ? 24 : 22
   const buttonSize = phone ? 34 : 28
-  // Wide: 8 around the buttons, so one line is 44 px, roomier than the header's (PR #178).
-  const inset = phone ? 6 : 8
+  // Wide: 8 around the buttons with the box's 1 px edge, so one line is 44 px, roomier than the header's (PR #178).
+  const inset = phone ? 6 : 7
+  const cornerRadius = buttonSize / 2 + (phone ? inset : inset + 1)
   const fieldPadding = phone ? 5 : 3
   const voiceNotes = useVoiceNoteRecorder(props.conversation, props.gatewayId, props.transcriptionContactId)
   const recordingNote = voiceNotes.recorder.isRecording
@@ -218,22 +223,29 @@ export function MessageBox(props: MessageBoxProps) {
   })
 
   // Grows with the text, up to eight lines; on a wide page, wrapping opens the box.
+  const fit = () => {
+    if (!field.current) return
+    const full = fitField(field.current, box.current, maxLines * lineHeight + fieldPadding * 2)
+    if (text === '') setWrapped(false)
+    else if (full > lineHeight + fieldPadding * 2 + 4) setWrapped(true)
+  }
+  useCapsule({ box, surface, field }, { conversation: promptsKey, lineHeight, padding: fieldPadding, refit: fit })
   useLayoutEffect(() => {
     const element = field.current
     if (!element) return
-    element.style.height = 'auto'
-    const full = element.scrollHeight
-    element.style.height = `${Math.min(full, maxLines * lineHeight + fieldPadding * 2)}px`
-    if (text === '') setWrapped(false)
-    else if (full > lineHeight + fieldPadding * 2 + 4) setWrapped(true)
+    fit()
     if (cursorToEnd.current) {
       cursorToEnd.current = false
       element.setSelectionRange(text.length, text.length)
+      // Setting the cursor doesn't bring it into view past eight lines.
+      element.scrollTop = element.scrollHeight
     }
     if (cursorAt.current !== null) {
       element.setSelectionRange(cursorAt.current, cursorAt.current)
       cursorAt.current = null
     }
+    // `fit` reads only what's listed here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text, lineHeight, fieldPadding, expanded])
 
   const shownMenuText = menuText(text)
@@ -444,147 +456,154 @@ export function MessageBox(props: MessageBoxProps) {
   return (
     <div className="flex flex-col gap-2">
       {menu.length > 0 && <SuggestionMenu id={listId} items={menu} highlighted={shownHighlight} highlight={setHighlighted} pick={pick} />}
-      <div
-        className="flex flex-col gap-1 border border-border bg-floating shadow-float"
-        style={{ padding: inset, borderRadius: buttonSize / 2 + inset }}
-        // Anywhere in the box that isn't a button puts the cursor in the text.
-        onMouseDown={(event) => {
-          if (event.target === event.currentTarget) {
-            event.preventDefault()
-            focus()
-          }
-        }}
-      >
-        {quotes.length > 0 && <QuoteChips quotes={quotes} onChange={props.onQuotes} focusBox={focus} />}
-        {editing && <ReplyChip text={editing.label} cancelLabel="Stop editing" onCancel={() => (editing.stop(), focus())} />}
-        {attaching && hasAttachments && (
-          <>
-            <AttachmentChips
-              attachments={attaching.attachments}
-              onRemove={attaching.remove}
-              voiceNotes={voiceNotes.recorder}
-              onReplace={editing ? null : attaching.update}
-              pastes={{
-                save: (file, words) => {
-                  longPaste.forgetUndo()
-                  if (words === '') attaching.remove(file)
-                  else attaching.update({ ...file, data: new Blob([words], { type: 'text/plain' }) })
-                },
-                putBack: (file, words) => {
-                  longPaste.forgetUndo()
-                  attaching.remove(file)
-                  replaceText(puttingBack(latest.current.text, words))
-                  focus()
-                }
-              }}
-            />
-            {props.isRunning && !pastesAsText && (
-              // Files can't join a running reply: they wait in the queue with the message, or, with no queue, for the reply to end.
-              <p className="px-2 text-[12px] text-secondary-ink">
-                {props.queue ? 'These wait in the queue with your message, and go when the reply ends.' : 'Files go once the reply ends. Stop it to send them now.'}
-              </p>
-            )}
-          </>
-        )}
+      <div className={cn('composer-box relative', !phone && 'composer-wide')}>
+        <div ref={surface} aria-hidden="true" className="composer-capsule" style={{ borderRadius: cornerRadius }} />
         <div
-          className="grid items-end gap-x-2 gap-y-1"
-          style={
-            expanded
-              ? {
-                  gridTemplateColumns: 'auto 1fr auto',
-                  gridTemplateAreas: dictating ? '"text text text" "trail trail trail"' : recordingNote ? '"text text text" "lead note trail"' : '"text text text" "lead . trail"'
-                }
-              : { gridTemplateColumns: hasLead ? 'auto 1fr auto' : '1fr auto', gridTemplateAreas: hasLead ? '"lead text trail"' : '"text trail"' }
-          }
+          ref={box}
+          // The clear border keeps what's inside clear of the capsule's.
+          className="relative flex flex-col gap-1 border border-transparent"
+          style={{ padding: inset }}
+          // Anywhere in the box that isn't a button puts the cursor in the text.
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              event.preventDefault()
+              focus()
+            }
+          }}
         >
-          {hasLead && (
-            <div style={{ gridArea: 'lead' }}>
-              {recordingNote ? (
-                <VoiceNoteCancelButton recorder={voiceNotes.recorder} phone={phone} size={buttonSize} done={focus} />
-              ) : (
-                <AttachButton
+          {quotes.length > 0 && <QuoteChips quotes={quotes} onChange={props.onQuotes} focusBox={focus} />}
+          {editing && <ReplyChip text={editing.label} cancelLabel="Stop editing" onCancel={() => (editing.stop(), focus())} />}
+          {attaching && hasAttachments && (
+            <>
+              <AttachmentChips
+                attachments={attaching.attachments}
+                onRemove={attaching.remove}
+                voiceNotes={voiceNotes.recorder}
+                onReplace={editing ? null : attaching.update}
+                pastes={{
+                  save: (file, words) => {
+                    longPaste.forgetUndo()
+                    if (words === '') attaching.remove(file)
+                    else attaching.update({ ...file, data: new Blob([words], { type: 'text/plain' }) })
+                  },
+                  putBack: (file, words) => {
+                    longPaste.forgetUndo()
+                    attaching.remove(file)
+                    replaceText(puttingBack(latest.current.text, words))
+                    focus()
+                  }
+                }}
+              />
+              {props.isRunning && !pastesAsText && (
+                // Files can't join a running reply: they wait in the queue with the message, or, with no queue, for the reply to end.
+                <p className="px-2 text-[12px] text-secondary-ink">
+                  {props.queue ? 'These wait in the queue with your message, and go when the reply ends.' : 'Files go once the reply ends. Stop it to send them now.'}
+                </p>
+              )}
+            </>
+          )}
+          <div
+            className="grid items-end gap-x-2 gap-y-1"
+            style={
+              expanded
+                ? {
+                    gridTemplateColumns: 'auto 1fr auto',
+                    gridTemplateAreas: dictating ? '"text text text" "trail trail trail"' : recordingNote ? '"text text text" "lead note trail"' : '"text text text" "lead . trail"'
+                  }
+                : { gridTemplateColumns: hasLead ? 'auto 1fr auto' : '1fr auto', gridTemplateAreas: hasLead ? '"lead text trail"' : '"text trail"' }
+            }
+          >
+            {hasLead && (
+              <div style={{ gridArea: 'lead' }}>
+                {recordingNote ? (
+                  <VoiceNoteCancelButton recorder={voiceNotes.recorder} phone={phone} size={buttonSize} done={focus} />
+                ) : (
+                  <AttachButton
+                    phone={phone}
+                    size={buttonSize}
+                    onAdd={attaching?.add ?? null}
+                    onVoiceNote={
+                      attaching?.takesVoiceNotes && !props.inCall && !editing && !VoiceNoteRecorder.hasNote(attaching.attachments)
+                        ? () => voiceNotes.start((files) => latest.current.attaching?.add(files))
+                        : null
+                    }
+                    onScreen={attaching && !phone && !editing && canSnapshotScreen() ? () => addScreenSnapshot(attaching.attachments, (files) => latest.current.attaching?.add(files), focus) : null}
+                    onSavedPrompts={gateway ? openPrompts : null}
+                  />
+                )}
+              </div>
+            )}
+            {recordingNote && (
+              // How long and how loud, between the ✕ and Stop.
+              <div className="flex min-w-0 self-center" style={{ gridArea: 'note' }}>
+                <VoiceNoteLevels recorder={voiceNotes.recorder} />
+              </div>
+            )}
+            <textarea
+              ref={field}
+              {...direction}
+              rows={1}
+              value={text}
+              data-typing-target=""
+              placeholder={placeholder}
+              aria-label={placeholder}
+              aria-keyshortcuts={commandReturn ? (apple ? 'Meta+Enter' : 'Control+Enter') : 'Enter'}
+              role={menu.length > 0 ? 'combobox' : undefined}
+              aria-expanded={menu.length > 0 ? true : undefined}
+              aria-controls={menu.length > 0 ? listId : undefined}
+              aria-autocomplete={menu.length > 0 ? 'list' : undefined}
+              aria-activedescendant={menu.length > 0 ? suggestionOptionId(listId, shownHighlight) : undefined}
+              onChange={(event) => {
+                longPaste.forgetUndo()
+                onText(event.target.value)
+              }}
+              onPaste={longPaste.onPaste}
+              onKeyDown={onKeyDown}
+              onFocus={() => setFocused(true)}
+              onBlur={(event) => {
+                setFocused(false)
+                leftAt.current = { text: event.target.value, at: event.target.selectionEnd }
+              }}
+              className={cn('thin-scroll min-w-0 resize-none bg-transparent text-ink outline-none placeholder:text-secondary-ink', expanded ? 'px-2' : hasLead ? 'pr-1' : 'pl-3')}
+              style={{ gridArea: 'text', fontSize, lineHeight: `${lineHeight}px`, paddingTop: fieldPadding, paddingBottom: fieldPadding }}
+            />
+            <div className={cn('flex items-center gap-1.5', dictating && 'min-w-0')} style={{ gridArea: 'trail', justifySelf: dictating ? 'stretch' : 'end' }}>
+              {recordingNote && <VoiceNoteStopButton recorder={voiceNotes.recorder} phone={phone} size={buttonSize} done={focus} />}
+              {!props.inCall && !recordingNote && (
+                <div className={cn('composer-dictation flex min-w-0 items-center', dictationLook(phone), dictating && 'flex-1 [&>[data-slot=dictation]]:flex-1')}>
+                  <DictationButton
+                    gatewayId={props.gatewayId}
+                    contactId={props.transcriptionContactId}
+                    text={text}
+                    onChange={onText}
+                    onText={onText}
+                    onActiveChange={setDictating}
+                  />
+                </div>
+              )}
+              {!recordingNote && (
+                <SendButtons
+                  // Another chat's button comes as it is, without the change.
+                  key={props.conversation}
+                  kind={kind}
+                  accent={props.accent}
                   phone={phone}
                   size={buttonSize}
-                  onAdd={attaching?.add ?? null}
-                  onVoiceNote={
-                    attaching?.takesVoiceNotes && !props.inCall && !editing && !VoiceNoteRecorder.hasNote(attaching.attachments)
-                      ? () => voiceNotes.start((files) => latest.current.attaching?.add(files))
-                      : null
-                  }
-                  onScreen={attaching && !phone && !editing && canSnapshotScreen() ? () => addScreenSnapshot(attaching.attachments, (files) => latest.current.attaching?.add(files), focus) : null}
-                  onSavedPrompts={gateway ? openPrompts : null}
+                  canSubmit={canSubmit}
+                  cantSend={dictating ? 'Wait for your words to arrive.' : props.cantSend}
+                  stopLabel={props.stopLabel}
+                  stopTip={`${props.stopLabel} (${apple ? '⌘.' : 'Ctrl+.'})`}
+                  queueTip={`Send when this reply ends (${apple ? '⌥↵' : 'Alt+Enter'})`}
+                  onStop={props.stop}
+                  onCall={() => props.startCall?.()}
+                  onSend={() => submit()}
+                  onQueue={() => submit(true)}
                 />
               )}
             </div>
-          )}
-          {recordingNote && (
-            // How long and how loud, between the ✕ and Stop.
-            <div className="flex min-w-0 self-center" style={{ gridArea: 'note' }}>
-              <VoiceNoteLevels recorder={voiceNotes.recorder} />
-            </div>
-          )}
-          <textarea
-            ref={field}
-            {...direction}
-            rows={1}
-            value={text}
-            data-typing-target=""
-            placeholder={placeholder}
-            aria-label={placeholder}
-            aria-keyshortcuts={commandReturn ? (apple ? 'Meta+Enter' : 'Control+Enter') : 'Enter'}
-            role={menu.length > 0 ? 'combobox' : undefined}
-            aria-expanded={menu.length > 0 ? true : undefined}
-            aria-controls={menu.length > 0 ? listId : undefined}
-            aria-autocomplete={menu.length > 0 ? 'list' : undefined}
-            aria-activedescendant={menu.length > 0 ? suggestionOptionId(listId, shownHighlight) : undefined}
-            onChange={(event) => {
-              longPaste.forgetUndo()
-              onText(event.target.value)
-            }}
-            onPaste={longPaste.onPaste}
-            onKeyDown={onKeyDown}
-            onFocus={() => setFocused(true)}
-            onBlur={(event) => {
-              setFocused(false)
-              leftAt.current = { text: event.target.value, at: event.target.selectionEnd }
-            }}
-            className={cn('thin-scroll min-w-0 resize-none bg-transparent text-ink outline-none placeholder:text-secondary-ink', expanded ? 'px-2' : hasLead ? 'pr-1' : 'pl-3')}
-            style={{ gridArea: 'text', fontSize, lineHeight: `${lineHeight}px`, paddingTop: fieldPadding, paddingBottom: fieldPadding }}
-          />
-          <div className={cn('flex items-center gap-1.5', dictating && 'min-w-0')} style={{ gridArea: 'trail', justifySelf: dictating ? 'stretch' : 'end' }}>
-            {recordingNote && <VoiceNoteStopButton recorder={voiceNotes.recorder} phone={phone} size={buttonSize} done={focus} />}
-            {!props.inCall && !recordingNote && (
-              <div className={cn('flex min-w-0 items-center', dictationLook(phone), dictating && 'flex-1 [&>[data-slot=dictation]]:flex-1')}>
-                <DictationButton
-                  gatewayId={props.gatewayId}
-                  contactId={props.transcriptionContactId}
-                  text={text}
-                  onChange={onText}
-                  onText={onText}
-                  onActiveChange={setDictating}
-                />
-              </div>
-            )}
-            {!recordingNote && (
-              <SendButtons
-                kind={kind}
-                accent={props.accent}
-                phone={phone}
-                size={buttonSize}
-                canSubmit={canSubmit}
-                cantSend={dictating ? 'Wait for your words to arrive.' : props.cantSend}
-                stopLabel={props.stopLabel}
-                stopTip={`${props.stopLabel} (${apple ? '⌘.' : 'Ctrl+.'})`}
-                queueTip={`Send when this reply ends (${apple ? '⌥↵' : 'Alt+Enter'})`}
-                onStop={props.stop}
-                onCall={() => props.startCall?.()}
-                onSend={() => submit()}
-                onQueue={() => submit(true)}
-              />
-            )}
           </div>
+          <VoiceNoteProblem recorder={voiceNotes.recorder} />
         </div>
-        <VoiceNoteProblem recorder={voiceNotes.recorder} />
       </div>
       {gateway && (
         <Snippets

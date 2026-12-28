@@ -1,0 +1,77 @@
+/* The quiet lines between messages (FoldedLines.tsx): what a Bot is doing, its steps, to-dos and helpers. */
+
+/* The rail hangs from the middle of the line's icon, or of the working avatar when the line has one. */
+.activity-rows {
+  margin-inline-start: 7px;
+  border-inline-start: 1px solid color-mix(in srgb, var(--secondary-ink) 30%, transparent);
+}
+
+.activity-line:has(> .activity-head .working-row) > .activity-rows {
+  margin-inline-start: 20px;
+}
+
+/* A line cut short reads whole once it's open, and always when it can't open. */
+.activity-line[data-whole='true'] > .activity-head .truncate,
+.working-row > .truncate {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.activity-line[data-whole='false'] > .activity-head .working-row > .truncate {
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.activity-chevron:dir(rtl) {
+  transform: scaleX(-1);
+}
+
+.activity-line[data-open='true'] > .activity-head .activity-chevron {
+  transform: rotate(90deg);
+}
+
+.activity-progress > span {
+  transform-origin: left;
+}
+
+.activity-progress:dir(rtl) > span {
+  transform-origin: right;
+}
+
+/* Each of these plays once, when something opens, arrives or moves on. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes activity-in {
+    from {
+      opacity: 0;
+      transform: translateY(-3px);
+    }
+  }
+
+  @keyframes activity-words-in {
+    from {
+      opacity: 0.35;
+    }
+  }
+
+  .activity-rows,
+  .activity-step[data-state='running'] {
+    animation: activity-in 0.18s cubic-bezier(0.25, 1, 0.5, 1) backwards;
+  }
+
+  .activity-words {
+    animation: activity-words-in 0.2s ease-out;
+  }
+
+  .activity-step {
+    transition: background-color 0.2s ease-out;
+  }
+
+  .activity-chevron {
+    transition: transform 0.18s cubic-bezier(0.25, 1, 0.5, 1);
+  }
+
+  .activity-progress > span {
+    transition: transform 0.3s cubic-bezier(0.25, 1, 0.5, 1);
+  }
+}

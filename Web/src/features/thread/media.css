@@ -1,0 +1,45 @@
+/*
+ * Pictures a reply delivers one after another sit side by side, each in its own shape and all of a
+ * row the same height: a picture's share of the row is its aspect ratio (`--ratio`, Media.tsx).
+ * The reply's column turns into wrapping rows only when it has such a run; everything else in it
+ * still takes a whole row.
+ */
+.flex-col:has(> .reply-image + .reply-image) {
+  --row-least: 72px;
+  --row-most: 260px;
+  flex-flow: row wrap;
+  align-items: flex-start;
+  gap: 6px;
+}
+/* Three or more wrap to another row before they get small. */
+.flex-col:has(> .reply-image + .reply-image + .reply-image) {
+  --row-least: 112px;
+}
+.flex-col:has(> .reply-image + .reply-image) > * {
+  flex: 0 0 100%;
+  min-width: 0;
+}
+.flex-col:has(> .reply-image + .reply-image) > .reply-image {
+  /* Over 1 in all even for two tall pictures, so the row fills. */
+  flex: calc(var(--ratio) * 100) 1 calc(var(--ratio) * var(--row-least));
+  width: calc(var(--ratio) * var(--row-most)) !important;
+  max-width: min(100%, calc(var(--ratio) * var(--row-most)));
+}
+/* Narrower than the row, these still keep it to themselves. */
+.flex-col:has(> .reply-image + .reply-image) > .reply-media {
+  margin-inline-end: max(0px, 100% - var(--media-width));
+}
+
+@keyframes reply-image-in {
+  from {
+    opacity: 0;
+  }
+}
+.reply-image img {
+  animation: reply-image-in 180ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .reply-image img {
+    animation: none;
+  }
+}

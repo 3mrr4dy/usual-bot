@@ -6,6 +6,7 @@
  */
 import { LoaderCircle, type LucideIcon } from 'lucide-react'
 import { type ReactNode, useId, useState } from 'react'
+import '@/components/ui/sheets.css'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -13,7 +14,7 @@ import { cn } from '@/lib/utils'
 
 /** A page of the profile: its cards, one under another. */
 export function ProfileForm({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn('flex flex-col gap-5 px-4 pt-2 pb-8', className)}>{children}</div>
+  return <div className={cn('flex flex-col gap-5 px-4 pt-2 pb-[calc(2rem+env(safe-area-inset-bottom))]', className)}>{children}</div>
 }
 
 /** A card of rows under a title, with a note below. */
@@ -38,7 +39,7 @@ export function ProfileSection({
       {(title || action) && (
         <div className="flex min-h-7 items-center gap-2 px-1">
           {title && (
-            <h3 id={id} className="flex-1 text-[13px] font-normal text-secondary-ink">
+            <h3 id={id} className="min-w-0 flex-1 text-[13px] leading-snug font-normal text-secondary-ink">
               {title}
             </h3>
           )}
@@ -88,7 +89,9 @@ export function ProfileNote({ children, tone = 'secondary' }: { children: ReactN
 export function ProfileLoading({ label = 'Loading…' }: { label?: string }) {
   return (
     <div className="flex justify-center px-3.5 py-3" role="status" aria-label={label}>
-      <LoaderCircle className="size-4 animate-spin text-secondary-ink" aria-hidden="true" />
+      <span className="ui-busy">
+        <LoaderCircle className="size-4 animate-spin text-secondary-ink" aria-hidden="true" />
+      </span>
     </div>
   )
 }
@@ -98,13 +101,19 @@ export function ProfileFailure({ message, retry }: { message: string; retry: () 
   const [trying, setTrying] = useState(false)
   return (
     <div className="flex flex-col items-start gap-2 px-3.5 py-3">
-      <p className="text-[13.5px] text-secondary-ink">{message}</p>
+      <p role="alert" className="text-[13.5px] leading-snug text-secondary-ink [overflow-wrap:anywhere]">
+        {message}
+      </p>
       <Button
         type="button"
         variant="outline"
         size="sm"
-        disabled={trying}
+        // Not `disabled`, which would drop keyboard focus.
+        aria-disabled={trying}
+        aria-busy={trying}
+        className="aria-disabled:cursor-default aria-disabled:opacity-60"
         onClick={async () => {
+          if (trying) return
           setTrying(true)
           try {
             await retry()

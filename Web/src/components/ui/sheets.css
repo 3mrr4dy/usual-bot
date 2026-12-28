@@ -1,0 +1,47 @@
+/*
+ * Sheets: the forms in SheetForm and the panels in sheet.tsx. Outside Tailwind's layers, as
+ * surfaces.css is, so these win over DialogContent's own placing. `--visible-*` come from
+ * VisibleArea while a phone's keyboard is up.
+ */
+.ui-sheet-form {
+  --sheet-margin: max(1rem, env(safe-area-inset-top), env(safe-area-inset-bottom));
+
+  top: calc(var(--visible-top, 0px) + var(--visible-height, 100dvh) / 2);
+  max-height: min(640px, calc(var(--visible-height, 100dvh) - 2 * var(--sheet-margin)));
+}
+
+.ui-side-sheet {
+  max-height: var(--visible-height, 100dvh);
+}
+
+.ui-side-sheet:is([data-side='left'], [data-side='right'], [data-side='top']) {
+  top: var(--visible-top, 0px);
+  padding-top: env(safe-area-inset-top);
+}
+
+.ui-side-sheet:is([data-side='left'], [data-side='right'], [data-side='bottom']) {
+  bottom: var(--visible-bottom, 0px);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+@media (pointer: coarse) {
+  /* Smaller text makes iOS zoom the page when a field is tapped. */
+  .ui-sheet-form :is(input, textarea, select) {
+    font-size: 16px;
+  }
+
+  .ui-sheet-footer [data-slot='button'] {
+    min-height: 44px;
+  }
+}
+
+/* Work that ends at once shouldn't flash a spinner. The words are still there for screen readers. */
+@keyframes ui-busy-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.ui-busy {
+  animation: ui-busy-in 120ms ease-out 180ms backwards;
+}

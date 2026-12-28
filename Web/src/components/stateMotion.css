@@ -1,0 +1,13 @@
+/* A state arriving in the page (an empty chat's start, a connection notice, an unsent message's line): a short rise, once. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes usual-state-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+
+  .state-in {
+    animation: usual-state-in 0.2s cubic-bezier(0.25, 1, 0.5, 1) backwards;
+  }
+}

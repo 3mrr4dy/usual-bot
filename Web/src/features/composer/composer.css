@@ -1,0 +1,142 @@
+/*
+ * The message box's own look and motion (MessageBox.swift, ComposerGlass.swift), without the glass:
+ * a solid capsule with a lit upper edge. Colours only through the tokens in src/styles.css.
+ */
+
+.composer-box {
+  --composer-edge: var(--border);
+  --composer-ground: var(--floating);
+}
+/* The Mac's compact box in dark: #202020 with a #464646 hairline. */
+.dark .composer-wide {
+  --composer-edge: color-mix(in srgb, var(--ink) 18.3%, var(--bubble));
+  --composer-ground: var(--bubble);
+}
+@media (prefers-contrast: more) {
+  .dark .composer-wide {
+    --composer-edge: var(--border);
+  }
+}
+
+/* + and the mic sit in discs of their own on a wide page: #303030 in dark, with a clear light edge. */
+.composer-wide .composer-disc,
+.composer-wide .composer-dictation button:not([aria-pressed='true']) {
+  border: 1px solid color-mix(in srgb, var(--ink) 10%, transparent);
+  background-color: color-mix(in srgb, var(--ink) 7.7%, var(--composer-ground));
+}
+@media (hover: hover) {
+  .composer-wide .composer-disc:hover:not(:disabled),
+  .composer-wide .composer-dictation button:hover:not(:disabled, [aria-pressed='true']) {
+    background-color: color-mix(in srgb, var(--ink) 13%, var(--composer-ground));
+  }
+}
+.composer-wide .composer-dictation button[aria-pressed='false'] > svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* Drawn apart from what's in the box, so its edge can ease while the page is laid out once (`capsule.ts`). */
+.composer-capsule {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border: 1px solid var(--composer-edge);
+  background: var(--composer-ground);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--on-color) 6%, transparent),
+    inset 0 -1px 0 color-mix(in srgb, var(--ink) 2%, transparent),
+    var(--shadow-float);
+  transition: border-color 0.15s ease-out;
+}
+@media (hover: hover) {
+  .composer-box:hover > .composer-capsule {
+    border-color: color-mix(in srgb, var(--ink) 7%, var(--composer-edge));
+  }
+}
+.composer-box:has(textarea:focus) > .composer-capsule {
+  border-color: color-mix(in srgb, var(--ink) 12%, var(--composer-edge));
+}
+
+/* A pressed button gives a little (RoundButton: 0.86 in 0.15 s). */
+.composer-press,
+.composer-dictation button {
+  transition:
+    transform 0.15s cubic-bezier(0.2, 0, 0, 1),
+    background-color 0.15s ease-out,
+    color 0.15s ease-out,
+    opacity 0.15s ease-out,
+    filter 0.15s ease-out;
+}
+.composer-press:active:not(:disabled, [aria-disabled='true']),
+.composer-dictation button:active:not(:disabled) {
+  transform: scale(0.86);
+}
+
+/*
+ * Stop, the call and Send taking each other's place (`mainEntrance`). Only what differs moves: between
+ * two filled buttons the disc stays and the icon changes. The new one takes clicks from the start.
+ */
+@keyframes composer-glyph {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+@keyframes composer-fill {
+  from {
+    background-color: transparent;
+  }
+}
+@keyframes composer-unfill {
+  from {
+    background-color: var(--composer-fill);
+  }
+}
+@keyframes composer-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+.composer-enter-glyph > svg,
+.composer-enter-fill > svg,
+.composer-enter-unfill > svg {
+  animation: composer-glyph 0.16s cubic-bezier(0.2, 0, 0, 1);
+}
+.composer-enter-fill {
+  animation: composer-fill 0.16s ease-out;
+}
+.composer-enter-unfill {
+  animation: composer-unfill 0.16s ease-out;
+}
+.composer-enter-pop {
+  animation: composer-pop 0.16s cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* The suggestions settle just above the box as they open; typing on only changes the rows. */
+@keyframes composer-menu {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.composer-menu {
+  animation: composer-menu 0.12s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .composer-capsule,
+  .composer-press,
+  .composer-dictation button {
+    transition: none;
+  }
+  .composer-press:active:not(:disabled, [aria-disabled='true']),
+  .composer-dictation button:active:not(:disabled) {
+    transform: none;
+  }
+  .composer-menu,
+  [class*='composer-enter-'],
+  [class*='composer-enter-'] > svg:not(.animate-spin) {
+    animation: none;
+  }
+}

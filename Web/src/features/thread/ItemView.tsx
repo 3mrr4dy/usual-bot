@@ -29,6 +29,7 @@ import { MessageBody, PlainText } from '@/features/thread/MessageText'
 import { MessageRow } from '@/features/thread/MessageRow'
 import { LinkPreviewRow } from '@/features/thread/LinkPreviewRow'
 import { SourcesRow } from '@/features/thread/SourcesRow'
+import { bubbleCorners } from '@/features/thread/bubbleGroups'
 import { BotAnswerLine, BotAskLine, BotMessageLine, ResultLine } from '@/features/thread/ReportLines'
 import { isToolActivity, type WorkingWords } from '@/features/thread/transcriptRows'
 import { textDirection } from '@/lib/bidi'
@@ -70,8 +71,8 @@ export function AgentBubble({ joinsAbove = false, joinsBelow = false, found = fa
     <div
       // What a jump to this message outlines (`.found-row` in thread.css).
       data-found-bubble={found || undefined}
-      className="bot-side max-w-[min(var(--bubble-max),100%)] min-w-0 bg-bubble px-3 py-[9px] text-ink max-[699.98px]:px-3.5"
-      style={{ borderRadius: `${joinsAbove ? 6 : 18}px 18px 18px ${joinsBelow ? 6 : 18}px` }}
+      className="bubble-incoming bot-side max-w-[min(var(--bubble-max),100%)] min-w-0 bg-bubble px-3.5 py-2 text-ink"
+      style={{ borderRadius: bubbleCorners('left', { above: joinsAbove, below: joinsBelow }) }}
     >
       {children}
     </div>
@@ -84,13 +85,15 @@ export const ItemView = memo(function ItemView({ item, scope, agentName, joinsAb
   switch (content.kind) {
     case 'user':
       return (
-        <MessageRow item={item} text={messageParts(splitAttachments(content.text).text).flatMap((part) => (part.kind === 'text' ? [part.text] : [])).join('\n\n')} author="You" isMine readingKey={readingKey}>
-          <UserBubbleContent text={content.text} itemId={item.id} detects={!writing} said={item.date} />
-        </MessageRow>
+        <div className={cn(joinsAbove && '-mt-3')}>
+          <MessageRow item={item} text={messageParts(splitAttachments(content.text).text).flatMap((part) => (part.kind === 'text' ? [part.text] : [])).join('\n\n')} author="You" isMine readingKey={readingKey}>
+            <UserBubbleContent text={content.text} itemId={item.id} detects={!writing} said={item.date} joinsAbove={joinsAbove} joinsBelow={joinsBelow} />
+          </MessageRow>
+        </div>
       )
     case 'assistant':
       return (
-        <div className={cn(joinsAbove && '-mt-2')}>
+        <div className={cn(joinsAbove && '-mt-3')}>
           <MessageRow item={item} text={content.text} author={agentName} isMine={false} readsAloud readingKey={readingKey}>
             {/* Each at its own width, as the Mac's leading VStack, and never wider than the row. */}
             <div className="flex max-w-full min-w-0 flex-col items-start gap-2">
@@ -174,9 +177,8 @@ function BotAskRow({ item }: { item: TranscriptItem }) {
   return <BotAskLine ask={item.content.ask} waiting={waiting.has(item.content.ask.id)} />
 }
 
-/** Your message as wide as its text: attachments above the bubble, and inside it what it quotes, each quote with what you said to it. */
 /** Your message as wide as its text: attachments above the bubble, and inside it what it quotes. `itemId`: the message it is, for a quote in it to come back to; absent while it's being sent. */
-export function UserBubbleContent({ text, itemId = null, detects = false, said = null }: { text: string; itemId?: number | null; detects?: boolean; said?: number | null }) {
+export function UserBubbleContent({ text, itemId = null, detects = false, said = null, joinsAbove = false, joinsBelow = false }: { text: string; itemId?: number | null; detects?: boolean; said?: number | null; joinsAbove?: boolean; joinsBelow?: boolean }) {
   const finder = useChatFinder()
   const { text: withQuote, attachments } = splitAttachments(text)
   // A voice note's transcript rides at the end of the text; it shows under the note instead.
@@ -186,8 +188,10 @@ export function UserBubbleContent({ text, itemId = null, detects = false, said =
   const isPlayable = (ref: AttachmentRef) => ref.kind === 'file' && ['audio', 'video'].includes(fileKind(ref.path))
   const playable = attachments.filter(isPlayable)
   const tiles = attachments.filter((ref) => !isPlayable(ref))
+  // Attachments sit above the words, so the words' bubble doesn't meet the message before.
+  const corners = bubbleCorners('right', { above: joinsAbove && attachments.length === 0, below: joinsBelow })
   return (
-    <div data-found-bubble={itemId !== null || undefined} className="flex max-w-(--bubble-max) min-w-0 flex-col items-end gap-1.5 rounded-[18px]">
+    <div data-found-bubble={itemId !== null || undefined} className="flex max-w-(--bubble-max) min-w-0 flex-col items-end gap-1.5" style={{ borderRadius: corners }}>
       {playable.map((ref) => (
         <div key={ref.path} className="w-full max-w-[440px] rounded-[18px] bg-selection p-2.5">
           <MediaView path={ref.path} transcript={isVoiceNote(ref.path) ? (spoken.transcript ?? undefined) : undefined} voice={isVoiceNote(ref.path)} />
@@ -201,7 +205,7 @@ export function UserBubbleContent({ text, itemId = null, detects = false, said =
         </div>
       )}
       {parts.length > 0 && (
-        <div className="message-text flex min-w-0 flex-col gap-1.5 rounded-[18px] bg-user-bubble px-3 py-[9px] text-user-bubble-ink select-text max-[699.98px]:px-3.5" style={{ overflowWrap: 'anywhere' }}>
+        <div className="message-text flex min-w-0 flex-col gap-1.5 bg-user-bubble px-3.5 py-2 text-user-bubble-ink select-text" style={{ overflowWrap: 'anywhere', borderRadius: corners }}>
           {parts.map((part, index) =>
             part.kind === 'quote' ? (
               // In a chat or room it shows the message it came from, with a way back.
@@ -213,7 +217,7 @@ export function UserBubbleContent({ text, itemId = null, detects = false, said =
                   title="Show the quoted message"
                   onClick={() => finder.followQuote(part.text, itemId)}
                   className={cn(
-                    'line-clamp-2 cursor-pointer border-s-2 border-user-bubble-ink/35 ps-2 text-start text-[13px] text-user-bubble-ink/70 outline-none hover:text-user-bubble-ink focus-visible:ring-[3px] focus-visible:ring-ring/50',
+                    'line-clamp-2 cursor-pointer border-s-2 border-user-bubble-ink/50 ps-2 text-start text-[13px] text-user-bubble-ink outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50',
                     index > 0 && parts[index - 1].kind !== 'quote' && 'mt-1'
                   )}
                 >
@@ -221,7 +225,7 @@ export function UserBubbleContent({ text, itemId = null, detects = false, said =
                 </button>
               ) : (
                 // A little more room above a quote that follows your words.
-                <p key={index} dir={textDirection(part.text)} className={cn('line-clamp-2 border-s-2 border-user-bubble-ink/35 ps-2 text-[13px] text-user-bubble-ink/70', index > 0 && parts[index - 1].kind !== 'quote' && 'mt-1')}>
+                <p key={index} dir={textDirection(part.text)} className={cn('line-clamp-2 border-s-2 border-user-bubble-ink/50 ps-2 text-[13px] text-user-bubble-ink', index > 0 && parts[index - 1].kind !== 'quote' && 'mt-1')}>
                   {part.text}
                 </p>
               )

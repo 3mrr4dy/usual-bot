@@ -26,19 +26,19 @@ export function FindingNotice({ gatewayId, contactId }: { gatewayId: string; con
   if (!finder || finder.contactId !== contactId || !finder.state) return null
   const state = finder.state
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-2 z-20 flex justify-center px-5">
+    <div data-finding-notice="" className="pointer-events-none relative z-20 flex shrink-0 justify-center px-5 pt-2">
       <div
         role="status"
-        className="overlay-in pointer-events-auto flex min-h-10 max-w-full items-center gap-2 rounded-full bg-floating py-2 pr-2 pl-3.5 text-[13px] text-ink shadow-float"
+        className="overlay-in pointer-events-auto flex min-h-10 max-w-full items-center gap-2 rounded-[20px] bg-floating py-1.5 pr-1.5 pl-3.5 text-[13px] leading-snug text-ink shadow-float"
       >
         {state.kind === 'finding' ? (
           <>
-            <LoaderCircle className="size-3.5 shrink-0 animate-spin text-secondary-ink" aria-hidden="true" />
-            <span className="pr-1.5">Loading the chat to find the message…</span>
+            <LoaderCircle className="size-3.5 shrink-0 motion-safe:animate-spin text-secondary-ink" aria-hidden="true" />
+            <span className="min-w-0 pr-2">Loading the chat to find the message…</span>
           </>
         ) : (
           <>
-            <span>{state.reason}</span>
+            <span dir="auto" className="min-w-0 [overflow-wrap:anywhere]">{state.reason}</span>
             <IconButton label="Dismiss" icon={X} size={28} look="plain" onClick={() => finder.stop()} />
           </>
         )}

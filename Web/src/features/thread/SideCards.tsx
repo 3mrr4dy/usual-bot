@@ -1,155 +1,326 @@
 /**
- * Port of UsualUI/Thread/SideCards.swift and GoalBar.swift: what sits above the message box, over
- * the conversation's end. A side question (`/btw`) and its answer, the background tasks (`/bg`)
- * still running, and the chat's goal.
+ * Port of UsualUI/Thread/SideCards.swift and GoalBar.swift: what the activity toolbar over the
+ * message box opens. A side question (`/btw`) and its answer, the background tasks (`/bg`) still
+ * running, and the chat's goal. The toolbar owns the triggers and the popover's surface; these are
+ * only what's inside, padding included.
  */
-import { ChevronUp, CircleCheck, CirclePause, CircleStop, Hourglass, LoaderCircle, X } from 'lucide-react'
-import { useState } from 'react'
+import { CircleCheck, CirclePause, CircleStop, Hourglass, Layers, LoaderCircle, type LucideIcon, MessageCircleQuestion, Play, Square, Target, Trash2, WifiOff, X } from 'lucide-react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { CopyButton } from '@/components/CopyButton'
 import { IconButton } from '@/components/IconButton'
+import { Button } from '@/components/ui/button'
 import { registerAboveComposer } from '@/features/composer/accessories'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { ChatThread } from '@/model/chat/ChatThread'
 import type { Goal, GoalPhase } from '@/model/chat/goal'
 import type { BackgroundTask, SideQuestion } from '@/model/chat/queuedMessage'
 import { useModel } from '@/model/observable'
 import { cn } from '@/lib/utils'
-import { type GoalAction, goalActionHint, goalActionLabel, goalActionSpoken, goalActions, goalDetails, goalSideNote, goalSpoken, goalTitle, mainGoalAction } from '@/features/thread/goalWording'
+import { type GoalAction, goalActionHint, goalActionLabel, goalActionSpoken, goalActions, goalDetails, goalTitle, mainGoalAction } from '@/features/thread/goalWording'
 import { MessageMarkdown } from '@/features/thread/MessageText'
 
-const glass = 'bg-floating shadow-float'
+/** 400px, or the width of a small window less its margins. */
+const panel = 'flex w-[min(400px,calc(100vw-24px))] max-w-full min-w-0 flex-col text-left text-ink'
+/** What scrolls in a panel, so its heading and buttons stay in reach. */
+const scroller = 'thin-scroll min-h-0 overflow-y-auto overscroll-contain outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50'
+/** Words someone wrote: whole, in their own direction, with a long address or path broken. */
+const words = 'min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] text-start select-text'
+
+type Tone = 'plain' | 'good' | 'attention' | 'bad'
+
+const toneLook: Record<Tone, string> = {
+  plain: 'bg-ink/[0.06] text-ink',
+  good: 'bg-online/15 text-online',
+  attention: 'bg-needs-you-fill text-needs-you-ink',
+  bad: 'bg-danger/10 text-danger'
+}
+
+/** A panel's heading: what it is, and in a line how it stands. */
+function PanelHeading({ icon: Icon, spins = false, tone = 'plain', title, note, children }: { icon: LucideIcon; spins?: boolean; tone?: Tone; title: string; note: string; children?: ReactNode }) {
+  return (
+    <div className="flex items-center gap-3">
+      <span aria-hidden="true" className={cn('flex size-9 shrink-0 items-center justify-center rounded-full', toneLook[tone])}>
+        <Icon className={cn('size-[17px]', spins && 'animate-spin motion-reduce:animate-none')} strokeWidth={1.9} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <h3 className="text-[14px] leading-5 font-semibold">{title}</h3>
+        <p role="status" className="text-[12px] leading-4 text-secondary-ink">
+          {note}
+        </p>
+      </div>
+      {children}
+    </div>
+  )
+}
+
+// MARK: - Side questions
+
+const sideNote: Record<SideQuestion['answer']['kind'], string> = {
+  waiting: 'Thinking. The chat carries on.',
+  answered: 'Answered. Kept out of the conversation.',
+  failed: 'Couldn’t be answered'
+}
 
 /** A side question and its answer: the Bot keeps working and the answer stays out of the conversation. ✕ dismisses it. */
 export function SideQuestionCard({ question, onDismiss }: { question: SideQuestion; onDismiss: () => void }) {
+  const { answer } = question
   return (
-    <section aria-label="Side question" className={cn('flex flex-col gap-2 rounded-[18px] px-4 py-3', glass)}>
-      <div className="flex items-baseline gap-2">
-        <span className="shrink-0 text-[12px] font-semibold text-secondary-ink">Side question</span>
-        <span className="min-w-0 flex-1 truncate text-[13px] text-ink">{question.question}</span>
-        <IconButton label="Dismiss the side question" icon={X} look="plain" size={22} className="self-center" onClick={onDismiss} />
+    <section aria-label={`Side question: ${question.question}`} className="flex flex-col px-4 pb-4">
+      {/* Stays while a long answer scrolls under it, on the popover's own colour. */}
+      <div className="sticky top-0 z-10 -mx-4 bg-floating px-4 pt-4 pb-3">
+        <PanelHeading icon={answer.kind === 'waiting' ? LoaderCircle : MessageCircleQuestion} spins={answer.kind === 'waiting'} tone={answer.kind === 'failed' ? 'bad' : 'plain'} title="Side question" note={sideNote[answer.kind]}>
+          <IconButton label="Dismiss the side question" icon={X} look="plain" size={32} className="-mr-1.5 self-start" onClick={onDismiss} />
+        </PanelHeading>
       </div>
-      {question.answer.kind === 'waiting' && (
-        <p role="status" className="flex items-center gap-2 text-[13px] text-secondary-ink">
-          <LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" />
-          Thinking on the side…
-        </p>
-      )}
-      {question.answer.kind === 'answered' && (
-        <div className="thin-scroll max-h-56 overflow-y-auto">
-          <MessageMarkdown text={question.answer.text} />
+      <p dir="auto" className={cn('rounded-xl bg-ink/[0.05] px-3 py-2 text-[13px] leading-5 text-secondary-ink', words)}>
+        {question.question}
+      </p>
+      {answer.kind === 'waiting' && (
+        <div aria-hidden="true" className="flex animate-pulse flex-col gap-2 pt-4 pb-1 motion-reduce:animate-none">
+          <span className="h-2.5 w-11/12 rounded-full bg-ink/10" />
+          <span className="h-2.5 w-full rounded-full bg-ink/10" />
+          <span className="h-2.5 w-3/5 rounded-full bg-ink/10" />
         </div>
       )}
-      {question.answer.kind === 'failed' && <p className="text-[13px] text-danger">Couldn’t answer: {question.answer.reason}</p>}
+      {answer.kind === 'answered' && (
+        <>
+          <div className="min-w-0 pt-3 [overflow-wrap:anywhere] select-text">
+            <MessageMarkdown text={answer.text} />
+          </div>
+          <div className="flex pt-3">
+            <CopyButton icon text={answer.text} accessibleLabel="Copy the answer" />
+          </div>
+        </>
+      )}
+      {answer.kind === 'failed' && (
+        <p dir="auto" className={cn('pt-3 text-[13px] leading-5 text-danger', words)}>
+          {answer.reason}
+        </p>
+      )}
     </section>
   )
 }
 
-/** The background tasks still running, as one bar: the task when there's one, a count and their names when there are more. Each answer joins the chat. */
-export function BackgroundTasksBar({ tasks }: { tasks: readonly BackgroundTask[] }) {
-  const names = tasks.map((task) => task.task)
-  const summary = names.length > 1 ? `${names.length} tasks working in the background: ${names.join(' · ')}` : `Working in the background: ${names[0] ?? ''}`
+function SideQuestions({ questions, onDismiss }: { questions: readonly SideQuestion[]; onDismiss: (id: string) => void }) {
+  const list = useRef<HTMLDivElement>(null)
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <div role="status" aria-label={summary} tabIndex={0} className={cn('flex min-h-[34px] items-center gap-2 rounded-full px-4 text-[13px] text-ink outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50', glass)}>
-          <LoaderCircle className="size-3.5 shrink-0 animate-spin text-secondary-ink" aria-hidden="true" />
-          <span className="min-w-0 truncate">{summary}</span>
-        </div>
-      </TooltipTrigger>
-      <TooltipContent className="whitespace-pre-line">{names.join('\n')}</TooltipContent>
-    </Tooltip>
+    <div ref={list} role="group" aria-label="Side questions" tabIndex={0} className={cn(panel, 'block max-h-[min(60dvh,520px)] divide-y divide-ink/10', scroller)}>
+      {questions.map((question) => (
+        <SideQuestionCard
+          key={question.id}
+          question={question}
+          onDismiss={() => {
+            // The button goes with its card, so the keyboard's place moves to the rest.
+            list.current?.focus({ preventScroll: true })
+            onDismiss(question.id)
+          }}
+        />
+      ))}
+    </div>
   )
+}
+
+// MARK: - Background tasks
+
+/** The background tasks still running, each in full. Each answer joins the chat. */
+export function BackgroundTasksBar({ tasks }: { tasks: readonly BackgroundTask[] }) {
+  const several = tasks.length > 1
+  return (
+    <section aria-label="Background tasks" className={panel}>
+      <div className="px-4 pt-4 pb-3">
+        <PanelHeading icon={Layers} title={several ? 'Background tasks' : 'Background task'} note={several ? `${tasks.length} running. You can keep chatting.` : 'Running. You can keep chatting.'} />
+      </div>
+      <div role="group" aria-label="Running tasks" tabIndex={0} className={cn('max-h-[min(45dvh,360px)] px-4', scroller)}>
+        <ul className="flex flex-col divide-y divide-ink/[0.07] rounded-xl bg-ink/[0.04]">
+          {tasks.map((task) => (
+            <li key={task.id} className="flex items-start gap-2.5 px-3 py-2.5">
+              <LoaderCircle aria-hidden="true" className="mt-[3px] size-3.5 shrink-0 animate-spin text-secondary-ink motion-reduce:animate-none" />
+              <p dir="auto" className={cn('flex-1 text-[13.5px] leading-5', words)}>
+                {task.task}
+              </p>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <p className="px-4 pt-3 pb-4 text-[12px] leading-4 text-secondary-ink">{several ? 'Each answer joins this chat when its task is done.' : 'The answer joins this chat when it’s done.'}</p>
+    </section>
+  )
+}
+
+// MARK: - The goal
+
+const goalMark: Record<GoalPhase, { icon: LucideIcon; tone: Tone; note: string }> = {
+  working: { icon: Target, tone: 'plain', note: 'In progress' },
+  waiting: { icon: Hourglass, tone: 'plain', note: 'Goes on by itself' },
+  notRunning: { icon: CirclePause, tone: 'attention', note: 'Ready to continue' },
+  stopped: { icon: CircleStop, tone: 'plain', note: 'Kept, so you can continue it' },
+  done: { icon: CircleCheck, tone: 'good', note: 'Finished' }
 }
 
 /**
- * The chat's goal: one line saying how it stands, with the one thing to do about it, and the rest
- * on a click. Its Stop is "Stop Goal", never "Stop": the message box's own Stop ends one reply,
- * and the goal carries on after it.
+ * The chat's goal in full: how it stands, how many turns are gone, and what to do about it. Its Stop
+ * is "Stop Goal", never "Stop": the message box's own Stop ends one reply, and the goal carries on
+ * after it.
  */
 export function GoalBar({ thread, goal, phase, agentName }: { thread: ChatThread; goal: Goal; phase: GoalPhase; agentName: string }) {
   useModel(thread)
-  const [open, setOpen] = useState(false)
   const offline = !thread.isAttached
-  const note = goalSideNote(goal, phase, offline)
+  const mark = goalMark[phase]
+  // The first line says how it stands and why; turns, last check and criteria have places of their own.
+  const [standing] = goalDetails(goal, phase, agentName, offline)
+  const showsCheck = (phase === 'working' || phase === 'waiting' || phase === 'notRunning') && goal.lastCheck
   return (
-    <section aria-label="Goal" className={cn('flex flex-col rounded-[17px] pr-2 pl-3.5', open && 'pb-2.5', glass)}>
-      <div className="flex min-h-[34px] items-center gap-1.5">
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-label={goalSpoken(goal, phase, offline)}
-          aria-description="Shows or hides the whole goal and how it’s going"
-          onClick={() => setOpen(!open)}
-          className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-        >
-          <span aria-hidden="true" className="flex w-4 shrink-0 justify-center">
-            <GoalMark phase={phase} />
-          </span>
-          <span className="shrink-0 text-[13px] font-semibold text-ink">{goalTitle(phase)}</span>
-          {/* Open, the details below say both in full. */}
-          {!open && <span className="min-w-0 flex-1 truncate text-[13px] text-secondary-ink">{goal.text}</span>}
-          {open && <span className="flex-1" />}
-          {!open && note && <span className="shrink-0 text-[12px] text-secondary-ink tabular-nums max-[480px]:hidden">{note}</span>}
-          <ChevronUp aria-hidden="true" className={cn('size-3 shrink-0 text-secondary-ink transition-transform', open && 'rotate-180')} />
-        </button>
-        {!open && <GoalButton thread={thread} action={mainGoalAction(phase)} />}
+    <section aria-label="Goal" className={panel}>
+      <div className="px-4 pt-4 pb-3">
+        <PanelHeading icon={mark.icon} tone={mark.tone} title={goalTitle(phase)} note={offline ? 'Offline. This is how it stood when last seen.' : mark.note} />
       </div>
-      {open && (
-        <div className="flex flex-col gap-2 pr-2 pb-0.5">
-          <p className="text-[13.5px] text-ink select-text">{goal.text}</p>
-          {goalDetails(goal, phase, agentName, offline).map((line) => (
-            <p key={line} className="text-[12.5px] text-secondary-ink">
-              {line}
+      <div role="group" aria-label="Goal details" tabIndex={0} className={cn('flex max-h-[min(45dvh,380px)] flex-col gap-3.5 px-4 pb-4', scroller)}>
+        <p dir="auto" className={cn('text-[15px] leading-[1.45] font-medium', words)}>
+          {goal.text}
+        </p>
+        {goal.turnsAllowed > 0 && phase !== 'done' && <GoalTurns used={goal.turnsUsed} allowed={goal.turnsAllowed} live={phase === 'working' && !offline} />}
+        <p dir="auto" className={cn('text-[13px] leading-5 text-secondary-ink', words)}>
+          {standing}
+        </p>
+        {showsCheck && (
+          <GoalFact title="Last check">
+            <p dir="auto" className={words}>
+              {goal.lastCheck}
             </p>
-          ))}
-          <div className="flex gap-3.5">
-            {goalActions(phase).map((action) => (
-              <GoalButton key={action} thread={thread} action={action} />
-            ))}
-          </div>
-        </div>
-      )}
+          </GoalFact>
+        )}
+        {goal.criteria.length > 0 && (
+          <GoalFact title="Also has to hold">
+            <ul className="flex flex-col gap-1.5">
+              {goal.criteria.map((criterion, index) => (
+                <li key={index} dir="auto" className="flex items-start gap-2">
+                  <span aria-hidden="true" className="mt-2 size-1 shrink-0 rounded-full bg-secondary-ink" />
+                  <span className={cn('flex-1', words)}>{criterion}</span>
+                </li>
+              ))}
+            </ul>
+          </GoalFact>
+        )}
+      </div>
+      {/* A question about one state of the goal doesn't outlive it. */}
+      <GoalButtons key={`${phase} ${goal.text}`} thread={thread} phase={phase} />
     </section>
   )
 }
 
-function GoalMark({ phase }: { phase: GoalPhase }) {
-  switch (phase) {
-    case 'working':
-      return <LoaderCircle className="size-3.5 animate-spin text-secondary-ink" />
-    case 'waiting':
-      return <Hourglass className="size-3.5 text-secondary-ink" />
-    case 'notRunning':
-      return <CirclePause className="size-3.5 text-secondary-ink" />
-    case 'stopped':
-      return <CircleStop className="size-3.5 text-secondary-ink" />
-    case 'done':
-      return <CircleCheck className="size-3.5 text-online" />
-  }
+function GoalFact({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1 rounded-xl bg-ink/[0.04] px-3 py-2.5 text-[13px] leading-5">
+      <h4 className="text-[12px] leading-4 font-medium text-secondary-ink">{title}</h4>
+      {children}
+    </div>
+  )
 }
 
-function GoalButton({ thread, action }: { thread: ChatThread; action: GoalAction }) {
-  // Continue starts a reply, so it waits for the one that's running.
-  const ready = thread.canChangeGoal && (action !== 'carryOn' || !thread.state.isRunning)
-  const run = () => {
+/** More turns than this are too thin to tell apart, so they're one bar. */
+const mostSegments = 30
+
+/** How many of the goal's turns are gone: a mark for each, or one bar when there are many. Not how close the goal is to done, which nobody knows. */
+function GoalTurns({ used, allowed, live }: { used: number; allowed: number; live: boolean }) {
+  const gone = Math.min(Math.max(used, 0), allowed)
+  const left = allowed - gone
+  const low = left / allowed <= 0.2
+  const fill = low ? 'bg-update-dot' : live ? 'bg-ink' : 'bg-secondary-ink'
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-[12px] leading-4 text-secondary-ink tabular-nums">
+        <span>
+          <span className="font-semibold text-ink">{used}</span> of {allowed} turns used
+        </span>
+        <span className={cn(low && 'font-medium text-needs-you-ink')}>{left === 0 ? 'None left' : `${left} left`}</span>
+      </div>
+      <div role="meter" aria-label="Turns used" aria-valuemin={0} aria-valuemax={allowed} aria-valuenow={gone} aria-valuetext={`${used} of ${allowed} turns used`} className="flex h-1.5 gap-[3px]">
+        {allowed <= mostSegments ? (
+          Array.from({ length: allowed }, (_, index) => <span key={index} className={cn('min-w-0 flex-1 rounded-full transition-colors duration-300', index < gone ? fill : 'bg-ink/10')} />)
+        ) : (
+          <span className="flex-1 overflow-hidden rounded-full bg-ink/10">
+            <span className={cn('block h-full rounded-full transition-[width] duration-300 motion-reduce:transition-none', fill)} style={{ width: `${(gone / allowed) * 100}%` }} />
+          </span>
+        )}
+      </div>
+    </div>
+  )
+}
+
+const goalActionIcon: Record<GoalAction, LucideIcon> = { stop: Square, carryOn: Play, clear: Trash2 }
+
+/** What to do about the goal, with what it does in words. Clearing one that isn't done asks first, as it can't be brought back. */
+function GoalButtons({ thread, phase }: { thread: ChatThread; phase: GoalPhase }) {
+  const [asking, setAsking] = useState(false)
+  const clear = useRef<HTMLButtonElement>(null)
+  const keep = useRef<HTMLButtonElement>(null)
+  const asked = useRef(false)
+  useEffect(() => {
+    // The button just pressed is gone, so the keyboard goes to the safe one, and back after.
+    if (asking) keep.current?.focus()
+    else if (asked.current) clear.current?.focus()
+    asked.current = asking
+  }, [asking])
+
+  const main = mainGoalAction(phase)
+  const run = (action: GoalAction) => {
     if (action === 'stop') thread.stopGoal()
     else if (action === 'carryOn') thread.continueGoal()
-    else thread.clearGoal()
+    else if (phase === 'done' || asking) thread.clearGoal()
+    else setAsking(true)
   }
+  // Continue starts a reply, so it waits for the one that's running.
+  const ready = (action: GoalAction) => thread.canChangeGoal && (action !== 'carryOn' || !thread.state.isRunning)
+  const offline = !thread.isAttached
+  const hint = offline ? 'Reconnect to your gateway to change the goal.' : main === 'carryOn' && thread.state.isRunning ? 'You can continue the goal when this reply ends.' : goalActionHint[main]
+  const size = 'h-9 rounded-full px-4 text-[13px] has-[>svg]:px-3.5 pointer-coarse:h-11'
+
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <button
-          type="button"
-          aria-label={goalActionSpoken[action]}
-          disabled={!ready}
-          onClick={run}
-          className="shrink-0 cursor-pointer rounded-md px-1.5 py-1 text-[13px] font-medium text-ink outline-none hover:bg-selection focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-default disabled:opacity-50"
-        >
-          {goalActionLabel[action]}
-        </button>
-      </TooltipTrigger>
-      <TooltipContent>{thread.isAttached ? goalActionHint[action] : 'Reconnect to your gateway to change the goal'}</TooltipContent>
-    </Tooltip>
+    <div className="flex flex-col gap-3 border-t border-ink/10 px-4 pt-3 pb-4">
+      {asking ? (
+        <div role="group" aria-label="Clear the goal?" className="flex flex-col gap-3">
+          <p role="alert" className="text-[13px] leading-5">
+            <span className="font-semibold">Clear this goal?</span> <span className="text-secondary-ink">{offline ? hint : 'You’d have to set it again. The conversation stays.'}</span>
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button ref={keep} type="button" variant="secondary" className={cn(size, 'bg-ink/[0.07] hover:bg-ink/[0.12]')} onClick={() => setAsking(false)}>
+              Keep Goal
+            </Button>
+            <Button type="button" variant="destructive" className={size} disabled={!ready('clear')} onClick={() => run('clear')}>
+              {thread.isChangingGoal && <LoaderCircle className="animate-spin" aria-hidden="true" />}
+              Clear Goal
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <p className="flex items-start gap-1.5 text-[12px] leading-4 text-secondary-ink">
+            {offline && <WifiOff className="mt-px size-3.5 shrink-0" aria-hidden="true" />}
+            {hint}
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            {goalActions(phase).map((action) => {
+              const busy = thread.isChangingGoal && action === main
+              const Icon = busy ? LoaderCircle : goalActionIcon[action]
+              return (
+                <Button
+                  key={action}
+                  ref={action === 'clear' ? clear : undefined}
+                  type="button"
+                  variant={action === 'carryOn' ? 'default' : action === main ? 'secondary' : 'ghost'}
+                  aria-label={goalActionSpoken[action]}
+                  disabled={!ready(action)}
+                  onClick={() => run(action)}
+                  className={cn(size, action !== 'carryOn' && (action === main ? 'bg-ink/[0.07] hover:bg-ink/[0.12]' : 'text-secondary-ink'))}
+                >
+                  <Icon className={cn('size-3.5', busy && 'animate-spin')} aria-hidden="true" />
+                  {goalActionLabel[action]}
+                </Button>
+              )
+            })}
+          </div>
+        </>
+      )}
+    </div>
   )
 }
 
@@ -160,7 +331,7 @@ registerAboveComposer({
   shows: ({ thread }) => thread.goal !== null && thread.goalPhase !== null,
   render: ({ thread, contact }) => {
     const phase = thread.goalPhase
-    // Opened in one chat, it stays closed in the next.
+    // A question asked about one chat's goal doesn't carry over to the next.
     return thread.goal && phase ? <GoalBar key={contact.id} thread={thread} goal={thread.goal} phase={phase} agentName={contact.name} /> : null
   }
 })
@@ -176,11 +347,5 @@ registerAboveComposer({
   shows: ({ thread }) => thread.sideQuestions.length > 0,
   // An answer waiting to be read goes near the top of a phone's strip.
   kind: ({ thread }) => (thread.sideQuestions.some((question) => question.answer.kind !== 'waiting') ? 'sideQuestionAnswered' : 'sideQuestions'),
-  render: ({ thread }) => (
-    <>
-      {thread.sideQuestions.map((question) => (
-        <SideQuestionCard key={question.id} question={question} onDismiss={() => thread.dismissSideQuestion(question.id)} />
-      ))}
-    </>
-  )
+  render: ({ thread }) => <SideQuestions questions={thread.sideQuestions} onDismiss={(id) => thread.dismissSideQuestion(id)} />
 })

@@ -9,6 +9,7 @@
 /*
  * The side panel slides in from the window's edge on an ease-out quartic, most of the way in the
  * first frames then a long settle (SidePanel.swift's `motion`). The chat takes its new width at once.
+ * The file panel's; the profile's and the shell's pushed pages move by `slide.ts`, both ways.
  */
 @keyframes usual-panel-in {
   from {
@@ -21,6 +22,26 @@
 
 .panel-slide-in {
   animation: usual-panel-in 0.4s cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+/* The chat under a panel that has no room beside it. It fades as the panel slides. */
+@keyframes usual-backdrop-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.panel-backdrop {
+  background: rgb(0 0 0 / 0.22);
+  animation: usual-backdrop-in 0.4s cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+/* On its way out it takes no clicks: the chat is live again. */
+.panel-backdrop-out {
+  opacity: 0;
+  pointer-events: none;
+  animation: none;
+  transition: opacity 0.4s cubic-bezier(0.25, 1, 0.5, 1);
 }
 
 /* An overlay (Settings, a Bot's computer) fades and rises a little. */
@@ -39,7 +60,7 @@
   animation: usual-overlay-in 0.2s ease-out;
 }
 
-/* The phone's pushed pages (a chat, a profile) come in from the right, as iPhone's do. */
+/* A phone's file viewer comes in from the right, as iPhone's pages do. */
 @keyframes usual-push-in {
   from {
     transform: translateX(24%);
@@ -55,10 +76,29 @@
   animation: usual-push-in 0.25s cubic-bezier(0.25, 1, 0.5, 1);
 }
 
+/* A pushed page's edge over the one it slides across. */
+.pushed-page {
+  box-shadow: 0 0 24px rgb(0 0 0 / 0.16);
+}
+
+/* Another chat on a wide page is there at once, as on the Mac; its messages only settle in. */
+@keyframes usual-chat-arrive {
+  from {
+    opacity: 0.4;
+  }
+}
+
+.chat-arrive {
+  animation: usual-chat-arrive 0.12s ease-out;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .chat-arrive,
   .panel-slide-in,
+  .panel-backdrop,
   .overlay-in,
   .push-in {
     animation: none;
+    transition: none;
   }
 }

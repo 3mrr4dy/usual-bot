@@ -5,7 +5,7 @@
  * and hold; its reactions underneath, and Stop Reading under the message being read aloud.
  */
 import { Ellipsis, Reply, Smile, Square } from 'lucide-react'
-import { type ReactNode, useContext, useRef, useState } from 'react'
+import { type CSSProperties, type ReactNode, useContext, useRef, useState } from 'react'
 import { announce } from '@/components/announce'
 import { IconButton } from '@/components/IconButton'
 import { ContextMenuEntries, DropdownMenuEntries } from '@/components/menu'
@@ -88,13 +88,15 @@ export function MessageRow({
   return (
     <ContextMenu onOpenChange={opening}>
       <ContextMenuTrigger asChild disabled={!actions}>
-        <article ref={row} aria-label={time ? `${author}, ${time}` : author} data-item-id={item.id} data-quote-author={author} data-quote-mention={mention ?? undefined} className={cn('group/message relative flex w-full min-w-0 flex-col', isMine ? 'items-end pl-16' : 'items-start')}>
-          <div className={cn('flex w-full min-w-0 items-center gap-1', isMine ? 'flex-row-reverse' : 'flex-row')}>
+        <article ref={row} aria-label={time ? `${author}, ${time}` : author} data-item-id={item.id} data-quote-author={author} data-quote-mention={mention ?? undefined} className={cn('message-row relative flex w-full min-w-0 flex-col', isMine ? 'items-end pl-16' : 'items-start')}>
+          <div data-mine={isMine || undefined} className={cn('message-beside flex w-full min-w-0 items-center gap-1', isMine ? 'flex-row-reverse' : 'flex-row')}>
             <div className={cn('flex min-w-0 flex-col', isMine ? 'items-end' : 'items-start')}>{children}</div>
             {actions && !isPhone && (
               <div
+                // Where they go under the message, they start where its bubble does (thread.css).
+                style={{ '--bubble-inset': `${bubbleInset}px` } as CSSProperties}
                 className={cn(
-                  'flex shrink-0 items-center gap-0.5 self-end pb-1 opacity-0 transition-opacity group-hover/message:opacity-100 focus-within:opacity-100 has-[[data-state=open]]:opacity-100',
+                  'message-actions flex shrink-0 items-center gap-0.5 self-end pb-1',
                   isMine ? 'pr-1' : 'pl-1'
                 )}
               >

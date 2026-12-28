@@ -15,6 +15,8 @@ export const maxWidth = 380
 export const chatMinWidth = 360
 
 const key = 'sidebarWidth'
+/** The list's width while it's collapsed, for Expand Sidebar to go back to. */
+const listKey = 'sidebarListWidth'
 
 export function storedWidth(): number {
   const value = Number(local.get(key))
@@ -23,6 +25,18 @@ export function storedWidth(): number {
 
 export function storeWidth(width: number) {
   local.set(key, String(Math.round(width)))
+}
+
+/** The width you last gave the list, whether or not it shows now. */
+export function storedListWidth(): number {
+  const list = Number(local.get(listKey))
+  if (list >= minListWidth) return Math.min(list, maxWidth)
+  const width = storedWidth()
+  return width >= minListWidth ? Math.min(width, maxWidth) : fullWidth
+}
+
+export function storeListWidth(width: number) {
+  local.set(listKey, String(Math.round(width)))
 }
 
 /** The width you chose: the rail when you left it narrower than a list fits. */
@@ -61,7 +75,12 @@ export function settledWidth(released: number, start: number): number {
   return fromRail && released > railWidth + 30 ? fullWidth : railWidth
 }
 
+/** The width Expand Sidebar opens the list to: your own, or the usual one where the window has no room for yours. */
+export function expandedWidth(list: number, windowWidth: number, panel: number): number {
+  return fits(windowWidth, list, panel) ? list : Math.min(list, fullWidth)
+}
+
 /** Collapse or Expand Sidebar (⌃⌘S). */
-export function toggledWidth(currentlyRail: boolean): number {
-  return currentlyRail ? fullWidth : railWidth
+export function toggledWidth(currentlyRail: boolean, expanded: number = fullWidth): number {
+  return currentlyRail ? expanded : railWidth
 }

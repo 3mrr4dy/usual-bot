@@ -14,6 +14,7 @@ import type { ChatThread } from '@/model/chat/ChatThread'
 import type { QueuedMessage } from '@/model/chat/queuedMessage'
 import { canChangeUnsent, type OutboxStatus } from '@/model/chat/threadOutbox'
 import { cn } from '@/lib/utils'
+import '@/components/stateMotion.css'
 
 /** What a message's status line says, and a screen reader with it. */
 export function outboxWords(status: OutboxStatus | null): string {
@@ -61,7 +62,7 @@ function OutboxBubble({ thread, message }: { thread: ChatThread; message: Queued
           aria-label={`Your message: ${message.text}`}
           aria-description={outboxWords(status)}
           // Not sent yet: paler than what has gone.
-          className={cn('message-text rounded-[18px] bg-user-bubble px-3 py-[9px] text-user-bubble-ink select-text max-[699.98px]:px-3.5', !notSent && 'opacity-60')}
+          className={cn('message-text rounded-[18px] bg-user-bubble px-3 py-[9px] text-user-bubble-ink select-text transition-opacity duration-150 motion-reduce:transition-none max-[699.98px]:px-3.5', !notSent && 'opacity-60')}
           style={{ overflowWrap: 'anywhere' }}
         >
           <PlainText text={message.text} />
@@ -75,13 +76,13 @@ function OutboxBubble({ thread, message }: { thread: ChatThread; message: Queued
 function StatusLine({ thread, message, status }: { thread: ChatThread; message: QueuedMessage; status: OutboxStatus | null }) {
   if (status?.kind === 'notSent') {
     return (
-      <div className="flex flex-col items-end gap-0.5">
-        <p className="flex items-baseline gap-1 text-right text-[12px]">
+      <div className="state-in flex max-w-full flex-col items-end gap-1">
+        <p className="flex max-w-full items-baseline gap-1 text-right text-[12px] leading-normal">
           <CircleAlert className="size-3 shrink-0 translate-y-0.5 text-danger" aria-hidden="true" />
-          <span className="font-semibold text-danger">Not sent</span>
-          <span dir="auto" className="line-clamp-2 text-secondary-ink">{status.reason}</span>
+          <span className="shrink-0 font-semibold whitespace-nowrap text-danger">Not sent</span>
+          <span dir="auto" className="line-clamp-3 min-w-0 text-secondary-ink [overflow-wrap:anywhere]">{status.reason}</span>
         </p>
-        <div className="flex gap-3.5">
+        <div className="-mr-1.5 flex gap-1 pointer-coarse:gap-2">
           <Action label="Retry" hint="Sends it again, before the messages after it" onClick={() => thread.retryUnsent(message)} />
           <Action label="Edit" hint="Takes it out and puts it in the message box" onClick={() => thread.editUnsent(message)} />
           <Action label="Delete" hint="Deletes it without sending" onClick={() => thread.deleteUnsent(message)} />
@@ -92,8 +93,8 @@ function StatusLine({ thread, message, status }: { thread: ChatThread; message: 
   if (status?.kind === 'heldByStop') {
     return (
       <div className="flex flex-col items-end gap-0.5">
-        <p aria-hidden="true" className="flex items-center gap-1 text-[12px] text-secondary-ink">
-          <CirclePause className="size-3 shrink-0" />
+        <p aria-hidden="true" className="flex items-baseline gap-1 text-right text-[12px] leading-normal text-secondary-ink">
+          <CirclePause className="size-3 shrink-0 translate-y-0.5" />
           {outboxWords(status)}
         </p>
         {thread.canRetryUnsent(message) && <Action label="Send" hint="Sends the waiting messages now, in order" onClick={() => thread.retryUnsent(message)} />}
@@ -101,8 +102,8 @@ function StatusLine({ thread, message, status }: { thread: ChatThread; message: 
     )
   }
   return (
-    <p aria-hidden="true" className="flex items-center gap-1 text-[12px] text-secondary-ink">
-      {status?.kind === 'sending' ? <LoaderCircle className="size-3 shrink-0 animate-spin" /> : <Clock className="size-3 shrink-0" />}
+    <p aria-hidden="true" className="flex items-baseline gap-1 text-right text-[12px] leading-normal text-secondary-ink">
+      {status?.kind === 'sending' ? <LoaderCircle className="size-3 shrink-0 self-center motion-safe:animate-spin" /> : <Clock className="size-3 shrink-0 translate-y-0.5" />}
       {outboxWords(status)}
     </p>
   )
@@ -114,7 +115,7 @@ function Action({ label, hint, onClick }: { label: string; hint: string; onClick
       type="button"
       onClick={onClick}
       aria-description={hint}
-      className="cursor-pointer rounded-md px-0.5 text-[12px] font-semibold text-ink outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      className="relative min-h-6 cursor-pointer rounded-md px-1.5 text-[12px] font-semibold whitespace-nowrap text-ink transition-colors duration-150 outline-none hover:bg-selection motion-reduce:transition-none pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-2.5 focus-visible:ring-[3px] focus-visible:ring-ring/50"
     >
       {label}
     </button>

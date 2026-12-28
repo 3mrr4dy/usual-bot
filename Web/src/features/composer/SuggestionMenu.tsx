@@ -44,7 +44,7 @@ export function SuggestionMenu({
       id={id}
       role="listbox"
       aria-label={label}
-      className="thin-scroll overflow-y-auto rounded-[14px] border border-border bg-floating p-1 shadow-float"
+      className="composer-menu thin-scroll overflow-y-auto rounded-[14px] border border-border bg-floating p-1 shadow-float"
       style={{ maxHeight: visibleRows * rowHeight + 8 }}
       // Clicking a row mustn't take focus from the box.
       onMouseDown={(event) => event.preventDefault()}

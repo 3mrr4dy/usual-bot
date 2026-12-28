@@ -27,8 +27,8 @@ export function useDelayedNote(note: LinkNote | null): LinkNote | null {
 /** The line under a chat's name: a spinner while the link is coming back, then what's happening. */
 export function LinkNoteLine({ note, className }: { note: LinkNote; className?: string }) {
   return (
-    <span role="status" className={cn('flex items-center gap-1 text-[11px] leading-tight text-secondary-ink', className)}>
-      {note !== 'noNetwork' && <Loader2 className="size-2.5 motion-safe:animate-spin" aria-hidden="true" />}
+    <span role="status" className={cn('flex items-center gap-1 text-[11px] leading-tight whitespace-nowrap text-secondary-ink', className)}>
+      {note !== 'noNetwork' && <Loader2 className="size-2.5 shrink-0 motion-safe:animate-spin" aria-hidden="true" />}
       {linkNoteText[note]}
     </span>
   )
@@ -40,9 +40,9 @@ export function LinkPill({ note, onClick }: { note: LinkNote; onClick: () => voi
     <button
       type="button"
       onClick={onClick}
-      className="flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-floating px-3.5 text-[13px] text-secondary-ink shadow-float outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      className="flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-floating px-3.5 text-[13px] whitespace-nowrap text-secondary-ink shadow-float transition-colors duration-150 outline-none hover:bg-accent hover:text-ink motion-reduce:transition-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
     >
-      {note !== 'noNetwork' && <Loader2 className="size-3 motion-safe:animate-spin" aria-hidden="true" />}
+      {note !== 'noNetwork' && <Loader2 className="size-3 shrink-0 motion-safe:animate-spin" aria-hidden="true" />}
       {linkNoteText[note]}
     </button>
   )

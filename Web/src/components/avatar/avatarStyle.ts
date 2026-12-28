@@ -19,6 +19,7 @@ export const avatarCharacters = [
  * app lets you pick any), so these are data, not theme tokens.
  */
 export const agentColors = [0x6e7bff, 0x1fa971, 0xf2a30f, 0xf0565e, 0x8b5cf6, 0x0ea5e9] as const
+export const mainBotColor = 0xff6b2c
 
 /** 32-bit FNV-1a over the UTF-8 bytes. Swift's `hashValue` is randomised per launch, so it can't be used. */
 export function fnv1a(text: string): number {

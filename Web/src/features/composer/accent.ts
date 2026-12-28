@@ -3,7 +3,7 @@
  * (UsualUI/Theme/Theme.swift): the Bot's colour on the message box's main button, darkened until
  * white reads on it. A Bot's colour is its own data, not a theme token; rooms have none and use ink.
  */
-import { agentColors, avatarStyle, cssRGB, parseCSSColor, type RGB } from '@/components/avatar/avatarStyle'
+import { agentColors, avatarStyle, cssRGB, mainBotColor, parseCSSColor, type RGB } from '@/components/avatar/avatarStyle'
 
 function channel(value: number): number {
   return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
@@ -25,6 +25,7 @@ const fromHex = (value: number): RGB => ({ red: ((value >> 16) & 0xff) / 255, gr
 
 /** The CSS colour of a Bot's Send and Call buttons. */
 export function botAccent(id: string, tint?: string): string {
-  const rgb = (tint ? parseCSSColor(tint) : null) ?? fromHex(agentColors[avatarStyle(id).paletteIndex])
+  const fallback = id === 'default' ? mainBotColor : agentColors[avatarStyle(id).paletteIndex]
+  const rgb = (tint ? parseCSSColor(tint) : null) ?? fromHex(fallback)
   return cssRGB(readableUnderWhite(rgb))
 }

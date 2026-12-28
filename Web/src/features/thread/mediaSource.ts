@@ -113,7 +113,16 @@ export function useGatewayFile(path: string | null, enabled = true): { phase: Fi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, enabled, attempt, sent, online])
 
-  return { phase, retry: () => setAttempt((value) => value + 1) }
+  const retry = () => {
+    // A copy that couldn't be shown is fetched again rather than kept.
+    const old = key ? kept.get(key) : undefined
+    if (key && old) {
+      kept.delete(key)
+      keptBytes -= old.size
+    }
+    setAttempt((value) => value + 1)
+  }
+  return { phase, retry }
 }
 
 let playing: HTMLMediaElement | null = null

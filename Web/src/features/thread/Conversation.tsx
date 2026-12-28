@@ -5,8 +5,9 @@
  * line, the cards waiting on you where they came in, and what the running turn is doing after the
  * newest message.
  */
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { announce } from '@/components/announce'
+import { botAccent } from '@/features/composer/accent'
 import { composerState, useComposerState } from '@/features/composer/composerState'
 import { quoteOfMessage, quoteOfSelection } from '@/features/composer/quotes'
 import type { ViewedFile } from '@/features/files/fileSource'
@@ -36,6 +37,8 @@ import { usePictureViewer } from '@/features/pictures/PictureViewer'
 import { type MessageActions, MessageActionsContext } from '@/features/thread/messageActions'
 import { BotDirectoryContext, type BotDirectory } from '@/features/thread/ReportLines'
 import { OutboxBubbles } from '@/features/thread/OutboxBubbles'
+import { useSealedInPlace } from '@/features/thread/replyStream'
+import { StreamingReply } from '@/features/thread/StreamingReply'
 import { DateLabel, Transcript } from '@/features/thread/Transcript'
 import { WaitingAsksContext } from '@/features/thread/transcriptContext'
 import { useFinderJump, useFinding } from '@/features/thread/chatFinder'
@@ -47,7 +50,8 @@ import { useShell } from '@/features/shell/ShellContext'
 import '@/features/profile/EarlierChatsSection'
 import { NewChatLine } from '@/features/thread/NewChat'
 import { useExportShortcut } from '@/features/thread/ExportChatSheet'
-import { cardsIndex, isToolActivity, joins, type Row, shownItem, sourcesOf, spokenTexts, transcriptRows, widgetSuccession, workingWords } from '@/features/thread/transcriptRows'
+import { bubbleJoins } from '@/features/thread/bubbleGroups'
+import { cardsIndex, isToolActivity, type Row, shownItem, sourcesOf, spokenTexts, transcriptRows, widgetSuccession, workingWords } from '@/features/thread/transcriptRows'
 
 /** Who a message is from and its words, for Reply's quote; `null` for lines that aren't messages. */
 function quoted(item: TranscriptItem, agentName: string): { author: string; text: string } | null {
@@ -128,6 +132,15 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
   // A card with nothing after it is what the Bot waits for, so it isn't thinking. Once you write
   // after the card, the Bot is working on that.
   const working = running && (!hasCards || cardsAt < items.length) ? workingWords(thread.state) : null
+  // The reply being written shows in its bubble, which says enough: nothing else says "Typing…".
+  const streams = running && !runsForABot && thread.state.showsWords
+  const lastShown = streams ? items.findLast((item) => showsTools || !isToolActivity(item)) : undefined
+  const content = useRef<HTMLDivElement>(null)
+  const drawn = useRef(false)
+  const onDrawn = useCallback(() => {
+    drawn.current = true
+  }, [])
+  useSealedInPlace({ content, drawn, load, items, streams })
   const lastIsActivity = items[items.length - 1]?.content.kind === 'activity'
 
   // MARK: What the rows share.
@@ -151,9 +164,11 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
 
   const live = runsForABot ? null : (
     <>
+      {/* First, where the finished message will be. */}
+      {streams && <StreamingReply thread={thread} agentName={agentName} joinsAbove={lastShown?.content.kind === 'assistant'} working={working} onDrawn={onDrawn} />}
       {showsTools && <ProgressLines todos={thread.state.live.countedTodos} helpers={thread.state.live.helpers} thread={thread} />}
       {/* With tools hidden, the activity line that would say what's happening isn't shown. */}
-      {working && (!lastIsActivity || !showsTools) && <WorkingRow words={working} />}
+      {working && !streams && (!lastIsActivity || !showsTools) && <WorkingRow words={working} />}
     </>
   )
 
@@ -165,6 +180,7 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
           prompt={prompt}
           agentName={agentName}
           isUnencrypted={thread.isLinkUnencrypted}
+          disabled={!thread.answersGo}
           onAnswer={(secret, identifier, allows) => thread.answerVault(prompt, secret, identifier, allows)}
           onSkip={() => thread.skipVault(prompt)}
         />
@@ -187,12 +203,13 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
           prompt={prompt}
           agentName={agentName}
           answersFromBox={thread.questionTheBoxAnswers?.id === prompt.id}
+          disabled={!thread.answersGo}
           onAnswer={(answers) => thread.answerQuestion(prompt, answers)}
           onSkip={() => thread.skipQuestion(prompt)}
         />
       ))}
       {thread.secrets.map((prompt) => (
-        <SecretCard key={prompt.id} prompt={prompt} agentName={agentName} isUnencrypted={thread.isLinkUnencrypted} onAnswer={(value) => thread.answerSecret(prompt, value)} onSkip={() => thread.skipSecret(prompt)} />
+        <SecretCard key={prompt.id} prompt={prompt} agentName={agentName} isUnencrypted={thread.isLinkUnencrypted} disabled={!thread.answersGo} onAnswer={(value) => thread.answerSecret(prompt, value)} onSkip={() => thread.skipSecret(prompt)} />
       ))}
     </>
   )
@@ -225,7 +242,7 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
         const item = items[row.index]
         const date = dates.get(item.id)
         const shown = shownItem(items, row.index)
-        const joined = joins(items, row.index, dates, showsTools)
+        const joined = bubbleJoins(items, row.index, { dates, newLine, showingTools: showsTools })
         const isLast = row.index === items.length - 1
         const failure = thread.state.failure
         // How long the reply took and in how many steps: what the Bot did on the way, so it goes with tool activity when Simple hides that.
@@ -238,7 +255,7 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
               <TurnFailureCard gateway={gateway} thread={thread} failure={failure} contact={contact} />
             ) : (
               <div className={cn('transition-opacity duration-150', editing !== null && item.id > editing && 'opacity-40')}>
-                <ItemView item={shown} scope={contact.id} agentName={agentName} joinsAbove={joined.above} joinsBelow={joined.below} spokenTexts={spokenTexts(shown, items, row.index)} sources={sourcesOf(items, row.index)} writing={running && isLast} working={isLast ? working : null} />
+                <ItemView item={shown} scope={contact.id} agentName={agentName} joinsAbove={joined.above} joinsBelow={joined.below} spokenTexts={spokenTexts(shown, items, row.index)} sources={sourcesOf(items, row.index)} writing={running && isLast} working={isLast && !streams ? working : null} />
                 {time && <ReplyTimeLine time={time} />}
               </div>
             )}
@@ -256,7 +273,7 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
     <>
       <NewChatLine shell={shell} gateway={gateway} contact={contact} />
       {thread.banner && <NoticeLine text={thread.banner} />}
-      {items.length === 0 && !running && <EmptyChatStart contact={contact} send={(text) => thread.send(text)} />}
+      {items.length === 0 && !running && !hasCards && outbox.length === 0 && <EmptyChatStart contact={contact} send={(text) => thread.send(text)} />}
     </>
   )
 
@@ -267,26 +284,29 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
           <ChatContactContext.Provider value={contact}>
             <BotDirectoryContext.Provider value={directory}>
               <WaitingAsksContext.Provider value={waitingAsks}>
-                <Transcript
-                  items={items}
-                  load={load}
-                  rows={(start) => [...transcriptRows(items, cardsAt, start, exchanges, showsTools), ...(outbox.length > 0 ? [{ kind: 'outbox', id: -3 } as const] : [])]}
-                  renderRow={renderRow}
-                  datedItems={datedItems}
-                  newLine={newLine}
-                  target={target}
-                  onJumped={() => {
-                    if (routeJump !== null) navigation.clearMessageJump()
-                    else if (linkJump.target !== null) linkJump.taken()
-                    else if (finderJump !== null) finder?.jumpTaken()
-                    else setReturnJump(null)
-                  }}
-                  arrival={arrival}
-                  sent={sent}
-                  received={received}
-                  header={header}
-                  label={`Conversation with ${agentName}`}
-                />
+                {/* Your bubbles take the colour of this Bot's Send button (`.bot-chat` in styles.css). */}
+                <div ref={content} className="bot-chat contents" style={{ '--bot-accent': botAccent(contact.id, contact.tint) } as CSSProperties}>
+                  <Transcript
+                    items={items}
+                    load={load}
+                    rows={(start) => [...transcriptRows(items, cardsAt, start, exchanges, showsTools), ...(outbox.length > 0 ? [{ kind: 'outbox', id: -3 } as const] : [])]}
+                    renderRow={renderRow}
+                    datedItems={datedItems}
+                    newLine={newLine}
+                    target={target}
+                    onJumped={() => {
+                      if (routeJump !== null) navigation.clearMessageJump()
+                      else if (linkJump.target !== null) linkJump.taken()
+                      else if (finderJump !== null) finder?.jumpTaken()
+                      else setReturnJump(null)
+                    }}
+                    arrival={arrival}
+                    sent={sent}
+                    received={received}
+                    header={header}
+                    label={`Conversation with ${agentName}`}
+                  />
+                </div>
                 {pictures.viewer}
               </WaitingAsksContext.Provider>
             </BotDirectoryContext.Provider>

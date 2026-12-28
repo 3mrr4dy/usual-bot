@@ -1,0 +1,84 @@
+// @vitest-environment jsdom
+/** The rail and the list, as rendered (src/features/sidebar/Sidebar.tsx). */
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter } from 'react-router'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { makeDemoGateway } from '@/demo'
+import { type ShellUI, ShellProvider } from '@/features/shell/ShellContext'
+import type { UpdateWatch } from '@/features/shell/updates'
+import { Sidebar } from '@/features/sidebar/Sidebar'
+import type { AppModel } from '@/model/AppModel'
+import { AppProvider } from '@/model/react'
+
+vi.hoisted(() => {
+  window.matchMedia = (() => ({ matches: false, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia
+})
+
+let root: Root
+let page: HTMLElement
+const setPalette = vi.fn()
+
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+  vi.stubGlobal('fetch', () => Promise.reject(new Error('no network')))
+  page = document.body.appendChild(document.createElement('div'))
+  root = createRoot(page)
+})
+afterEach(() => {
+  act(() => root.unmount())
+  document.body.replaceChildren()
+  vi.unstubAllGlobals()
+  setPalette.mockReset()
+})
+
+async function show(startsRail: boolean, canLeaveRail = true) {
+  const gateway = makeDemoGateway({ id: 'demo-work', name: 'Work', address: 'https://hermes.example.com', signedIn: true }, Date.now(), new URLSearchParams())
+  gateway.start()
+  const observable = { subscribe: () => () => undefined, snapshot: () => 0 }
+  const app = { ...observable, gateways: [], signedIn: [], gatewaysWithNews: new Set(), canAddGateway: false, active: gateway, gateway: () => gateway, model: () => gateway } as unknown as AppModel
+  const watch = { ...observable, isStale: false, update: null } as unknown as UpdateWatch
+  const render = async (rail: boolean) => {
+    const shell = { setPalette, toggleSidebar: () => void render(!rail), isPhone: false, isRail: rail } as unknown as ShellUI
+    const size = { width: rail ? 88 : 280, isRail: rail, canLeaveRail: rail && canLeaveRail, isDragging: false, drag() {}, settle() {} }
+    root.render(
+      <MemoryRouter>
+        <AppProvider app={app}>
+          <TooltipProvider>
+            <ShellProvider value={shell}>
+              <Sidebar app={app} gateway={gateway} watch={watch} size={size} selected="atlas" numbers={new Map()} numberKey="⌥" />
+            </ShellProvider>
+          </TooltipProvider>
+        </AppProvider>
+      </MemoryRouter>
+    )
+  }
+  await act(() => render(startsRail))
+}
+const button = (name: string) => page.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)
+const footer = () => [...page.querySelectorAll('footer button')].map((item) => item.getAttribute('aria-label'))
+
+it('stacks the rail’s buttons, Search among them', async () => {
+  await show(true)
+  expect(footer()).toEqual(['Expand Sidebar', 'New Bot or Room', 'Search', 'Library', 'Plugins', 'Settings'])
+  act(() => button('Search')!.click())
+  expect(setPalette).toHaveBeenCalledWith(true)
+})
+
+it('gives Routines a place where the rail can’t expand', async () => {
+  await show(true, false)
+  expect(footer()).toEqual(['New Bot or Room', 'Search', 'Library', 'Plugins', 'Routines', 'Settings'])
+})
+
+it('keeps the focus on the toggle, and one chat selected, across both', async () => {
+  await show(false)
+  const selected = () => [...page.querySelectorAll('[data-selection-plate]')].map((plate) => plate.closest('[data-contact-id]')?.getAttribute('data-contact-id'))
+  expect(selected()).toEqual(['atlas'])
+  await act(async () => button('Collapse Sidebar')!.click())
+  expect(document.activeElement).toBe(button('Expand Sidebar'))
+  expect(selected()).toEqual(['atlas'])
+  await act(async () => button('Expand Sidebar')!.click())
+  expect(document.activeElement).toBe(button('Collapse Sidebar'))
+})

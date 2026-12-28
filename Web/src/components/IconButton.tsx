@@ -6,6 +6,7 @@ import type { LucideIcon } from 'lucide-react'
 import type { ComponentProps, ReactNode } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
+import './ui/surfaces.css'
 
 export type IconButtonLook = 'round' | 'plain'
 
@@ -43,9 +44,10 @@ export function IconButton({
           aria-label={label}
           aria-pressed={pressed}
           className={cn(
-            'relative inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full text-ink outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-default disabled:opacity-50',
-            look === 'round' ? 'bg-floating shadow-float hover:bg-selection' : 'text-secondary-ink hover:bg-selection hover:text-ink',
-            pressed && 'bg-selection',
+            'ui-press relative inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full text-ink outline-none transition-[color,background-color,box-shadow,opacity,scale] duration-100 pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-1 focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-default disabled:opacity-50',
+            look === 'round' ? 'bg-floating shadow-float hover:bg-accent' : 'text-secondary-ink hover:bg-selection hover:text-ink',
+            '[&[aria-haspopup][aria-expanded=true]]:bg-accent',
+            pressed && (look === 'round' ? 'bg-accent' : 'bg-selection'),
             className
           )}
           style={{ width: size, height: size }}

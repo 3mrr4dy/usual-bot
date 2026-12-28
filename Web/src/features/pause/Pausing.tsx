@@ -10,8 +10,10 @@ import { ContactAvatar } from '@/components/avatar/AgentAvatar'
 import type { MenuEntry } from '@/components/menu'
 import { Button } from '@/components/ui/button'
 import { registerAboveComposer } from '@/features/composer/accessories'
+import { chipTarget, StatusChip } from '@/features/composer/ComposerBars'
 import { useChatPreferences } from '@/features/settings/chatPreferences'
 import { SettingsSection } from '@/features/settings/parts'
+import { cn } from '@/lib/utils'
 import { pausesOf } from '@/model/bots/pauses'
 import { everyBotPaused, pauseBot, pauseEveryBot, pausableBots, pausedBotCount, pausingUnavailable, resumeBot, resumeEveryBot } from '@/model/bots/pausing'
 import type { Contact } from '@/model/contact'
@@ -81,32 +83,58 @@ export function pauseAllEntries(gateway: GatewayModel): MenuEntry[] {
   return entries
 }
 
-/** Above a paused Bot's message box: that it's paused, what that means for a message, and Resume. */
+/** Above a paused Bot's message box: that it's paused, what that means for a message, and Resume. A failed Resume shows in full. */
 function PausedBar({ gateway, contact }: { gateway: GatewayModel; contact: Contact }) {
   const pauses = useModel(pausesOf(gateway))
+  const pause = pauses.pause(contact.id)
   if (!pauses.isPaused(contact.id)) return null
   const problem = pauses.problem(contact.id)
-  return (
-    <div role="status" className="flex flex-col gap-1 rounded-[18px] border border-border bg-floating py-2 pr-2.5 pl-3.5 shadow-float">
-      <div className="flex items-baseline gap-2">
-        <CirclePause className="size-3 shrink-0 translate-y-0.5 text-secondary-ink" aria-hidden="true" />
-        <p className="line-clamp-2 flex-1 text-[12.5px] text-ink">{contact.name} is paused. Its routines are off; what you send still reaches it.</p>
-        {pauses.isBusy(contact.id) ? (
-          <LoaderCircle className="size-3.5 shrink-0 animate-spin text-secondary-ink" aria-label="Resuming" />
-        ) : (
-          <button
-            type="button"
-            disabled={pausingUnavailable(gateway) !== null}
-            onClick={() => togglePause(gateway, contact)}
-            aria-label={`Resume ${contact.name}`}
-            className="cursor-pointer rounded-md px-1 text-[12.5px] font-semibold text-ink outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-default disabled:opacity-50"
-          >
-            Resume
-          </button>
-        )}
+  const detail = `${contact.name} is paused. Its routines are off; what you send still reaches it.`
+  const action = pauses.isBusy(contact.id) ? (
+    <span className="grid h-[26px] w-[62px] shrink-0 place-items-center">
+      <LoaderCircle className="size-3.5 animate-spin text-secondary-ink motion-reduce:animate-none" aria-label="Resuming" />
+    </span>
+  ) : (
+    <button
+      type="button"
+      disabled={pausingUnavailable(gateway) !== null}
+      onClick={() => togglePause(gateway, contact)}
+      aria-label={`Resume ${contact.name}`}
+      className={cn(
+        'h-[26px] w-[62px] shrink-0 cursor-pointer rounded-full text-[12.5px] font-semibold text-ink transition-colors hover:bg-selection disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent motion-reduce:transition-none',
+        chipTarget
+      )}
+    >
+      Resume
+    </button>
+  )
+  if (problem) {
+    return (
+      <div role="status" data-notice-full="" className="flex flex-col gap-1 rounded-[18px] border border-border bg-floating py-1.5 pr-1.5 pl-3.5 shadow-float">
+        <div className="flex items-center gap-2">
+          <CirclePause className="size-3.5 shrink-0 text-secondary-ink" aria-hidden="true" />
+          <p className="flex-1 text-[12.5px] text-ink">{detail}</p>
+          {action}
+        </div>
+        <p className="pr-2 pb-0.5 pl-[22px] text-[12px] text-danger">{problem}</p>
       </div>
-      {problem && <p className="pl-5 text-[12px] text-danger">{problem}</p>}
-    </div>
+    )
+  }
+  return (
+    <StatusChip
+      icon={CirclePause}
+      label={
+        <span className="truncate">
+          Paused
+          {/* Beside the plan limit on a phone, the shorter words keep both on one row. */}
+          <span className="text-secondary-ink max-[460px]:group-data-[pair]/status:hidden"> · Routines off</span>
+        </span>
+      }
+      detail={detail}
+      more={pause && pausedSince(pause.since)}
+    >
+      {action}
+    </StatusChip>
   )
 }
 

@@ -8,8 +8,9 @@ import { CircleCheck, Link2, LoaderCircle } from 'lucide-react'
 import type { ChatThread } from '@/model/chat/ChatThread'
 import { type ConnectionCard as Card, connectionOffer, isList } from '@/model/chat/connectionRequest'
 import type { ConnectionTarget } from '@/model/apps/connectionTarget'
+import { textDirection } from '@/lib/bidi'
 import { cn } from '@/lib/utils'
-import { CardActions, CardButton, CardNote, CardSurface, CardTitle } from '@/features/thread/cards/Card'
+import { CardActions, CardButton, CardNote, CardStatus, CardSurface, CardTitle } from '@/features/thread/cards/Card'
 
 const listFormat = new Intl.ListFormat(undefined, { type: 'conjunction' })
 
@@ -43,7 +44,7 @@ export function ConnectCard({ thread, card, agentName }: { thread: ChatThread; c
         </>
       ) : (
         <>
-          <ul className="flex flex-col divide-y divide-border rounded-[14px] bg-pane">
+          <ul className="flex flex-col divide-y divide-border rounded-[14px] bg-pane ring-1 ring-ink/6 ring-inset">
             {request.targets.map((target) => (
               <ConnectRow
                 key={target.name}
@@ -62,8 +63,8 @@ export function ConnectCard({ thread, card, agentName }: { thread: ChatThread; c
           <CardNote>{cardNote(card, agentName)}</CardNote>
         </>
       )}
-      {!canAnswer && <CardNote>Reconnecting to the gateway. You can answer once it’s back.</CardNote>}
-      {card.problem && <p className="text-[13px] text-danger">{card.problem}</p>}
+      {!canAnswer && <CardStatus tone="waiting">Reconnecting to the gateway. You can answer once it’s back.</CardStatus>}
+      {card.problem && <CardStatus tone="problem">{card.problem}</CardStatus>}
       <CardActions>
         {isList(request) ? (
           <CardButton prominent disabled={!canAnswer} onClick={() => thread.finishConnecting()}>
@@ -109,7 +110,7 @@ function ConnectRow({ target, isOpened, isBusy, canAnswer, connect, retry }: { t
   const isProblem = target.state === 'failed' || target.state === 'expired'
   const line = status(target, isOpened)
   let action: React.ReactNode = null
-  if (isBusy) action = <LoaderCircle className="size-4 animate-spin text-secondary-ink" aria-label="Sending" />
+  if (isBusy) action = <LoaderCircle className="size-4 animate-spin text-secondary-ink motion-reduce:animate-none" role="img" aria-label="Sending" />
   else if (offer.kind === 'signIn')
     action = (
       <CardButton prominent={!isOpened} disabled={!canAnswer} aria-label={isOpened ? `Open ${target.title} sign-in again` : `Connect ${target.title}`} onClick={connect}>
@@ -128,18 +129,21 @@ function ConnectRow({ target, isOpened, isBusy, canAnswer, connect, retry }: { t
         Try Again
       </CardButton>
     )
-  else if (offer.kind === 'preparing') action = <LoaderCircle className="size-4 animate-spin text-secondary-ink" aria-label="Working" />
+  else if (offer.kind === 'preparing') action = <LoaderCircle className="size-4 animate-spin text-secondary-ink motion-reduce:animate-none" role="img" aria-label="Working" />
   else if (target.state === 'connected') action = <CircleCheck className="size-5 text-online" aria-hidden="true" />
   return (
-    <li className="flex items-center gap-2.5 px-3 py-2.5">
+    <li className="flex flex-wrap items-center gap-2.5 px-3 py-2.5">
       <span aria-hidden="true" className="flex size-7 shrink-0 items-center justify-center rounded-[8px] bg-selection text-[13px] font-semibold text-ink">
-        {target.title.slice(0, 1)}
+        {[...target.title][0]}
       </span>
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-[13.5px] font-medium text-ink">{target.title}</span>
-        {line && <span className={cn('text-[12.5px]', isProblem ? 'text-danger' : 'text-secondary-ink')}>{line}</span>}
+      {/* Its words keep a readable width: in a narrow card the button goes under them. */}
+      <span className="flex min-w-0 flex-[1_1_8rem] flex-col">
+        <span dir={textDirection(target.title)} className="text-[14px] leading-5 font-medium text-ink">{target.title}</span>
+        <span aria-live="polite" dir={line ? textDirection(line) : undefined} className={cn('text-[12.5px] leading-[1.45]', isProblem ? 'text-danger' : 'text-secondary-ink')}>
+          {line}
+        </span>
       </span>
-      {action}
+      {action && <span className="ml-auto flex shrink-0 items-center">{action}</span>}
     </li>
   )
 }

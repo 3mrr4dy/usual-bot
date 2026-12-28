@@ -5,7 +5,7 @@ import { contactMatches, numberedChats, sidebarOrder, stepChat } from '@/feature
 import { drop, dropTarget } from '@/features/sidebar/dropRules'
 import { fitTiles } from '@/features/sidebar/PinnedTiles'
 import { previewText, rowSpeech, sectionSpeech, stamp } from '@/features/sidebar/speech'
-import { dragged, fits, isRail, railWidth, settledWidth, shownWidth, toggledWidth, wantedWidth } from '@/features/sidebar/sidebarWidth'
+import { dragged, expandedWidth, fits, isRail, railWidth, settledWidth, shownWidth, toggledWidth, wantedWidth } from '@/features/sidebar/sidebarWidth'
 import { type Contact, makeContact } from '@/model/contact'
 import { sidebarBlocks } from '@/model/sidebar/blocks'
 import { SidebarSections } from '@/model/sidebar/SidebarSections'
@@ -82,6 +82,12 @@ describe('sidebar width', () => {
     expect(settledWidth(100, railWidth)).toBe(railWidth)
     expect(toggledWidth(true)).toBe(280)
     expect(toggledWidth(false)).toBe(railWidth)
+  })
+
+  it('expands to the width you chose, or a narrower one where only that fits', () => {
+    expect(toggledWidth(true, expandedWidth(340, 1200, 0))).toBe(340)
+    expect(expandedWidth(340, 660, 0)).toBe(280)
+    expect(expandedWidth(240, 500, 0)).toBe(240)
   })
 })
 

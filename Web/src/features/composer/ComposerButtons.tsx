@@ -5,7 +5,7 @@
  * rest are bare icons on the Mac and grey discs on a phone.
  */
 import { ArrowUp, AudioLines, ListEnd, LoaderCircle, Square } from 'lucide-react'
-import type { CSSProperties, ReactNode } from 'react'
+import { type CSSProperties, type ReactNode, useState } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { roundButton } from '@/features/composer/AttachmentChips'
@@ -41,6 +41,33 @@ export function sendButtonKind(state: SendState): SendButtonKind {
   return state.isRunning && state.hasAttachments ? 'queue' : 'queueAndSend'
 }
 
+/** What sits in the main button's place. Queue is beside it, or alone, and comes and goes by itself. */
+type MainButton = 'uploading' | 'stop' | 'call' | 'send' | 'none'
+
+function mainButton(kind: SendButtonKind): MainButton {
+  if (kind === 'queue') return 'none'
+  return kind === 'queueAndSend' ? 'send' : kind
+}
+
+/** How a button takes the place of the one before: `glyph` only changes the icon, as both have a disc or neither does. */
+export type Entrance = 'glyph' | 'fill' | 'unfill' | 'pop'
+
+export function mainEntrance(from: SendButtonKind, to: SendButtonKind, phone: boolean): Entrance | undefined {
+  const [before, after] = [mainButton(from), mainButton(to)]
+  if (before === after || after === 'none') return undefined
+  if (before === 'none') return 'pop'
+  const filled = (button: MainButton) => button === 'send' || button === 'call' || (button === 'stop' && phone)
+  if (filled(before) === filled(after)) return 'glyph'
+  return filled(after) ? 'fill' : 'unfill'
+}
+
+const entranceClass: Record<Entrance, string> = {
+  glyph: 'composer-enter-glyph',
+  fill: 'composer-enter-fill',
+  unfill: 'composer-enter-unfill',
+  pop: 'composer-enter-pop'
+}
+
 export function ComposerButton({
   label,
   tip,
@@ -49,6 +76,7 @@ export function ComposerButton({
   phone,
   size,
   disabled,
+  entrance,
   onClick,
   children
 }: {
@@ -60,10 +88,11 @@ export function ComposerButton({
   phone: boolean
   size: number
   disabled?: boolean
+  entrance?: Entrance
   onClick: () => void
   children: ReactNode
 }) {
-  const style: CSSProperties = { width: size, height: size }
+  const style: CSSProperties & { '--composer-fill': string } = { width: size, height: size, '--composer-fill': accent ?? 'var(--primary)' }
   if (prominent && accent) style.backgroundColor = accent
   return (
     <Tooltip>
@@ -78,6 +107,7 @@ export function ComposerButton({
           onMouseDown={(event) => event.preventDefault()}
           className={cn(
             roundButton,
+            entrance && entranceClass[entrance],
             disabled && 'cursor-default opacity-40',
             prominent
               ? cn('hover:brightness-110', accent ? 'text-user-bubble-ink' : 'bg-primary text-primary-foreground')
@@ -126,23 +156,30 @@ export function SendButtons({
   onQueue: () => void
 }) {
   const icon = phone ? 'size-[18px]' : 'size-4'
+  const [shown, setShown] = useState<{ kind: SendButtonKind; entrance?: Entrance; queueCame: boolean }>({ kind, queueCame: false })
+  if (shown.kind !== kind) {
+    // The same main button keeps its entrance: a class changed under it would play again.
+    const same = mainButton(shown.kind) === mainButton(kind)
+    setShown({ kind, entrance: same ? shown.entrance : mainEntrance(shown.kind, kind, phone), queueCame: true })
+  }
+  const { entrance } = shown
   switch (kind) {
     case 'uploading':
       return (
-        <span className="grid shrink-0 place-items-center" style={{ width: size, height: size }} role="status" aria-label="Uploading">
+        <span className={cn('grid shrink-0 place-items-center', entrance === 'pop' && entranceClass.pop)} style={{ width: size, height: size }} role="status" aria-label="Uploading">
           <LoaderCircle className="size-4 animate-spin text-secondary-ink" aria-hidden="true" />
         </span>
       )
     case 'stop':
       // A phone's one thing to press while a reply runs, so in the Bot's colour.
       return (
-        <ComposerButton label={stopLabel} tip={stopTip} prominent={phone} accent={accent} phone={phone} size={size} onClick={onStop}>
+        <ComposerButton label={stopLabel} tip={stopTip} prominent={phone} accent={accent} phone={phone} size={size} entrance={entrance} onClick={onStop}>
           <Square className="size-3 fill-current" aria-hidden="true" />
         </ComposerButton>
       )
     case 'call':
       return (
-        <ComposerButton label="Start a voice call" prominent accent={accent} phone={phone} size={size} onClick={onCall}>
+        <ComposerButton label="Start a voice call" prominent accent={accent} phone={phone} size={size} entrance={entrance} onClick={onCall}>
           <AudioLines className={icon} strokeWidth={2.25} aria-hidden="true" />
         </ComposerButton>
       )
@@ -153,12 +190,12 @@ export function SendButtons({
       return (
         <span className="flex items-center gap-1.5">
           {kind !== 'send' && (
-            <ComposerButton label="Queue" tip={queueTip} prominent={queuesOnly} accent={accent} phone={phone} size={size} disabled={!canSubmit} onClick={onQueue}>
+            <ComposerButton label="Queue" tip={queueTip} prominent={queuesOnly} accent={accent} phone={phone} size={size} disabled={!canSubmit} entrance={shown.queueCame ? 'pop' : undefined} onClick={onQueue}>
               <ListEnd className={icon} strokeWidth={2.25} aria-hidden="true" />
             </ComposerButton>
           )}
           {!queuesOnly && (
-            <ComposerButton label="Send" tip={canSubmit ? undefined : (cantSend ?? undefined)} prominent accent={accent} phone={phone} size={size} disabled={!canSubmit} onClick={onSend}>
+            <ComposerButton label="Send" tip={canSubmit ? undefined : (cantSend ?? undefined)} prominent accent={accent} phone={phone} size={size} disabled={!canSubmit} entrance={entrance} onClick={onSend}>
               <ArrowUp className={icon} strokeWidth={2.5} aria-hidden="true" />
             </ComposerButton>
           )}

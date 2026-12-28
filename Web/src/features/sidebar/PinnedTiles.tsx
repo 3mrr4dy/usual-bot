@@ -11,7 +11,8 @@ import { ContactAvatar } from '@/components/avatar/AgentAvatar'
 import { AvatarBadge } from '@/components/avatar/Badges'
 import type { MenuEntry } from '@/components/menu'
 import { ChatContextMenu, ShortcutHint } from '@/features/sidebar/ChatMenu'
-import { pressHandlers } from '@/features/sidebar/ContactRow'
+import { pressedAvatar, pressHandlers } from '@/features/sidebar/ContactRow'
+import { SelectionPlate } from '@/features/sidebar/SelectionPlate'
 import { rowSpeech } from '@/features/sidebar/speech'
 import type { Contact } from '@/model/contact'
 import { textDirection } from '@/lib/bidi'
@@ -81,7 +82,8 @@ export function PinnedTiles({
               members={membersOf(contact)}
               layout={layout}
               width={tileWidth}
-              selected={contact.id === selected || contact.id === dropTarget}
+              selected={contact.id === selected}
+              highlighted={contact.id === dropTarget}
               number={numbers.get(contact.id) ?? null}
               numberKey={numberKey}
               menu={menu(contact)}
@@ -101,6 +103,7 @@ function Tile({
   layout,
   width,
   selected,
+  highlighted,
   number,
   numberKey,
   menu,
@@ -112,6 +115,8 @@ function Tile({
   layout: 'mac' | 'phone'
   width: number
   selected: boolean
+  /** A chat is being dragged over it. */
+  highlighted: boolean
   number: number | null
   numberKey: string
   menu: () => MenuEntry[]
@@ -141,19 +146,21 @@ function Tile({
           }}
           onClick={press.onClick}
           className={cn(
-            'relative flex w-full cursor-pointer flex-col items-center rounded-[12px] px-1 py-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
+            'group/chat relative flex w-full cursor-pointer flex-col items-center rounded-[13px] px-1 py-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
             // The phone opens the chat over the list, so nothing there stays selected.
-            layout === 'mac' && 'hover:bg-selection/60',
-            layout === 'mac' && (selected || drop.isOver) && 'bg-selection hover:bg-selection',
+            layout === 'mac' && 'motion-safe:transition-colors motion-safe:duration-150',
+            layout === 'mac' && !selected && 'hover:bg-selection/60',
+            layout === 'mac' && (highlighted || drop.isOver) && 'bg-selection hover:bg-selection',
             layout === 'phone' && 'active:bg-selection',
             drag.isDragging && 'opacity-40'
           )}
           style={{ gap: size.gap }}
         >
-          <span className="relative">
+          {layout === 'mac' && selected && <SelectionPlate className="rounded-[13px]" />}
+          <span className={cn('relative', layout === 'mac' && pressedAvatar)}>
             <ContactAvatar contact={contact} members={members} size={size.avatar} showsStatus={false} />
             {number === null && (
-              <span className="absolute" style={{ right: inward, bottom: inward }}>
+              <span className="sidebar-badge absolute" style={{ right: inward, bottom: inward }}>
                 <AvatarBadge contact={contact} />
               </span>
             )}

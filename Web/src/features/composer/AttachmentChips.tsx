@@ -29,7 +29,7 @@ import type { VoiceNoteRecorder } from '@/model/voice/voiceNoteRecorder'
 
 /** The message box's round icon button (`ComposerGlass` without the glass): a bare icon, or on a phone a grey disc. */
 export const roundButton =
-  'relative inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-default disabled:opacity-40'
+  'composer-press relative inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-default disabled:opacity-40'
 
 export function AttachButton({
   phone,
@@ -91,7 +91,7 @@ export function AttachButton({
       </DropdownMenuItem>
     </>
   )
-  const look = cn(roundButton, phone ? 'bg-ink/8 text-ink' : 'text-secondary-ink hover:bg-ink/8 hover:text-ink')
+  const look = cn(roundButton, phone ? 'bg-ink/8 text-ink' : 'composer-disc text-secondary-ink hover:text-ink')
   if (phone) {
     return (
       <>
@@ -148,7 +148,7 @@ export function AttachButton({
             <TooltipTrigger asChild>
               <DropdownMenuTrigger asChild disabled={disabled}>
                 <button type="button" aria-label="Attach" className={look} style={{ width: size, height: size }}>
-                  <Plus className="size-[17px]" strokeWidth={2} aria-hidden="true" />
+                  <Plus className="size-5" strokeWidth={2} aria-hidden="true" />
                 </button>
               </DropdownMenuTrigger>
             </TooltipTrigger>
@@ -190,7 +190,7 @@ export function AttachButton({
       <Tooltip>
         <TooltipTrigger asChild>
           <button type="button" aria-label="Attach Files" disabled={disabled} onClick={() => any.current?.click()} className={look} style={{ width: size, height: size }}>
-            <Plus className="size-[17px]" strokeWidth={2} aria-hidden="true" />
+            <Plus className="size-5" strokeWidth={2} aria-hidden="true" />
           </button>
         </TooltipTrigger>
         <TooltipContent side="top">Attach Files</TooltipContent>
@@ -259,7 +259,7 @@ export function AttachmentChips({
                     aria-label={`Mark Up ${attachment.name}`}
                     aria-description="Draw on it and add numbered notes before it goes"
                     onClick={() => setMarking(attachment)}
-                    className="absolute -right-1 -bottom-1 grid size-[18px] cursor-pointer place-items-center rounded-full bg-primary text-primary-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                    className="composer-press absolute -right-1 -bottom-1 grid size-[18px] cursor-pointer place-items-center rounded-full bg-primary text-primary-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
                   >
                     <Pencil className="size-2.5" strokeWidth={3} aria-hidden="true" />
                   </button>
@@ -271,7 +271,7 @@ export function AttachmentChips({
               type="button"
               aria-label={`Remove ${isVoiceNote(attachment.name) ? 'voice note' : shownFileName(attachment.name)}`}
               onClick={() => onRemove(attachment)}
-              className="absolute -top-1 -right-1 grid size-[18px] cursor-pointer place-items-center rounded-full bg-primary text-primary-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              className="composer-press absolute -top-1 -right-1 grid size-[18px] cursor-pointer place-items-center rounded-full bg-primary text-primary-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
             >
               <X className="size-2.5" strokeWidth={3} aria-hidden="true" />
             </button>

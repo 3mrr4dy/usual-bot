@@ -112,7 +112,7 @@ function PhoneList() {
   return (
     <div className="flex min-h-full flex-col bg-window">
       <PhoneHeader title="Settings" />
-      <div className="flex flex-col gap-6 px-4 pt-2 pb-10">
+      <div className="flex flex-col gap-6 px-4 pt-3 pb-[calc(2.5rem+env(safe-area-inset-bottom))]">
         <PhoneGroup>
           {app.gateways.map((saved) => {
             const inUse = saved.id === gateway?.id
@@ -130,7 +130,7 @@ function PhoneList() {
                 }
                 trailing={inUse && worthDoing > 0 ? <WorthDoingMark count={worthDoing} /> : inUse ? (app.gateways.length > 1 ? <Check aria-label="In use" className="size-4 text-ink" /> : <ChevronRight aria-hidden="true" className="size-4 text-secondary-ink" />) : hasNews ? <NewsDot /> : null}
               >
-                <span className="truncate text-[17px] font-medium text-ink">{gatewayName(saved)}</span>
+                <span className="max-w-full truncate text-[17px] font-medium text-ink">{gatewayName(saved)}</span>
                 <span className="line-clamp-2 text-[14px] text-secondary-ink">
                   {inUse && gateway ? connectionStatus(gateway) : !saved.signedIn ? 'Signed out. Tap to sign in again.' : hasNews ? 'New notifications' : 'Tap to switch'}
                 </span>
@@ -197,7 +197,7 @@ function PhoneRow({ children, leading, trailing, onClick, disabled, hint }: { ch
       onClick={onClick}
       disabled={disabled}
       aria-description={hint}
-      className="flex min-h-[52px] w-full cursor-pointer items-center gap-3.5 px-3 py-1.5 text-left text-[16px] outline-none hover:bg-selection focus-visible:bg-selection disabled:cursor-default disabled:opacity-60"
+      className="flex min-h-[52px] w-full cursor-pointer items-center gap-3.5 px-3 py-1.5 text-left text-[16px] outline-none hover:bg-selection focus-visible:bg-selection focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset disabled:cursor-default disabled:opacity-60"
     >
       {leading}
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">{children}</span>
@@ -229,7 +229,7 @@ function PhonePage({ page }: { page: SettingsPage }) {
           </button>
         }
       />
-      <div className={cn('pb-10', page === 'usage' ? '' : 'px-4 pt-2')}>{content(page, true)}</div>
+      <div className={cn('pb-[calc(2.5rem+env(safe-area-inset-bottom))]', page === 'usage' ? '' : 'px-4 pt-3')}>{content(page, true)}</div>
     </div>
   )
 }
@@ -237,7 +237,7 @@ function PhonePage({ page }: { page: SettingsPage }) {
 function PhoneHeader({ title, back }: { title: string; back?: ReactNode }) {
   return (
     // The overlay's close button sits at the top right, 44 px from the edge.
-    <div className="sticky top-0 z-[5] grid h-[62px] shrink-0 grid-cols-[1fr_auto_1fr] items-center bg-window px-2">
+    <div className="sticky top-0 z-[5] grid h-[62px] shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b border-border bg-window px-2">
       <div className="justify-self-start">{back}</div>
       <h2 className="text-[17px] font-semibold text-ink">{title}</h2>
       <div />

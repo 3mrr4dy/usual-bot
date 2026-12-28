@@ -3,14 +3,16 @@
  *
  * What sits above a chat's message box. On a phone they fold into one strip (`BarStrip`): the first
  * by rank shows in full, and "+N" shows the rest. Five stacked bars left a phone a few lines of
- * chat. A wide window keeps them stacked in the order they always had.
+ * chat. A wide window keeps them stacked in the order they always had, except that a pause and a
+ * plan limit share one short row of chips (`StatusChip`).
  *
  * Each bar sits in a `data-composer-bar` wrapper that hides while the bar renders nothing, so the
  * frame can tell from the page whether any bar shows (`composerFrameRoom`), as the Mac's
  * `showsOverComposer` does, without every bar saying so ahead.
  */
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, type LucideIcon } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
 
 /**
@@ -77,15 +79,66 @@ export function BarSlot({ children, className }: { children: ReactNode; classNam
   )
 }
 
+/**
+ * A quiet notice as a chip: its state in a few words beside its own actions (`children`). `detail`
+ * is the whole sentence, which screen readers get with the status and anyone gets by pressing the
+ * words. What stops you or went wrong isn't a chip: it stays a full bar marked `data-notice-full`.
+ */
+export function StatusChip({ icon: Icon, tint = 'text-secondary-ink', label, detail, more, children }: { icon: LucideIcon; tint?: string; label: ReactNode; detail: string; more?: ReactNode; children?: ReactNode }) {
+  return (
+    <div role="status" className="flex h-[34px] w-fit max-w-full items-center rounded-full border border-border bg-floating pr-1 pl-1 text-[12.5px] text-ink shadow-float">
+      <span className="sr-only">{detail}</span>
+      <Popover>
+        <PopoverTrigger
+          aria-description="Shows the details"
+          className={cn(
+            'flex h-[26px] min-w-0 cursor-pointer items-center gap-1.5 rounded-full px-2 transition-colors hover:bg-selection data-[state=open]:bg-selection motion-reduce:transition-none',
+            chipTarget
+          )}
+        >
+          <Icon className={cn('size-3.5 shrink-0', tint)} aria-hidden="true" />
+          {label}
+        </PopoverTrigger>
+        <PopoverContent side="top" align="start" sideOffset={10} collisionPadding={12} aria-label="Details" className="w-72 max-w-[calc(100vw-24px)] rounded-[14px] bg-floating px-3.5 py-3 text-[13px] leading-[1.45] text-ink">
+          <p>{detail}</p>
+          {more && <p className="mt-1 text-[12px] text-secondary-ink">{more}</p>}
+        </PopoverContent>
+      </Popover>
+      {children}
+    </div>
+  )
+}
+
+/** Focus ring, and on touch a target 44 px tall though the chip is shorter. */
+export const chipTarget = 'relative outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-[9px]'
+
+const isStatus = (bar: ComposerBar) => bar.kind === 'paused' || bar.kind === 'planLimit'
+
+/** The pause and the plan limit side by side, wrapping when narrow; one shown in full takes its own line. */
+function StatusRow({ bars }: { bars: readonly ComposerBar[] }) {
+  return (
+    <div data-pair={bars.length > 1 || undefined} className="group/status flex flex-wrap items-center gap-1.5">
+      {bars.map((bar) => (
+        <BarSlot key={bar.key} className="max-w-full min-w-0 has-[[data-notice-full]]:basis-full">
+          {bar.node}
+        </BarSlot>
+      ))}
+    </div>
+  )
+}
+
 /** The bars above a chat's box: stacked in a wide window, one strip on a phone. Pass only those that show. */
 export function ComposerBars({ bars, phone, chatId }: { bars: readonly ComposerBar[]; phone: boolean; chatId: string }) {
   const ordered = orderedBars(bars, phone)
   if (phone) return <BarStrip key={chatId} bars={ordered} />
+  // Next to each other in `wideRank`, so the row stands where they did.
+  const status = ordered.filter(isStatus)
   return (
     <>
-      {ordered.map((bar) => (
-        <BarSlot key={bar.key}>{bar.node}</BarSlot>
-      ))}
+      {ordered.map((bar) => {
+        if (!isStatus(bar)) return <BarSlot key={bar.key}>{bar.node}</BarSlot>
+        return bar === status[0] ? <StatusRow key="status" bars={status} /> : null
+      })}
     </>
   )
 }
@@ -94,17 +147,20 @@ export function ComposerBars({ bars, phone, chatId }: { bars: readonly ComposerB
  * Phone: the bars above the message box as one strip. The first shows as it would alone, each
  * keeping its own actions and ✕; "+N" beside it shows the rest above it, the next most important
  * nearest, and scrolls them past a few. One bar alone looks as it always did. Keyed by chat, so the
- * next chat's strip starts folded.
+ * next chat's strip starts folded. A pause and a plan limit with nothing else need no fold: both
+ * show, as chips.
  */
 function BarStrip({ bars }: { bars: readonly ComposerBar[] }) {
   const [open, setOpen] = useState(false)
+  const chipsOnly = bars.length > 1 && bars.every(isStatus)
   // Back to one bar when the others go.
-  const several = bars.length > 1
+  const several = bars.length > 1 && !chipsOnly
   useEffect(() => {
     if (!several) setOpen(false)
   }, [several])
   const [first, ...rest] = bars
   if (!first) return null
+  if (chipsOnly) return <StatusRow bars={bars} />
   return (
     <>
       {open && several && (

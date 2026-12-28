@@ -7,16 +7,20 @@
  * details beside it on a wide page, over it on a phone.
  */
 import { MessageCircle } from 'lucide-react'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { Route, Routes, useLocation } from 'react-router'
 import { ComingSoon } from '@/components/ComingSoon'
 import { Button } from '@/components/ui/button'
 import { ChatHeader } from '@/features/shell/ChatHeader'
 import { useShellNavigation, useShellRoute } from '@/features/shell/navigation'
 import { routeHasPanel } from '@/features/shell/routes'
 import { useShell } from '@/features/shell/ShellContext'
-import { type PanelSpec, PhonePage, profilePanel, roomPanel, SidePanel } from '@/features/shell/SidePanel'
+import { overlaySlide, panelFit, type PanelSpec, PhonePage, profilePanel, roomPanel, SidePanel } from '@/features/shell/SidePanel'
 import { ProfilePanel } from '@/features/profile/ProfilePanel'
 import { RoomInfoPanel } from '@/features/rooms/RoomInfoPanel'
 import { RoomPane } from '@/features/rooms/RoomPane'
+import { panelSlide, pushSlide, useSlide } from '@/features/shell/slide'
+import { useWindowWidth } from '@/features/sidebar/useSidebarSize'
 import { FindingNotice } from '@/features/search/FindingNotice'
 import { TerminalDrawer, useTerminalButton } from '@/features/terminal/TerminalDrawer'
 import { ThreadPane } from '@/features/thread/ThreadPane'
@@ -24,6 +28,7 @@ import { CallView } from '@/features/voice/CallView'
 import type { Contact } from '@/model/contact'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
 import { roomIdOf } from '@/model/rooms/room'
+import { cn } from '@/lib/utils'
 
 /** The side panel the open chat shows, if any: its spec, for the sidebar to leave room for it. */
 export function panelSpecOf(contactId: string | null): PanelSpec | null {
@@ -36,38 +41,77 @@ export function ChatArea({ gateway, contactId, panelWidth, setPanelWidth }: { ga
   const route = useShellRoute()
   const navigation = useShellNavigation()
   const contact = gateway.contact(contactId)
+  const location = useLocation()
+  // Settings keeps the chat behind it, and a phone's chat sliding away is no longer the address's.
   const panelShown = routeHasPanel(route)
+  const spec = panelSpecOf(contactId) ?? profilePanel
+  const windowWidth = useWindowWidth()
+  // Where the window has no room for both, the panel lies over the chat, which waits under it.
+  const over = !shell.isPhone && panelFit(spec, panelWidth, windowWidth).over
+  const covered = over && panelShown
+  const slide = useSlide(panelShown ? contactId : null, shell.isPhone ? pushSlide : over ? overlaySlide : panelSlide, { slidesBetween: false, onBack: () => navigation.closeDetails() })
+  // Sliding away, the panel keeps the page and width it had: the address and the shell have moved on.
+  const [held, setHeld] = useState({ location, width: panelWidth })
+  if (panelShown && (held.location !== location || held.width !== panelWidth)) setHeld({ location, width: panelWidth })
+
+  const { page, under } = slide
+  // The panel over the chat takes the keyboard from it. This comes before the chat turns inert in
+  // the browser's eyes, so what had focus is still known.
+  useLayoutEffect(() => {
+    const focused = document.activeElement
+    if (covered && (focused === document.body || under.current?.contains(focused))) page.current?.focus({ preventScroll: true })
+  }, [covered, page, under])
+  // Closed with the keyboard in it, the panel hands it back to the name that opens it.
+  const wasShown = useRef(panelShown)
+  useLayoutEffect(() => {
+    const closed = wasShown.current && !panelShown
+    wasShown.current = panelShown
+    if (closed && !shell.isPhone && page.current?.contains(document.activeElement)) {
+      under.current?.querySelector<HTMLElement>('.chat-name')?.focus({ preventScroll: true })
+    }
+  }, [panelShown, shell.isPhone, page, under])
 
   if (!contact) return <MissingChat gateway={gateway} contactId={contactId} />
 
   const members = contact.memberIds.flatMap((id) => gateway.contact(id) ?? [])
   const roomId = roomIdOf(contact.id)
-  const spec = roomId ? roomPanel : profilePanel
-  const panel = roomId ? <RoomInfoPanel gatewayId={gateway.id} roomId={roomId} /> : <ProfilePanel gatewayId={gateway.id} contactId={contact.id} />
+  const fit = panelFit(spec, panelShown ? panelWidth : held.width, windowWidth)
+  const panel = (
+    <Routes location={panelShown ? location : held.location}>
+      <Route path="*" element={roomId ? <RoomInfoPanel gatewayId={gateway.id} roomId={roomId} /> : <ProfilePanel gatewayId={gateway.id} contactId={contact.id} />} />
+    </Routes>
+  )
+  // A profile's own pages go back to the profile first, with their own Back.
+  const swipe = route.kind === 'chat' && route.profilePage ? null : slide.swipe
+
+  // The conversation scrolls behind the name, except during a call, whose bar sits between them.
+  const underHeader = !shell.isPhone && shell.calling !== contact.id
 
   return (
-    <div className="relative flex h-full min-w-0 flex-1 bg-pane">
-      <main aria-label={contact.name} className="flex h-full min-w-0 flex-1 flex-col">
+    <div className="relative flex h-full min-w-0 flex-1 overflow-clip bg-pane">
+      <main ref={slide.under} inert={covered} aria-label={contact.name} className={cn('flex h-full min-w-0 flex-1 flex-col', underHeader && 'chat-under-header')}>
         <ChatHeader gateway={gateway} contact={contact} members={members} panelShown={panelShown} />
         {shell.calling === contact.id && (
           <div className="shrink-0 px-4 pt-1 pb-2">
             <CallView gatewayId={gateway.id} contactId={contact.id} onEnd={shell.endCall} />
           </div>
         )}
+        {/* Leave room for a wrapped search result, even with a card or a failed send at the top. */}
+        <FindingNotice gatewayId={gateway.id} contactId={contact.id} />
         <div className="relative min-h-0 flex-1">
-          {roomId ? <RoomPane key={contact.id} gatewayId={gateway.id} roomId={roomId} /> : <ThreadPane key={contact.id} gatewayId={gateway.id} contactId={contact.id} />}
-          {/* While search loads this chat to find a message the gateway found. */}
-          <FindingNotice gatewayId={gateway.id} contactId={contact.id} />
+          <div key={contact.id} className={shell.isPhone ? 'h-full' : 'chat-arrive h-full'}>
+            {roomId ? <RoomPane gatewayId={gateway.id} roomId={roomId} /> : <ThreadPane gatewayId={gateway.id} contactId={contact.id} />}
+          </div>
         </div>
         {!roomId && !shell.isPhone && <Terminal gateway={gateway} contact={contact} />}
       </main>
-      {panelShown &&
+      {slide.shown === contactId &&
         (shell.isPhone ? (
-          <PhonePage label={roomId ? 'Room Details' : `${contact.name}’s Profile`} backLabel={`Back to ${contact.name}`} onBack={() => navigation.closeDetails()} bare={!roomId}>
+          <PhonePage slide={slide} swipe={swipe} label={roomId ? 'Room Details' : `${contact.name}’s Profile`} backLabel={`Back to ${contact.name}`} onBack={() => navigation.closeDetails()} bare={!roomId}>
             {panel}
           </PhonePage>
         ) : (
-          <SidePanel spec={spec} width={panelWidth} setWidth={setPanelWidth} label={roomId ? 'Room Details' : `${contact.name}’s Profile`} onClose={() => navigation.closeDetails()}>
+          <SidePanel slide={slide} spec={spec} width={fit.width} maxWidth={fit.max} over={over} setWidth={setPanelWidth} label={roomId ? 'Room Details' : `${contact.name}’s Profile`} onClose={() => navigation.closeDetails()}>
             {panel}
           </SidePanel>
         ))}

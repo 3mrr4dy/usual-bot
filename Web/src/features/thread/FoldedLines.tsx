@@ -3,7 +3,7 @@
  * (the helpers' line is HelperRows.tsx's), TranscriptView.swift's `ActivityLine`, `StepRow`, `NoticeLine` and `CommandOutput`, Bubbles.swift's
  * `WorkingRow`, ReplyTimeLine.swift's `ReplyElapsed` and ResultLine.swift's `ReportPeek`: the quiet lines between messages.
  */
-import { ChevronRight, Circle, CircleCheck, CircleDashed, ListChecks, LoaderCircle, type LucideIcon } from 'lucide-react'
+import { ChevronRight, Circle, CircleCheck, CircleDashed, ListChecks, type LucideIcon } from 'lucide-react'
 import { createContext, type ReactNode, useContext, useEffect, useState } from 'react'
 import { AgentAvatar } from '@/components/avatar/AgentAvatar'
 import type { Contact } from '@/model/contact'
@@ -13,10 +13,11 @@ import { shownSeconds, spokenSeconds } from '@/model/chat/replyTime'
 import type { ToolStep } from '@/model/chat/transcriptItem'
 import { textDirection } from '@/lib/bidi'
 import { cn } from '@/lib/utils'
-import { current, duration, activityLine, symbol as stepsSymbol, verb } from '@/features/thread/activitySummary'
+import { category, current, duration, activityLine, symbol as stepsSymbol, verb } from '@/features/thread/activitySummary'
 import type { WorkingWords } from '@/features/thread/transcriptRows'
 import { HelperLine } from '@/features/thread/HelperRows'
 import { MessageMarkdown } from '@/features/thread/MessageText'
+import '@/features/thread/activity.css'
 
 /** The Bot this conversation is with, for its working avatar; `null` in a room. */
 export const ChatContactContext = createContext<Contact | null>(null)
@@ -50,28 +51,34 @@ export function FoldedRow({
   const [chosen, setChosen] = useState<boolean | null>(null)
   const expanded = opens && (chosen ?? openByDefault)
   const line = (
-    <span className="flex min-w-0 items-center gap-1.5 text-[13px] text-secondary-ink">
-      {Icon && <Icon aria-hidden="true" className={cn('size-3.5 shrink-0', danger && 'text-danger')} />}
+    <span className="flex min-w-0 items-center gap-2 text-[13px] text-secondary-ink transition-colors group-hover/head:text-ink motion-reduce:transition-none">
+      {Icon && <Icon aria-hidden="true" className={cn('mt-[3px] size-3.5 shrink-0 self-start', danger && 'text-danger')} />}
       <span className="min-w-0 truncate">{label}</span>
-      {opens && <ChevronRight aria-hidden="true" className={cn('size-3 shrink-0 transition-transform', expanded && 'rotate-90')} />}
+      {opens && <ChevronRight aria-hidden="true" className="activity-chevron size-3 shrink-0 opacity-70" />}
     </span>
   )
   return (
-    <div className="flex w-full min-w-0 flex-col gap-1">
+    <div data-open={expanded} data-whole={expanded || !opens} className="activity-line flex w-full min-w-0 flex-col gap-1">
       {opens ? (
-        <button type="button" aria-expanded={expanded} aria-label={spoken} onClick={() => setChosen(!expanded)} className="flex max-w-full cursor-pointer rounded-md py-0.5 text-left outline-none hover:text-ink focus-visible:ring-[3px] focus-visible:ring-ring/50">
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-label={spoken}
+          onClick={() => setChosen(!expanded)}
+          className="activity-head group/head -ms-1.5 flex w-fit max-w-[calc(100%+0.375rem)] cursor-pointer rounded-lg px-1.5 py-1 text-start outline-none hover:bg-bubble focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        >
           {line}
         </button>
       ) : (
-        <div className="py-0.5">{line}</div>
+        <div className="activity-head py-1">{line}</div>
       )}
-      {expanded && <div className="ml-[7px] flex min-w-0 flex-col gap-1.5 border-l-[1.5px] border-secondary-ink/35 pl-3.5">{children}</div>}
+      {expanded && <div className="activity-rows flex min-w-0 flex-col gap-1.5 py-0.5 ps-3.5">{children}</div>}
     </div>
   )
 }
 
 export function Caption({ text }: { text: string }) {
-  return <p className="text-[12.5px] font-medium text-secondary-ink">{text}</p>
+  return <p dir="auto" className="text-[12.5px] font-medium [overflow-wrap:anywhere] text-secondary-ink">{text}</p>
 }
 
 export function NoticeLine({ text }: { text: string }) {
@@ -138,10 +145,13 @@ export function WorkingRow({ words }: { words: WorkingWords }) {
   const contact = useContext(ChatContactContext)
   const elapsed = useReplyElapsed(words.since ?? null)
   return (
-    <span role="status" className="flex min-h-7 min-w-0 items-center gap-2 pl-2">
+    <span role="status" className="working-row flex min-h-7 min-w-0 items-center gap-2 ps-2">
       {contact && <AgentAvatar contact={{ ...contact, activity: 'working' }} size={24} />}
-      <span aria-label={words.spoken ?? words.text} className="truncate text-[13px] text-secondary-ink">
-        {words.text}
+      <span aria-label={words.spoken ?? words.text} className="min-w-0 truncate text-[13px] text-ink">
+        {/* Keyed by what it's doing, not its progress, so a moving count doesn't flicker. */}
+        <span key={words.text.split(' · ')[0]} className="activity-words">
+          {words.text}
+        </span>
       </span>
       {elapsed && (
         <span aria-label={elapsed.spoken} className="shrink-0 text-[13px] text-secondary-ink tabular-nums">
@@ -172,15 +182,17 @@ export function useReplyElapsed(since: number | null): { text: string; spoken: s
   return seconds >= pace / 1000 ? { text: `· ${shownSeconds(seconds)}`, spoken: spokenSeconds(seconds) } : null
 }
 
-/** While it runs, only the newest steps, so the line grows by a few rows at most. */
+/** While it runs, only the newest steps, so the line grows by a few rows at most; the earlier ones are a click away. */
 const liveSteps = 3
 
 /** One quiet line for a run of tool calls, or what's happening now; click to see each step. */
 export function ActivityLine({ steps, agentName, working }: { steps: readonly ToolStep[]; agentName: string; working: WorkingWords | null }) {
+  const [showsEarlier, setShowsEarlier] = useState(false)
   const running = current(steps)
   const now = running ? { text: running } : working
   const failed = steps.some((step) => step.state === 'failed')
-  const shown = now ? steps.slice(-liveSteps) : steps
+  const earlier = now ? Math.max(0, steps.length - liveSteps) : 0
+  const shown = showsEarlier ? steps : steps.slice(earlier)
   return (
     <FoldedRow
       icon={now ? undefined : stepsSymbol(steps)}
@@ -190,7 +202,11 @@ export function ActivityLine({ steps, agentName, working }: { steps: readonly To
       // A button's name skips the status inside it, so the working words are said here too.
       spoken={now ? `${agentName}: ${now.spoken ?? now.text}` : undefined}
     >
-      {shown.length < steps.length && <p className="text-[12.5px] text-secondary-ink">{steps.length - shown.length} earlier steps</p>}
+      {earlier > 0 && (
+        <button type="button" aria-expanded={showsEarlier} onClick={() => setShowsEarlier(!showsEarlier)} className={cn(moreButton, 'px-2')}>
+          {showsEarlier ? 'Hide' : 'Show'} {earlier} earlier {earlier === 1 ? 'step' : 'steps'}
+        </button>
+      )}
       {shown.map((step) => (
         <StepRow key={step.id} step={step} />
       ))}
@@ -198,15 +214,46 @@ export function ActivityLine({ steps, agentName, working }: { steps: readonly To
   )
 }
 
+const moreButton =
+  'w-fit cursor-pointer rounded-md text-[12px] font-medium text-secondary-ink outline-none hover:text-ink focus-visible:ring-[3px] focus-visible:ring-ring/50'
+
+/** Longer than these, a step's text may not fit the lines it gets on a phone, so it can be opened. */
+const longContext = 80
+const longDetail = 60
+/** A detail this short ("1.2s", "48 lines") sits at the row's end; a longer one goes under what it's about. */
+const shortDetail = 16
+
 function StepRow({ step }: { step: ToolStep }) {
-  const detail = step.summary ?? (step.duration !== undefined ? duration(step.duration) : null)
+  const [whole, setWhole] = useState(false)
+  const context = step.context || step.name
+  const detail = step.state === 'running' ? null : (step.summary ?? (step.duration !== undefined ? duration(step.duration) : null))
+  const beside = step.state === 'done' && detail !== null && detail.length <= shortDetail && !detail.includes('\n')
+  const long = (text: string, limit: number) => text.length > limit || text.includes('\n')
+  const opens = long(context, longContext) || (detail !== null && !beside && long(detail, longDetail))
+  const kind = category(step.name)
+  // What it searched for can be in any language; paths and commands always read left to right.
+  const direction = kind === 'search' || kind === 'web' ? textDirection(context) : 'ltr'
   return (
-    <div className="flex items-baseline gap-3 font-mono text-[12.5px]">
-      <span className="w-[52px] shrink-0 truncate text-secondary-ink">{verb(step.name)}</span>
-      <span dir="ltr" className="line-clamp-2 min-w-0 flex-1 break-all text-ink">{step.context || step.name}</span>
-      {step.state === 'running' && <LoaderCircle className="size-3 shrink-0 animate-spin self-center text-secondary-ink" aria-label="Running" />}
-      {step.state === 'failed' && <span className="shrink-0 text-danger">failed</span>}
-      {step.state === 'done' && detail && <span className="max-w-[40%] shrink-0 truncate text-secondary-ink">{detail}</span>}
+    <div data-state={step.state} className={cn('activity-step flex min-w-0 items-baseline gap-3 rounded-lg px-2 py-1 text-[12.5px]', step.state === 'running' && 'bg-bubble')}>
+      <span title={verb(step.name)} className="w-[52px] shrink-0 [overflow-wrap:anywhere] text-secondary-ink">{verb(step.name)}</span>
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span dir={direction} className={cn('font-mono break-words [overflow-wrap:anywhere]', whole ? 'whitespace-pre-wrap' : 'line-clamp-3', step.state === 'done' ? 'text-ink/80' : 'text-ink')}>
+          {context}
+        </span>
+        {detail && !beside && (
+          <span dir={textDirection(detail)} className={cn('text-[12px] [overflow-wrap:anywhere] text-secondary-ink', whole ? 'whitespace-pre-wrap' : 'line-clamp-2')}>
+            {detail}
+          </span>
+        )}
+        {opens && (
+          <button type="button" aria-expanded={whole} aria-label={`${whole ? 'Show less' : 'Show more'} of this ${verb(step.name)} step`} onClick={() => setWhole(!whole)} className={moreButton}>
+            {whole ? 'Show less' : 'Show more'}
+          </button>
+        )}
+      </div>
+      {step.state === 'running' && <span role="img" aria-label="Running" className="size-1.5 shrink-0 self-center rounded-full bg-new-line" />}
+      {step.state === 'failed' && <span className="shrink-0 font-medium text-danger">failed</span>}
+      {beside && <span className="shrink-0 text-secondary-ink tabular-nums">{detail}</span>}
     </div>
   )
 }
@@ -214,7 +261,7 @@ function StepRow({ step }: { step: ToolStep }) {
 /** A to-do list and helpers: the running turn's, or those a finished turn kept in its place. `thread`: the chat whose live ones these are, for the helpers' controls. */
 export function ProgressLines({ todos, helpers, thread = null }: { todos: readonly Todo[]; helpers: readonly Helper[]; thread?: ChatThread | null }) {
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex min-w-0 flex-col gap-1.5">
       {todos.length > 0 && <TodoLine todos={todos} />}
       {helpers.length > 0 && <HelperLine helpers={helpers} thread={thread} />}
     </div>
@@ -228,20 +275,25 @@ function TodoLine({ todos }: { todos: readonly Todo[] }) {
   const active = todos.find((todo) => todo.status === 'active')
   const summary = (
     <>
+      <span aria-hidden="true" className="activity-progress me-2 inline-block h-[3px] w-9 overflow-hidden rounded-full bg-secondary-ink/25 align-middle">
+        <span className="block h-full rounded-full bg-ink/75" style={{ transform: `scaleX(${done / todos.length})` }} />
+      </span>
       {`${done} of ${todos.length} done`}
       {active && (
         <>
           {' · '}
-          <bdi>{active.text}</bdi>
+          <bdi className="text-ink">{active.text}</bdi>
         </>
       )}
     </>
   )
   return (
     <FoldedRow icon={ListChecks} label={summary}>
-      {todos.map((todo) => (
-        <LiveRow key={todo.id} icon={todo.status === 'done' ? CircleCheck : todo.status === 'active' ? CircleDashed : Circle} muted={todo.status === 'done'} text={todo.text} spoken={`${todoState[todo.status]}: ${todo.text}`} />
-      ))}
+      <div role="list" className="flex min-w-0 flex-col gap-1.5">
+        {todos.map((todo) => (
+          <LiveRow key={todo.id} icon={todo.status === 'done' ? CircleCheck : todo.status === 'active' ? CircleDashed : Circle} muted={todo.status !== 'active'} text={todo.text} spoken={`${todoState[todo.status]}: ${todo.text}`} />
+        ))}
+      </div>
     </FoldedRow>
   )
 }
@@ -250,9 +302,9 @@ export function LiveRow({ icon: Icon, muted = false, danger = false, text, detai
   return (
     <div role="listitem" aria-label={spoken} className="flex items-baseline gap-2 text-[13px]">
       <Icon aria-hidden="true" className={cn('size-3.5 shrink-0 translate-y-0.5', danger ? 'text-danger' : muted ? 'text-secondary-ink' : 'text-ink')} />
-      <span className="flex min-w-0 flex-col gap-0.5">
+      <span className="flex min-w-0 flex-col gap-0.5 [overflow-wrap:anywhere]">
         <span dir={textDirection(text)} className={cn(muted ? 'text-secondary-ink' : 'text-ink')}>{text}</span>
-        {detail && <span dir={textDirection(detail)} className="truncate text-[12px] text-secondary-ink">{detail}</span>}
+        {detail && <span dir={textDirection(detail)} className="text-[12px] text-secondary-ink">{detail}</span>}
       </span>
     </div>
   )

@@ -5,13 +5,14 @@
  *
  * The name in the middle opens the profile or the room's details (⌃⌘I); under it, the link's state
  * once it has held a moment. On the right a Bot's browser, computer and terminal, each with a dot
- * while the Bot uses it. On a phone, Back to the list on the left and ⋯ on the right.
+ * while the Bot uses it, shown when the pointer or keyboard is on the bar (`chatHeader.css`), then
+ * Share. On a phone, Back to the list on the left and ⋯ on the right.
  */
-import { ChevronLeft, Ellipsis, Globe, History, ListTree, Monitor, SquareTerminal, UserRound, AudioLines } from 'lucide-react'
+import { ChevronLeft, Ellipsis, Globe, History, ListTree, Monitor, Share, SquareTerminal, UserRound, AudioLines } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { ContactAvatar } from '@/components/avatar/AgentAvatar'
 import { IconButton } from '@/components/IconButton'
-import { ContextMenuEntries, DropdownMenuEntries } from '@/components/menu'
+import { ContextMenuEntries, DropdownMenuEntries, type MenuEntry } from '@/components/menu'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -25,7 +26,9 @@ import { useShortcut } from '@/features/shell/useShortcuts'
 import { showSessions } from '@/features/sessions/Sessions'
 import { showChatOutline } from '@/features/thread/ChatOutline'
 import { useLoadedFinder } from '@/features/thread/chatFinder'
+import { askExportChat } from '@/features/thread/ExportChatSheet'
 import { askNewChat } from '@/features/thread/NewChat'
+import { offersExport } from '@/model/chat/chatExport'
 import { newChatUnavailable } from '@/model/chat/freshChat'
 import { useScreenButtons } from '@/features/screen/ScreenView'
 import { useTerminalButton } from '@/features/terminal/TerminalDrawer'
@@ -35,9 +38,11 @@ import type { GatewayModel } from '@/model/gateway/GatewayModel'
 import { useThread } from '@/model/react'
 import { textDirection } from '@/lib/bidi'
 import { cn } from '@/lib/utils'
+import './chatHeader.css'
 
-/** The bar's buttons and the name are this tall on a wide page, level with the sidebar's. */
-export const barItemHeight = 36
+/** The bar's buttons on a wide page, and on a phone. */
+const toolSize = 30
+const phoneToolSize = 44
 
 export function ChatHeader({ gateway, contact, members, panelShown }: { gateway: GatewayModel; contact: Contact; members: Contact[]; panelShown: boolean }) {
   const shell = useShell()
@@ -59,13 +64,13 @@ export function ChatHeader({ gateway, contact, members, panelShown }: { gateway:
   if (shell.isPhone) {
     return (
       // The name between Back and the buttons, centred in the room they leave.
-      <header className="flex h-[60px] shrink-0 items-center gap-2 bg-pane px-3">
-        <IconButton label="Chats" tip="Back to Chats" icon={ChevronLeft} size={44} onClick={() => navigation.closeChat()} />
+      <header className="flex h-[60px] shrink-0 items-center gap-2 bg-pane px-3 max-[360px]:gap-1 max-[360px]:px-2">
+        <IconButton label="Chats" tip="Back to Chats" icon={ChevronLeft} size={phoneToolSize} className="chat-header-glass" onClick={() => navigation.closeChat()} />
         <div className="flex min-w-0 flex-1 justify-center">
           <NamePill contact={contact} members={members} note={note} phone onClick={() => navigation.toggleDetails()} hint={isBot ? 'Shows routines and details' : 'Shows who’s in the room'} />
         </div>
-        <div className="flex shrink-0 items-center gap-2">
-          {isBot && <ScreenButtons gateway={gateway} contact={contact} size={44} />}
+        <div className="flex shrink-0 items-center gap-2 max-[360px]:gap-1">
+          {isBot && <ScreenButtons gateway={gateway} contact={contact} phone />}
           <PhoneMore gateway={gateway} contact={contact} canCall={isBot && thread?.phase === 'ready' && shell.calling !== contact.id} />
         </div>
       </header>
@@ -73,21 +78,23 @@ export function ChatHeader({ gateway, contact, members, panelShown }: { gateway:
   }
 
   return (
-    <header className="@container relative flex h-[54px] shrink-0 items-center justify-center bg-pane px-[9px]">
-      {thread && (
-        <div className="absolute left-[9px] flex items-center rounded-full bg-floating shadow-float">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button type="button" aria-label="Sessions" onClick={sessions} className="flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-[13px] font-medium text-ink outline-none hover:bg-selection focus-visible:ring-[3px] focus-visible:ring-ring/50">
-                <History className="size-[17px]" strokeWidth={1.75} aria-hidden="true" />
-                <span className="hidden @[680px]:inline">Sessions</span>
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom">{withShortcut('Sessions', 'sessions')}</TooltipContent>
-          </Tooltip>
-          {finder && <IconButton label="Go To" tip={withShortcut('Go to a message, heading or day', 'chatOutline')} look="plain" icon={ListTree} onClick={outline} className="hidden @[420px]:inline-flex" />}
-        </div>
-      )}
+    <header className="chat-header @container relative z-[5] shrink-0">
+      <div className="flex items-center gap-0.5">
+        {thread && (
+          <>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button type="button" aria-label="Sessions" onClick={sessions} className="flex h-[30px] cursor-pointer items-center gap-1.5 rounded-full px-2 text-[13px] text-secondary-ink outline-none hover:bg-selection hover:text-ink focus-visible:ring-[3px] focus-visible:ring-ring/50">
+                  <History className="size-4" strokeWidth={1.75} aria-hidden="true" />
+                  <span className="hidden @[680px]:inline">Sessions</span>
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">{withShortcut('Sessions', 'sessions')}</TooltipContent>
+            </Tooltip>
+            {finder && <IconButton label="Go To" tip={withShortcut('Go to a message, heading or day', 'chatOutline')} look="plain" size={toolSize} icon={ListTree} onClick={outline} className="chat-header-tool hidden @[420px]:inline-flex" />}
+          </>
+        )}
+      </div>
       {/* Right-click the name: Open in New Window and Copy Link, as on its sidebar row. */}
       <ContextMenu>
         <Tooltip>
@@ -102,13 +109,39 @@ export function ChatHeader({ gateway, contact, members, panelShown }: { gateway:
           <ContextMenuEntries entries={chatLinkEntries(gateway.id, contact.id)} />
         </ContextMenuContent>
       </ContextMenu>
-      {isBot && (
-        <div className="absolute top-0 right-[9px] flex h-full items-center gap-2">
-          <ScreenButtons gateway={gateway} contact={contact} size={barItemHeight} />
-          <TerminalButton gateway={gateway} contact={contact} />
-        </div>
-      )}
+      <div className="flex items-center justify-end gap-0.5">
+        {isBot && (
+          <>
+            <ScreenButtons gateway={gateway} contact={contact} />
+            <TerminalButton gateway={gateway} contact={contact} />
+          </>
+        )}
+        <ShareMenu gateway={gateway} contact={contact} />
+      </div>
     </header>
+  )
+}
+
+/** Share: this chat's link, its window and its export. Nothing here publishes the chat: the link opens only where this page is signed in. */
+function ShareMenu({ gateway, contact }: { gateway: GatewayModel; contact: Contact }) {
+  const shell = useShell()
+  const thread = useThread(contact.kind === 'agent' ? contact.id : null)
+  const entries: MenuEntry[] = chatLinkEntries(gateway.id, contact.id)
+  if (offersExport(gateway, thread)) {
+    entries.push({ kind: 'item', label: 'Export Chat…', icon: Share, onSelect: () => askExportChat(shell, gateway, contact, thread) })
+  }
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button type="button" aria-label="Share" className="chat-header-glass ml-1 flex h-[30px] shrink-0 cursor-pointer items-center justify-center rounded-full px-2 text-[13px] text-secondary-ink outline-none hover:text-ink data-[state=open]:text-ink @[480px]:px-3">
+          <Share className="size-[15px] @[480px]:hidden" strokeWidth={1.75} aria-hidden="true" />
+          <span className="hidden @[480px]:inline">Share</span>
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-52 bg-floating shadow-float">
+        <DropdownMenuEntries entries={entries} />
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
@@ -131,7 +164,7 @@ export function NamePill({
   hint?: string
   onClick: () => void
 } & React.ComponentProps<'button'>) {
-  const avatar = phone ? 32 : 26
+  const avatar = phone ? 28 : 23
   return (
     <button
       type="button"
@@ -140,39 +173,43 @@ export function NamePill({
       aria-expanded={pressed}
       aria-description={hint}
       className={cn(
-        'flex min-w-0 cursor-pointer items-center gap-2 rounded-full bg-floating text-left shadow-float outline-none hover:bg-selection focus-visible:ring-[3px] focus-visible:ring-ring/50',
-        phone ? 'h-11 max-w-full pr-[18px] pl-1.5' : 'h-9 max-w-[min(420px,60%)] pr-4 pl-[5px]'
+        'chat-name min-w-0 cursor-pointer rounded-full text-left outline-none',
+        phone ? 'h-11 max-w-full pr-4 pl-2 max-[360px]:pr-2 max-[360px]:pl-1.5' : 'h-[41px] max-w-[min(420px,100%)] pr-4 pl-[9px]'
       )}
     >
-      <ContactAvatar contact={contact} members={members} size={avatar} />
-      <span className="flex min-w-0 flex-col">
-        <span role="heading" aria-level={1} dir={textDirection(contact.name)} className={cn('truncate text-start text-ink', phone ? 'text-[17px] font-semibold' : 'text-[14px] font-medium')}>
-          {contact.name}
+      <span key={contact.id} className="chat-name-content flex min-w-0 items-center gap-2 max-[360px]:gap-1">
+        <ContactAvatar contact={contact} members={members} size={avatar} />
+        <span className="flex min-w-0 flex-col">
+          <span role="heading" aria-level={1} dir={textDirection(contact.name)} className={cn('truncate text-start font-medium text-ink', phone ? 'text-[17px]' : 'text-[15px] leading-5')}>
+            {contact.name}
+          </span>
+          {note && <LinkNoteLine note={note} className={phone ? 'text-[12px]' : undefined} />}
         </span>
-        {note && <LinkNoteLine note={note} className={phone ? 'text-[12px]' : undefined} />}
       </span>
     </button>
   )
 }
 
 /** A round button for something the Bot has, with the online dot while the Bot is using it. */
-function LiveButton({ label, tip, icon, working, isOn, size, onClick }: { label: string; tip: string; icon: LucideIcon; working: boolean; isOn?: boolean; size: number; onClick: () => void }) {
+function LiveButton({ label, tip, icon, working, isOn, phone = false, onClick }: { label: string; tip: string; icon: LucideIcon; working: boolean; isOn?: boolean; phone?: boolean; onClick: () => void }) {
   return (
     <IconButton
       label={label}
       tip={tip}
       icon={icon}
-      size={size}
+      look={phone ? 'round' : 'plain'}
+      size={phone ? phoneToolSize : toolSize}
       pressed={isOn}
       onClick={onClick}
-      className={cn(isOn && 'ring-[1.5px] ring-ink/35 ring-inset')}
-      badge={working ? <span aria-hidden="true" className="absolute right-0.5 bottom-0.5 size-[9px] rounded-full bg-online" /> : undefined}
+      data-working={working || undefined}
+      className={cn(phone ? 'chat-header-glass' : 'chat-header-tool', isOn && 'text-ink')}
+      badge={working ? <span aria-hidden="true" className={cn('absolute rounded-full bg-online', phone ? 'right-0.5 bottom-0.5 size-[9px]' : 'right-[3px] bottom-[3px] size-[7px]')} /> : undefined}
       aria-description={working ? 'In use' : undefined}
     />
   )
 }
 
-function ScreenButtons({ gateway, contact, size }: { gateway: GatewayModel; contact: Contact; size: number }) {
+function ScreenButtons({ gateway, contact, phone }: { gateway: GatewayModel; contact: Contact; phone?: boolean }) {
   const navigation = useShellNavigation()
   const { computer, browser } = useScreenButtons(gateway.id, contact.id)
   return (
@@ -183,7 +220,7 @@ function ScreenButtons({ gateway, contact, size }: { gateway: GatewayModel; cont
           tip={browser.working ? `${contact.name} is browsing` : `${contact.name}’s browser`}
           icon={Globe}
           working={browser.working}
-          size={size}
+          phone={phone}
           onClick={() => navigation.openScreen('browser')}
         />
       )}
@@ -193,7 +230,7 @@ function ScreenButtons({ gateway, contact, size }: { gateway: GatewayModel; cont
           tip={computer.working ? `${contact.name} is using its computer` : `${contact.name}’s computer`}
           icon={Monitor}
           working={computer.working}
-          size={size}
+          phone={phone}
           onClick={() => navigation.openScreen('computer')}
         />
       )}
@@ -214,7 +251,6 @@ function TerminalButton({ gateway, contact }: { gateway: GatewayModel; contact: 
       icon={SquareTerminal}
       working={terminal.working}
       isOn={shown}
-      size={barItemHeight}
       onClick={() => shell.setTerminalShown(!shown)}
     />
   )
@@ -233,7 +269,7 @@ function PhoneMore({ gateway, contact, canCall }: { gateway: GatewayModel; conta
         <button
           type="button"
           aria-label="More"
-          className="inline-flex size-11 cursor-pointer items-center justify-center rounded-full bg-floating text-ink shadow-float outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          className="chat-header-glass inline-flex size-11 cursor-pointer items-center justify-center rounded-full text-ink outline-none"
         >
           <Ellipsis className="size-5" aria-hidden="true" />
         </button>

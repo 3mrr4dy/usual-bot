@@ -66,7 +66,7 @@ export function PauseCard({ limit, left, unavailable, canContinue, onContinue, o
         The Bots paused
       </CardTitle>
       <CardNote>{pauseDetail(limit, left)}</CardNote>
-      {unavailable && <p className="text-[13px] text-ink">{unavailable}</p>}
+      {unavailable && <p role="status" className="text-[13px] leading-[1.45] text-ink">{unavailable}</p>}
       <LeadingActions>
         <CardButton prominent disabled={!canContinue || unavailable !== null} onClick={onContinue} aria-description="Lets the Bots keep discussing your last message">
           Continue
