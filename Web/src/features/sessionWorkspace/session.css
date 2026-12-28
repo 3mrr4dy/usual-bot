@@ -1,6 +1,6 @@
-/* Sessions use a single reading column with neutral blocks for the user's messages. */
+/* Sessions use one wide reading column with neutral blocks for the user’s messages. */
 .session-pane {
-  --column-max: 736px;
+  --column-max: 816px;
   --user-bubble: var(--bubble);
   --user-bubble-ink: var(--ink);
 }
@@ -10,11 +10,26 @@
 
 /* Every turn stands on its own, with room under a reply for its actions. */
 .session-pane [role='log'] > .max-w-\(--column-max\) {
-  gap: 26px;
-  padding-bottom: 36px;
+  gap: 36px;
+  padding-bottom: 48px;
 }
 .session-pane [role='log'] .-mt-3 {
   margin-top: 0;
+}
+
+/* The words: a phone's are already 17px. */
+.session-pane [role='log'] .message-text {
+  letter-spacing: normal;
+  line-height: 1.65;
+}
+.session-pane [role='log'] .message-text:dir(rtl),
+.session-pane [role='log'] .message-text :where([dir]):dir(rtl) {
+  line-height: 1.8;
+}
+@media (min-width: 641px) {
+  .session-pane [role='log'] .message-text {
+    font-size: 16.5px;
+  }
 }
 
 /* A reply: no fill, no edge, the whole column. Each paragraph then starts at its own language's side. */
@@ -29,24 +44,63 @@
   flex: 1;
   max-width: none;
 }
-.session-pane .bot-side .message-text {
-  line-height: 1.6;
+
+/* A long reply is a document: its headings carry it, and each opens a new part. */
+.session-pane .bot-side .message-markdown > * + * {
+  margin-top: 0.9em;
 }
-.session-pane .bot-side .message-text:dir(rtl),
-.session-pane .bot-side .message-text :where([dir]):dir(rtl) {
-  line-height: 1.75;
+.session-pane .bot-side .message-markdown :is(h1, h2, h3) {
+  letter-spacing: -0.012em;
+  text-wrap: balance;
+}
+.session-pane .bot-side .message-markdown :is(h1, h2, h3):dir(rtl) {
+  letter-spacing: normal;
+}
+.session-pane .bot-side .message-markdown h1 {
+  font-size: 1.6em;
+}
+.session-pane .bot-side .message-markdown h2 {
+  font-size: 1.35em;
+}
+.session-pane .bot-side .message-markdown h3 {
+  font-size: 1.14em;
+}
+.session-pane .bot-side .message-markdown > * + :is(h1, h2, h3) {
+  margin-top: 1.5em;
+}
+.session-pane .bot-side .message-markdown > :is(h1, h2, h3) + * {
+  margin-top: 0.55em;
 }
 
 /* A reply's actions go in the gap below it: beside it there is no room left. */
 .session-pane .message-row.items-start .message-actions {
   position: absolute;
-  top: 100%;
+  top: calc(100% + 4px);
   left: -5px;
   padding: 0;
 }
+/* The pointer crosses that gap on its way to them. */
+.session-pane .message-row.items-start .message-actions::before {
+  position: absolute;
+  inset: -4px 0 100%;
+  content: '';
+}
 
+/* What you asked. Its corners are set on the element, joined to its neighbours as in a chat. */
 .session-pane .bg-user-bubble.message-text {
+  padding: 11px 18px;
   background-image: none;
+  border-radius: 22px !important;
+}
+
+/* An empty session's one line. */
+.session-pane [role='log'] .state-in > h2 {
+  font-size: clamp(26px, 4vw, 34px);
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+.session-pane [role='log'] .state-in > p {
+  font-size: 16px;
 }
 
 @media (prefers-reduced-motion: no-preference) {

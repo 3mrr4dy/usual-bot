@@ -118,5 +118,5 @@ export function Workspace({ gateway, selected, phone }: { gateway: GatewayModel;
       </main>
     )
   }
-  return <ShellPages isPhone={phone} open={active ?? null} list={list} sidebar={list} sidebarWidth={268} render={pane} empty={pane(null)} onBack={() => select(null)} />
+  return <ShellPages isPhone={phone} open={active ?? null} list={list} sidebar={list} sidebarWidth={304} render={pane} empty={pane(null)} onBack={() => select(null)} />
 }
