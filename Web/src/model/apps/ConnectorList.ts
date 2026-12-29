@@ -44,6 +44,12 @@ export class ConnectorList extends Observable {
   disconnecting = new Set<string>()
   notice: string | null = null
   problem: string | null = null
+  private noticeSlug: string | null = null
+  private problemSlug: string | null = null
+
+  /** Concurrent sign-ins share the list. A detail sheet announces only its own results. */
+  noticeFor(slug: string) { return this.noticeSlug === slug ? this.notice : null }
+  problemFor(slug: string) { return this.problemSlug === slug ? this.problem : null }
   /** The demo connects without a gateway. */
   isDemo = false
 
@@ -227,6 +233,7 @@ export class ConnectorList extends Observable {
         const id = 'demo-' + item.slug
         return { ...changed, accountIds: [id], accounts: [{ id, label: item.name, alias: '', active: true, status: 'active' }] }
       })
+      this.noticeSlug = connector.slug
       this.notice = `Connected ${connector.name}.`
       if (!this.isDemo) void this.refresh()
     } else if (state === 'skipped') {
@@ -254,6 +261,7 @@ export class ConnectorList extends Observable {
   async disconnect(connector: Connector) {
     const id = connector.accountIds.length === 1 ? connector.accountIds[0] : null
     if (!id) {
+      this.problemSlug = connector.slug
       this.problem = connector.accountIds.length ? 'Choose one account to disconnect.' : 'Refresh to find the account to disconnect.'
       this.changed()
       return
@@ -300,9 +308,11 @@ export class ConnectorList extends Observable {
         const accountIds = row.accountIds.filter(key => key !== id)
         return { ...row, accountIds, accounts, isConnected: accounts.some(a => a.active), statusReason: undefined }
       })
+      this.noticeSlug = slug
       this.notice = remove ? 'Account disconnected.' : 'Account renamed.'
       return true
     } catch {
+      this.problemSlug = slug
       this.problem = 'Couldn’t confirm the change. Refresh the accounts and try again.'
       return false
     } finally {

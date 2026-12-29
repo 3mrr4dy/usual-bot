@@ -28,14 +28,14 @@ export function ConnectorDetail({ list, connector, agentName, close }: { list: C
         </div>
       </div>
       <ConnectorAccounts list={list} connector={connector} agentName={agentName} />
-      {list.notice && (
+      {list.noticeFor(connector.slug) && (
         <p role="status" className="text-[13px] text-secondary-ink">
-          {list.notice}
+          {list.noticeFor(connector.slug)}
         </p>
       )}
-      {list.problem && (
+      {list.problemFor(connector.slug) && (
         <p role="alert" className="text-[13px] text-danger">
-          {list.problem}
+          {list.problemFor(connector.slug)}
         </p>
       )}
       <ConnectorTools list={list} connector={connector} />

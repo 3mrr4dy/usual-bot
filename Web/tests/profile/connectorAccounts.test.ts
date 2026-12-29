@@ -70,6 +70,8 @@ describe('account controls', () => {
     }
     await list.refresh()
     expect(await list.renameAccount(list.connectors[0], 'right', '  الفريق  ')).toBe(true)
+    expect(list.noticeFor('mail')).toBe('Account renamed.')
+    expect(list.noticeFor('github')).toBeNull()
     expect(list.connectors[0].accounts?.[1].alias).toBe('الفريق')
     expect(await list.disconnectAccount(list.connectors[0], 'right')).toBe(true)
     expect(list.connectors[0]).toMatchObject({ accountIds: ['left'], isConnected: true })
@@ -103,6 +105,8 @@ describe('account controls', () => {
     expect(await list.disconnectAccount(list.connectors[0], 'left')).toBe(false)
     expect(list.connectors[0].accountIds).toHaveLength(2)
     expect(list.problem).not.toContain('PRIVATE')
+    expect(list.problemFor('mail')).toBeTruthy()
+    expect(list.problemFor('github')).toBeNull()
   })
 
   it('does not lose an account missing from a partial catalog, or expose revoked accounts as active', () => {
