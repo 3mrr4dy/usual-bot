@@ -176,3 +176,57 @@ it('does not expose raw launch parameters or describe disabled tools as availabl
   expect(JSON.stringify(result)).not.toContain('private')
   expect(() => toolSummary({})).toThrow()
 })
+
+it('does not reload session history for unrelated bot activity', () => {
+  const { model, space } = setup()
+  model.contacts = [makeContact({ id: 'default', name: 'Main', chatId: 'bot' })]
+  expect(space.concerns({ changes: [{ profile: 'default', session_ids: ['bot'] }] })).toBe(false)
+  expect(space.concerns({ changes: [{ profile: 'unknown', session_ids: ['chat'] }] })).toBe(false)
+  expect(space.concerns({ changes: [{ profile: 'default', deleted_ids: ['chat'] }] })).toBe(true)
+  expect(space.concerns({ full_refresh: true })).toBe(true)
+})
+
+it('opens a selected row before other profiles reply and rejects stale reads after reconnect', async () => {
+  const { link, space, model } = setup()
+  model.contacts = [makeContact({ id: 'work', name: 'Work' })]
+  let finish!: (data: unknown) => void
+  const slow = new Promise<unknown>(resolve => { finish = resolve })
+  link.answers['session.list'] = ({ profile }) => profile === 'work'
+    ? { sessions: [{ id: '123', title: 'First', source: 'tui' }] } : slow
+  const pending = space.refresh('@work:123')
+  await vi.waitFor(() => expect(space.rows.map(row => row.id)).toEqual(['@work:123']))
+  expect(space.loading).toBe(true)
+  expect(link.sent[0].params.profile).toBe('work')
+  model.connection++
+  link.answers['session.list'] = () => ({ sessions: [{ id: 'new', source: 'web' }] })
+  await space.refresh()
+  finish({ sessions: [{ id: 'stale', source: 'web' }] })
+  await pending
+  expect(space.loadedOn).toBe(model.connection)
+  expect(space.rows.map(row => row.id)).toEqual(['new', '@work:new'])
+})
+
+it('keeps the stored title when the live picker has no preview and reports partial failures separately', async () => {
+  const { link, space } = setup()
+  link.answers['session.list'] = ({ scope }) => ({ sessions: [{ id: 'id', source: 'tui', title: scope === 'stored' ? 'روابط' : undefined }] })
+  await space.refresh()
+  expect(space.rows[0].title).toBe('روابط')
+  link.answers['session.create'] = () => { throw new Error('create failed') }
+  await space.create()
+  link.answers['session.list'] = ({ scope }) => {
+    if (scope === 'live') throw new Error('live failed')
+    return { sessions: [{ id: 'second', source: 'desktop' }] }
+  }
+  await space.refresh()
+  expect(space.rows.map(row => row.id)).toEqual(['second', 'id'])
+  expect(space.listError).toContain('live failed')
+  expect(space.createError).toContain('create failed')
+})
+
+it('filters a renamed Bot Chat from both lists by its profile and stored id', async () => {
+  const { link, space, model } = setup()
+  model.contacts = [makeContact({ id: 'default', name: 'Main', chatId: 'private' }), makeContact({ id: 'work', name: 'Work' })]
+  link.answers['session.list'] = () => ({ sessions: [{ id: 'private', source: 'web', title: 'Something else' }] })
+  await space.refresh()
+  expect(space.rows.map(row => row.id)).toEqual(['@work:private'])
+})

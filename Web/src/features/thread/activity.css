@@ -40,6 +40,38 @@
   opacity: 0;
 }
 
+/* The newest words of a session's reply (freshInk.ts), on their way to ink. */
+::highlight(reply-wet) {
+  color: color-mix(in srgb, var(--ink) 45%, var(--secondary-ink));
+}
+
+::highlight(reply-damp) {
+  color: color-mix(in srgb, var(--ink) 75%, var(--secondary-ink));
+}
+
+/* What a session is doing (`SessionMark`). Still, the dots rest on an even grey. */
+.session-mark {
+  display: grid;
+  flex-shrink: 0;
+  grid-template-columns: repeat(3, 3px);
+  gap: 2.5px;
+  padding: 1px;
+}
+
+.session-mark > span {
+  width: 3px;
+  height: 3px;
+  border-radius: 9999px;
+  background: var(--ink);
+  opacity: 0.4;
+}
+
+@media (forced-colors: active) {
+  .session-mark > span {
+    background: CanvasText;
+  }
+}
+
 /* Each of these plays once, when something opens, arrives or moves on. */
 @media (prefers-reduced-motion: no-preference) {
   @keyframes activity-in {
@@ -61,6 +93,19 @@
       opacity: 0;
       transform: translateY(-5px);
     }
+  }
+
+  .working-row[data-moving] .session-mark > span {
+    animation: session-light 1.5s ease-in-out calc((var(--across) + var(--down)) * 0.13s - 1.5s) infinite;
+  }
+
+  .working-row[data-moving][data-phase='activity'] .session-mark > span {
+    animation: session-light 1.17s ease-in-out calc((var(--across) + var(--down) * 3) * 0.13s - 1.17s) infinite;
+  }
+
+  @keyframes session-light {
+    0%, 60%, 100% { opacity: 0.22; }
+    22% { opacity: 0.95; }
   }
 
   .activity-rows,

@@ -47,6 +47,14 @@ export function offsetAt(place: Place, height: number): number {
 
 const liveRows = (content: Element) => [...content.querySelectorAll<HTMLElement>('[data-row-live]')]
 
+/** Whether something inside the conversation, such as a long table, takes this wheel turn up before the conversation does. */
+function scrollsInside(target: EventTarget | null, scroller: Element): boolean {
+  for (let element = target instanceof Element ? target : null; element && element !== scroller; element = element.parentElement) {
+    if (element.scrollTop > 0 && /auto|scroll/.test(getComputedStyle(element).overflowY)) return true
+  }
+  return false
+}
+
 /** Give the conversation's column the `contentRef` this returns, in place of the library's. `place.toEnd` is how far your place is from the end. `glides` is read by the library's `resize` option. */
 export function useReadingPlace(stick: Stick, { load, reduced, glides, onGrowthBelow }: { load: number; reduced: boolean; glides: { current: boolean }; onGrowthBelow: () => void }) {
   const place = useRef({ toEnd: 0 })
@@ -90,6 +98,13 @@ export function useReadingPlace(stick: Stick, { load, reduced, glides, onGrowthB
         if (scroller.scrollTop !== placedAt) remember()
       }
 
+      // The wheel is heard before the scroll it makes: the glide lets go at once, instead of writing its
+      // own place over yours until your scroll shows. The library's listener misses this scroller too.
+      const onWheel = (event: WheelEvent) => {
+        if (event.deltaY >= 0 || event.ctrlKey || !state.isAtBottom || scroller.scrollTop <= 0) return
+        if (!scrollsInside(event.target, scroller)) stopScroll()
+      }
+
       // Observers are called in the order they're made: one before the library's and one after.
       const before = new ResizeObserver(() => {
         reading = !state.isAtBottom
@@ -118,10 +133,12 @@ export function useReadingPlace(stick: Stick, { load, reduced, glides, onGrowthB
       contentRef(content)
       after.observe(content)
       scroller.addEventListener('scroll', onScroll, { passive: true })
+      scroller.addEventListener('wheel', onWheel, { passive: true })
       return () => {
         before.disconnect()
         after.disconnect()
         scroller.removeEventListener('scroll', onScroll)
+        scroller.removeEventListener('wheel', onWheel)
         contentRef(null)
       }
     },

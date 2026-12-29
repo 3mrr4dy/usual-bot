@@ -7,6 +7,7 @@
  * sends when the reply ends. Each can be edited (back into the box, files too), sent now or removed.
  * Files can't steer a reply, so a message with files is sent now only when nothing runs.
  */
+import { prefersStillness } from '@/lib/motion'
 import { ArrowUp, LoaderCircle, Paperclip, Pencil, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { type RefObject, useLayoutEffect, useRef, useState } from 'react'
@@ -259,4 +260,4 @@ function useRowMotion(list: RefObject<HTMLUListElement | null>) {
   })
 }
 
-const reducesMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
+const reducesMotion = () => prefersStillness()

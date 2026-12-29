@@ -4,7 +4,7 @@ export const menuSurface =
   "ui-surface ui-pop z-50 min-w-40 max-w-[min(20rem,calc(100vw-1rem))] overflow-x-hidden overflow-y-auto overscroll-contain rounded-(--float-radius) bg-popover p-(--float-pad) text-popover-foreground outline-hidden"
 
 export const menuRow =
-  "relative flex min-h-[34px] cursor-default items-center gap-2.5 rounded-(--float-row-radius) px-2.5 py-1 text-sm leading-5 outline-hidden select-none focus:bg-accent focus:text-accent-foreground active:opacity-80 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 pointer-coarse:min-h-11 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-muted-foreground"
+  "relative flex min-h-[34px] cursor-default items-center gap-2.5 rounded-(--float-row-radius) px-2.5 py-1 text-sm leading-5 outline-hidden select-none transition-[background-color] duration-100 ease-out focus:bg-accent focus:duration-0 focus:text-accent-foreground active:opacity-80 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 pointer-coarse:min-h-11 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-muted-foreground"
 
 export const menuDanger =
   "data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:bg-destructive/15 data-[variant=destructive]:*:[svg]:text-destructive!"

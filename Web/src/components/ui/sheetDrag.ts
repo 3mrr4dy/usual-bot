@@ -3,13 +3,13 @@
  * past a third of its height or with a flick; otherwise it goes back up. The bar at its top always
  * drags it. The rest of it does too, unless a list under the finger still has somewhere to scroll.
  */
+import { prefersStillness } from '@/lib/motion'
+
 const slop = 4
 const flick = 0.5
 const dismissAt = 0.33
 /** What a downward drag already means something in. */
 const ownDrags = 'canvas, input[type="range"], [role="slider"], [data-no-sheet-drag]'
-
-const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 function atTop(target: Element, sheet: Element): boolean {
   for (let node: Element | null = target; node; node = node === sheet ? null : node.parentElement) {
@@ -40,7 +40,7 @@ export function sheetDrag(sheet: HTMLElement, grabber: HTMLElement, leave: () =>
   const settle = (from: number, to: number, done?: () => void) => {
     place(to)
     settling?.cancel()
-    if (still()) return done?.()
+    if (prefersStillness()) return done?.()
     const height = sheet.offsetHeight || 1
     const timing = { duration: to > from ? 150 : 200, easing: to > from ? 'ease-out' : 'cubic-bezier(0.16, 1, 0.3, 1)' }
     settling = sheet.animate([{ translate: `0 ${from}px` }, { translate: `0 ${to}px` }], timing)

@@ -1,7 +1,7 @@
 /**
  * The wide and phone lists share Apps with the rail’s gateway menu.
  */
-import { Clock, Hand, LayoutGrid, LibraryBig, Puzzle } from 'lucide-react'
+import { Cable, Clock, Hand, LayoutGrid, LibraryBig, Puzzle } from 'lucide-react'
 import { useState } from 'react'
 import { IconButton, type IconButtonLook } from '@/components/IconButton'
 import { DropdownMenuEntries, type MenuEntry, separator } from '@/components/menu'
@@ -32,7 +32,8 @@ export function useAppsMenu(gateway: GatewayModel) {
       checked: inRoutines,
       onSelect: () => (inRoutines ? navigation.closeRoutines() : navigation.openRoutines())
     },
-    { kind: 'item', label: 'Plugins', icon: Puzzle, detail: needsUpdate ? 'Update available' : 'A Bot’s browser and computer', onSelect: () => navigation.openSettings('plugins') },
+    { kind: 'item', label: 'Connections', icon: Cable, detail: 'Connectors and MCP servers', onSelect: () => navigation.openSettings('connections') },
+    { kind: 'item', label: 'Plugins', icon: Puzzle, detail: needsUpdate ? 'Update available' : 'What Hermes adds to each Bot', onSelect: () => navigation.openSettings('plugins') },
     separator,
     {
       kind: 'item',

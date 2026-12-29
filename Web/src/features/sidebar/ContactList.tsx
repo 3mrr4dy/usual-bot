@@ -39,7 +39,10 @@ import { SectionHeader, SectionNameField } from '@/features/sidebar/SectionHeade
 import { NoUnreadChats, UnreadFilterBar, UnreadPill } from '@/features/sidebar/SidebarFilter'
 import { rowSwipes } from '@/features/sidebar/SwipeRow'
 import { hideBot } from '@/features/sidebar/botActions'
+import { useShellNavigation } from '@/features/shell/navigation'
 import { useShell } from '@/features/shell/ShellContext'
+import { showSessionTools } from '@/features/thread/SessionTools'
+import { prefersStillness } from '@/lib/motion'
 import type { Contact } from '@/model/contact'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
 import { type ContactSection, type SidebarBlock, unassignedBlockId } from '@/model/sidebar/blocks'
@@ -89,6 +92,7 @@ export function ContactList({ gateway, layout, query, selected, onOpen: open, on
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
   const filter = useUnreadOnly()
   const shell = useShell()
+  const navigation = useShellNavigation()
   // State, not a ref: the list can first appear after the Unread filter showed nothing.
   const [listElement, setListElement] = useState<HTMLDivElement | null>(null)
   const onScreen = useRowsOnScreen(listElement)
@@ -139,7 +143,7 @@ export function ContactList({ gateway, layout, query, selected, onOpen: open, on
   const rows = visible.filter((block) => !(block.isPinned && layout !== 'rail') && !isFolded(block)).flatMap((block) => block.contacts)
   const jump = searching ? null : findUnreadJump(rows, onScreen)
   const scrollTo = (id: string) =>
-    listElement?.querySelector<HTMLElement>(`[data-contact-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+    listElement?.querySelector<HTMLElement>(`[data-contact-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center', behavior: prefersStillness() ? 'auto' : 'smooth' })
 
   const newSection = (contact: Contact) => {
     const section = sections.create(contact)
@@ -148,7 +152,16 @@ export function ContactList({ gateway, layout, query, selected, onOpen: open, on
   }
 
   const menuFor = (contact: Contact, pinned: string[]) => (): MenuEntry[] =>
-    rowMenuEntries({ gateway, contact, pinned, newSection, failed: (problem) => toast.error('Couldn’t change that chat', { description: problem }), removed: (gone) => onRemoved(gone.id, neighbour(gone.id, shownIds)) })
+    rowMenuEntries({
+      gateway,
+      contact,
+      pinned,
+      openDetails: (one) => navigation.openContact(one.id, { gatewayId: gateway.id, panel: true }),
+      showTools: (one) => showSessionTools(shell, gateway, one.id),
+      newSection,
+      failed: (problem) => toast.error('Couldn’t change that chat', { description: problem }),
+      removed: (gone) => onRemoved(gone.id, neighbour(gone.id, shownIds))
+    })
 
   /** Hide, for a Bot that can be hidden now: asks nothing, as in the menu. */
   const hideFor = (contact: Contact) =>

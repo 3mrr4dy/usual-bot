@@ -3,7 +3,8 @@
  * chat draws its own, so it's right however the list moves; only the slide is measured.
  */
 import { useLayoutEffect, useRef } from 'react'
-import { reducedMotion, settleEasing } from '@/features/sidebar/Snapshot'
+import { settleEasing } from '@/features/sidebar/Snapshot'
+import { prefersStillness } from '@/lib/motion'
 
 /** Behind every chat's words, not just its own: the list is the stacking context (`isolate`). */
 export function SelectionPlate({ className }: { className: string }) {
@@ -18,7 +19,7 @@ export function useSlidingSelection(list: HTMLElement | null, selected: string |
     const previous = last.current
     last.current = selected
     if (!list || !selected || !previous || previous === selected) return
-    if (reducedMotion()) return
+    if (prefersStillness()) return
     const find = (id: string) => list.querySelector<HTMLElement>(`[data-contact-id="${CSS.escape(id)}"]`)
     const from = find(previous)?.getBoundingClientRect()
     const plate = find(selected)?.querySelector<HTMLElement>('[data-selection-plate]')

@@ -1,19 +1,28 @@
 /** Bots and visible Hermes sessions share chat controls, never a sidebar, draft or selection. */
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import { Bot, ChevronDown, MessagesSquare, SlidersHorizontal } from 'lucide-react'
+import { Bot, ChevronDown, MessagesSquare, PanelLeft, SlidersHorizontal } from 'lucide-react'
 import { IconButton } from '@/components/IconButton'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
+import { emptyListText } from '@/gateway/linkStatus'
 import { useModel } from '@/model/observable'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
 import { sessionContact, workspaceOf, type SessionWorkspace } from '@/model/chat/workspace'
 import { gatewayPath } from '@/features/shell/routes'
+import { withShortcut } from '@/features/shell/keyboard'
 import { ShellPages } from '@/features/shell/ShellPages'
 import { useShortcut } from '@/features/shell/useShortcuts'
+import type { UpdateWatch } from '@/features/shell/updates'
 import { ThreadPane } from '@/features/thread/ThreadPane'
 import { SessionSidebar } from './SessionSidebar'
+import { SessionFooter } from './SessionFooter'
 import { SessionPane } from './SessionPane'
+import { SessionDraft } from './SessionDraft'
+import { SessionRail } from './SessionRail'
+import { SessionResizeEdge, useSessionSidebarSize } from './SessionSidebarSize'
+import { SessionPlaceholder } from './SessionStates'
 
 const path = (gateway: GatewayModel, session?: string | null) =>
   gatewayPath(gateway.id) + '/sessions' + (session ? '/' + encodeURIComponent(session) : '')
@@ -59,7 +68,7 @@ function ProfilePicker({ workspace, compact = false }: { workspace: SessionWorks
       <DropdownMenuTrigger asChild>
         <button type="button" title={`New sessions use ${label}`} disabled={workspace.creating}
           aria-label={`Profile for new sessions: ${label}`}
-          className={cn('relative flex shrink-0 cursor-pointer items-center justify-center gap-1 rounded-full text-[13px] text-secondary-ink outline-none hover:bg-selection hover:text-ink focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-selection', compact ? 'size-8 pointer-coarse:size-11' : 'h-8 max-w-36 px-2')}>
+          className={cn('relative flex min-w-0 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-full text-[13px] text-secondary-ink outline-none hover:bg-selection hover:text-ink focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-selection disabled:cursor-default disabled:opacity-60 motion-safe:transition-colors motion-safe:duration-150', compact ? 'size-8 pointer-coarse:size-11' : 'h-8 max-w-48 px-2.5 pointer-coarse:h-11')}>
           {compact ? <><SlidersHorizontal className="size-4" aria-hidden="true" />{selected !== 'default' && <span className="absolute end-1 top-1 size-1.5 rounded-full bg-primary" />}</> :
             <><bdi className="truncate">{label}</bdi><ChevronDown className="size-3.5 shrink-0" aria-hidden="true" /></>}
         </button>
@@ -75,11 +84,19 @@ function ProfilePicker({ workspace, compact = false }: { workspace: SessionWorks
   )
 }
 
-export function Workspace({ gateway, selected, phone }: { gateway: GatewayModel; selected: string | null; phone: boolean }) {
+export function Workspace({ gateway, selected, phone, watch }: { gateway: GatewayModel; selected: string | null; phone: boolean; watch: UpdateWatch }) {
   const workspace = useModel(workspaceOf(gateway))
   const location = useLocation()
   const navigate = useNavigate()
   const live = gateway.onlineLink
+  const link = gateway.linkState
+  // Until the list was read on this connection, "no sessions" isn't known.
+  const pending = !gateway.isDemo && (link.kind === 'connecting' || (!!live && workspace.loadedOn !== gateway.connection && !workspace.listError))
+  const loading = workspace.loading || pending
+  const offline = link.kind === 'offline' ? emptyListText(link) : null
+  // A failed start stays until you write, go elsewhere or start again.
+  const [dismissed, setDismissed] = useState(false)
+  const createError = dismissed ? null : workspace.createError
   const here = useRef(true)
   const requested = useRef(selected)
   requested.current = selected
@@ -88,15 +105,26 @@ export function Workspace({ gateway, selected, phone }: { gateway: GatewayModel;
     here.current = true
     const refresh = () => void workspace.refresh(requested.current)
     refresh()
+    if (live) setDismissed(true)
     let timer: ReturnType<typeof setTimeout> | undefined
-    const changed = () => {
-      if (document.hidden || timer || !live) return
-      timer = setTimeout(() => {
-        timer = undefined
-        if (!document.hidden && !workspace.loading && !workspace.creating) refresh()
-      }, 1200)
+    let stale = false
+    // A change that arrives during a read or a start waits for it, then the list is read again.
+    const flush = () => {
+      timer = undefined
+      if (!stale || document.hidden) return
+      if (workspace.loading || workspace.creating) {
+        timer = setTimeout(flush, 600)
+        return
+      }
+      stale = false
+      refresh()
     }
-    const off = gateway.events.on('event', event => { if ((event.type as string) === 'sessions.changed') changed() })
+    const changed = () => {
+      if (!live) return
+      stale = true
+      if (!document.hidden) timer ??= setTimeout(flush, 1200)
+    }
+    const off = gateway.events.on('event', event => { if ((event.type as string) === 'sessions.changed' && workspace.concerns(event.payload)) changed() })
     document.addEventListener('visibilitychange', changed)
     return () => {
       here.current = false
@@ -113,10 +141,15 @@ export function Workspace({ gateway, selected, phone }: { gateway: GatewayModel;
     gateway.setVisibleContact(active ? sessionContact(active) : null)
   }, [gateway, active, workspace, live, gateway.connection])
   useEffect(() => () => gateway.setVisibleContact(null), [gateway])
-  const select = (id: string | null) => navigate(path(gateway, id), { state: location.state })
+  const select = (id: string | null) => {
+    setDismissed(true)
+    navigate(path(gateway, id), { state: location.state })
+  }
   const draft = useModel(gateway.drafts.entry(workspace.newProfile === 'default' ? 'workspace:new' : 'workspace:new:' + workspace.newProfile))
   const start = (send: boolean) => {
     const first = !selected ? draft.text : ''
+    if (workspace.creating) return
+    setDismissed(false)
     void workspace.create().then((id) => {
       if (!id || !here.current || location.pathname !== window.location.pathname) return
       if (first.trim()) {
@@ -132,23 +165,63 @@ export function Workspace({ gateway, selected, phone }: { gateway: GatewayModel;
   }
   const create = () => start(false)
   useShortcut('newChat', create)
+  const size = useSessionSidebarSize()
+  const rail = !phone && size.isRail
+  const aside = useRef<HTMLElement>(null)
+  const refocus = useRef(false)
+  const toggle = () => {
+    // What had the focus goes with the old layout: the other toggle takes it.
+    const focused = document.activeElement
+    refocus.current = !!focused && !!aside.current?.contains(focused) && focused.getAttribute('role') !== 'separator'
+    size.toggle()
+  }
+  useLayoutEffect(() => {
+    if (!refocus.current) return
+    refocus.current = false
+    aside.current?.querySelector<HTMLElement>('[data-sidebar-toggle]')?.focus({ preventScroll: true })
+  }, [rail])
+  // The last to register a key gets it, and the shell's effects run after this page's: register a pass later.
+  const [shellReady, setShellReady] = useState(false)
+  useEffect(() => setShellReady(true), [])
+  useShortcut('toggleSidebar', toggle, shellReady && !phone)
   const archive = (id: string, archived: boolean) => {
+    const pinned = rows.find((item) => item.id === id)?.pinned === true
     workspace.change(id, { archived, pinned: false })
+    if (archived) toast('Session archived', { action: { label: 'Undo', onClick: () => workspace.change(id, { archived: false, pinned }) } })
     if (archived && selected === id) {
       workspace.last = null
       select(null)
     }
   }
+  const retry = (id: string | null) => {
+    if (live || gateway.isDemo) void workspace.refresh(id)
+    else gateway.reconnect()
+  }
+  // Offline, the gateway button already says so. A failed start is said once: under the message on the start page, else in the list.
+  const listError = pending || !link.isOnline ? null : workspace.listError
+  const failedInList = phone || selected ? createError : null
+  const picker = workspace.profiles.size > 1
+  const lead = <ModeSwitch active gateway={gateway} phone={phone} rail={rail} />
   const list = () => (
-    <aside aria-label="Sessions" className="sidebar-shell flex h-full min-h-0 w-full flex-col border-e border-border bg-window text-ink">
-      <SessionSidebar
-        lead={<ModeSwitch active gateway={gateway} phone={phone} />} phone={phone}
-        profilePicker={<ProfilePicker workspace={workspace} compact />}
-        rows={rows} selected={selected} loading={workspace.loading} error={workspace.error}
-        onNew={create} onSelect={select} onRetry={() => void workspace.refresh(selected)}
-        onRename={(id, title) => workspace.change(id, { title })} onPin={(id, pinned) => workspace.change(id, { pinned })}
-        onArchive={archive}
-      />
+    <aside ref={aside} aria-label="Sessions" data-mode={rail ? 'rail' : 'list'} className="sidebar-shell group/sidebar relative flex h-full min-h-0 w-full flex-col border-e border-border bg-window text-ink">
+      {rail ? <SessionRail gateway={gateway} watch={watch} lead={lead} creating={workspace.creating} onNew={create} onExpand={toggle} /> : (
+        <>
+          <SessionSidebar
+            lead={lead} phone={phone}
+            collapse={!phone && (
+              <IconButton size={30} look="plain" label="Collapse Sidebar" tip={withShortcut('Collapse Sidebar', 'toggleSidebar')} icon={PanelLeft} onClick={toggle} data-sidebar-toggle=""
+                className="pointer-fine:opacity-0 group-hover/sidebar:opacity-100 group-focus-within/sidebar:opacity-100" />
+            )}
+            profilePicker={picker && <ProfilePicker workspace={workspace} compact />}
+            rows={rows} selected={selected} loading={loading} error={failedInList ?? listError} offline={offline} creating={workspace.creating}
+            onNew={create} onSelect={select} onRetry={() => (failedInList ? create() : retry(selected))}
+            onRename={(id, title) => workspace.change(id, { title })} onPin={(id, pinned) => workspace.change(id, { pinned })}
+            onArchive={archive}
+          />
+          <SessionFooter gateway={gateway} phone={phone} watch={watch} />
+        </>
+      )}
+      {!phone && <SessionResizeEdge size={size} onToggle={toggle} />}
     </aside>
   )
   const recent = rows.filter((item) => !item.archived).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 3)
@@ -156,18 +229,18 @@ export function Workspace({ gateway, selected, phone }: { gateway: GatewayModel;
     const item = rows.find((each) => each.id === id) ?? null
     if (id && (!item || item.unavailable)) {
       return (
-        <main className="flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-3 bg-pane px-6 text-center text-sm text-secondary-ink">
-          <p role="status">{workspace.loading ? 'Opening session…' : workspace.error || 'This session isn’t in the current list.'}</p>
-          {!workspace.loading && <button type="button" className="cursor-pointer rounded-full bg-selection px-4 py-2 text-ink" onClick={() => void workspace.refresh(id)}>Try again</button>}
-          <button type="button" className="cursor-pointer py-2 text-ink hover:underline" onClick={() => select(null)}>Back to sessions</button>
-        </main>
+        <SessionPlaceholder phone={phone} loading={loading && !item} onRetry={() => retry(id)} onBack={() => select(null)}
+          title={offline ? 'Can’t open this session yet' : item ? 'This session is no longer on the gateway' : 'This session isn’t in the current list'}
+          note={offline ?? listError ?? undefined}>
+          <SessionDraft key={id} gateway={gateway} id={id} />
+        </SessionPlaceholder>
       )
     }
     return (
       <main className="h-full min-w-0 flex-1 bg-pane" aria-label={item?.title ?? 'Sessions'}>
         <SessionPane row={item} recent={recent} phone={phone} onSelect={select} onBack={() => select(null)} onNew={create}
-          profilePicker={<ProfilePicker workspace={workspace} />}
-          firstMessage={draft.text} onFirstMessage={(value) => draft.setText(value)} onStart={() => start(true)} creating={workspace.creating}
+          profilePicker={picker && <ProfilePicker workspace={workspace} />}
+          firstMessage={draft.text} onFirstMessage={(value) => { draft.setText(value); setDismissed(true) }} onStart={() => start(true)} creating={workspace.creating} startError={createError} offline={offline}
           onRename={(title) => item && workspace.change(item.id, { title })}
           onPin={(pinned) => item && workspace.change(item.id, { pinned })}
           onArchive={() => item && archive(item.id, !item.archived)}>
@@ -176,5 +249,5 @@ export function Workspace({ gateway, selected, phone }: { gateway: GatewayModel;
       </main>
     )
   }
-  return <ShellPages isPhone={phone} open={selected} list={list} sidebar={list} sidebarWidth={282} render={pane} empty={pane(null)} onBack={() => select(null)} />
+  return <ShellPages isPhone={phone} open={selected} list={list} sidebar={list} sidebarWidth={size.width} render={pane} empty={pane(null)} onBack={() => select(null)} />
 }

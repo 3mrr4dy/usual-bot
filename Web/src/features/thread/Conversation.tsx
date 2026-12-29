@@ -188,7 +188,7 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
   const live = runsForABot ? null : (
     <>
       {/* First, where the finished message will be. */}
-      {running && <StreamingReply thread={thread} agentName={agentName} joinsAbove={lastShown?.content.kind === 'assistant'} streams={streams} working={working} steps={currentRun} still={lost} onDrawn={onDrawn} />}
+      {running && <StreamingReply thread={thread} agentName={agentName} joinsAbove={lastShown?.content.kind === 'assistant'} streams={streams} working={working} steps={currentRun} still={lost} session={session} onDrawn={onDrawn} />}
       {showsTools && <ProgressLines todos={thread.state.live.countedTodos} helpers={thread.state.live.helpers} thread={thread} />}
     </>
   )

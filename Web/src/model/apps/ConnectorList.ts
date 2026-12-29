@@ -18,6 +18,7 @@ export interface Connector {
   slug: string
   name: string
   summary?: string
+  category?: string
   isConnected: boolean
   /** The vendor's words when the account needs attention. */
   statusReason?: string
@@ -274,11 +275,11 @@ export function mergeConnectors(listed: unknown, catalog: unknown, accounts: unk
     if (!slug || !id) continue
     ids.set(slug, [...(ids.get(slug) ?? []), id])
   }
-  const entries: Array<{ slug: string; name: string; summary?: string }> = []
+  const entries: Array<{ slug: string; name: string; summary?: string; category?: string }> = []
   for (const item of isObject(catalog) && Array.isArray(catalog.connectors) ? catalog.connectors : []) {
     const slug = isObject(item) ? str(item.slug)?.toLowerCase() : undefined
     if (!slug || !isObject(item)) continue
-    entries.push({ slug, name: nonBlank(item.name) ?? targetTitle(slug), summary: nonBlank(item.description) })
+    entries.push({ slug, name: nonBlank(item.name) ?? targetTitle(slug), summary: nonBlank(item.description), category: nonBlank(item.category) })
   }
   for (const slug of rows.keys()) if (!entries.some((entry) => entry.slug === slug)) entries.push({ slug, name: targetTitle(slug) })
   return entries

@@ -88,3 +88,23 @@ describe('messages kept to send', () => {
     expect(new Drafts('gw').outbox('finder')).toEqual([])
   })
 })
+
+describe('two tabs on one gateway', () => {
+  it('keeps changes to different session drafts and never restores a sent outbox from a stale tab', () => {
+    const first = new Drafts('gw')
+    first.setText('session:a', 'مراجعة')
+    first.setOutbox('session:a', [{ id: 'one', text: 'review', isHeld: false, outbox: 'waiting' }])
+    const second = new Drafts('gw')
+    first.setText('session:a', 'مراجعة كاملة')
+    first.setOutbox('session:a', [])
+    second.setText('session:b', 'another task')
+    second.save()
+    const again = new Drafts('gw')
+    expect(again.text('session:a')).toBe('مراجعة كاملة')
+    expect(again.outbox('session:a')).toEqual([])
+    expect(again.text('session:b')).toBe('another task')
+    first.setText('session:a', '')
+    first.save()
+    expect(new Drafts('gw').pendingIds()).toEqual(['session:b'])
+  })
+})

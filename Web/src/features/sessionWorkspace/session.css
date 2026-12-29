@@ -102,11 +102,24 @@
   border-radius: 16px !important;
 }
 
+/* Content that takes a skeleton's or nothing's place fades in; the pane also rises a touch. Nothing moves with reduced motion. */
 @media (prefers-reduced-motion: no-preference) {
-  .session-pane, aside[aria-label='Sessions'] > nav {
+  .session-pane {
     animation: session-arrive 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .session-fade {
+    animation: session-fade 180ms ease-out;
+  }
+  .session-working {
+    animation: session-working 1.8s ease-in-out infinite;
   }
 }
 @keyframes session-arrive {
   from { opacity: 0; transform: translateY(3px); }
+}
+@keyframes session-fade {
+  from { opacity: 0; }
+}
+@keyframes session-working {
+  50% { opacity: 0.4; }
 }

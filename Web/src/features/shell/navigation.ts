@@ -23,6 +23,7 @@ import {
   settingsPath
 } from '@/features/shell/routes'
 import { useApp } from '@/model/react'
+import { useChatPreferences } from '@/features/settings/chatPreferences'
 
 /** Narrower than this the page is laid out as the iPhone app: the list, then the chat on its own. */
 export const phoneBreakpoint = 700
@@ -44,7 +45,8 @@ export function useIsPhone(): boolean {
 }
 
 export function useReducedMotion(): boolean {
-  return useMediaQuery('(prefers-reduced-motion: reduce)')
+  const system = useMediaQuery('(prefers-reduced-motion: reduce)')
+  return useChatPreferences().reducedMotion || system
 }
 
 /** Where the page is, from its address. `messageId` is a search hit to scroll to (`?m=`). */

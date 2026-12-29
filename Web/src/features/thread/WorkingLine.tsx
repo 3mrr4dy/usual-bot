@@ -3,14 +3,15 @@
  * while you wait. One line from the moment you send until its words come: the same face stays in the
  * same place while what's beside it changes, and the steps so far open under it.
  */
-import { ChevronRight, LoaderCircle } from 'lucide-react'
-import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { ChevronRight } from 'lucide-react'
+import { createContext, type CSSProperties, useContext, useEffect, useRef, useState } from 'react'
 import { AgentAvatar } from '@/components/avatar/AgentAvatar'
 import type { Contact } from '@/model/contact'
 import { shownSeconds, spokenSeconds } from '@/model/chat/replyTime'
 import type { ToolStep } from '@/model/chat/transcriptItem'
 import { textDirection } from '@/lib/bidi'
 import { cn } from '@/lib/utils'
+import { useReducedMotion } from '@/features/shell/navigation'
 import { StepList, useOpenedRun } from '@/features/thread/StepLines'
 import { thinkingWords, typingWords, type WorkingWords } from '@/features/thread/transcriptRows'
 import '@/features/thread/activity.css'
@@ -85,18 +86,34 @@ function Phrase({ words }: { words: WorkingWords }) {
   )
 }
 
+/**
+ * A session has no face: nine dots stand in for it. A light crosses them corner to corner while the
+ * model thinks, and runs along the rows while a tool works.
+ */
+function SessionMark() {
+  return (
+    <span aria-hidden="true" className="session-mark">
+      {Array.from({ length: 9 }, (_, index) => (
+        <span key={index} style={{ '--across': index % 3, '--down': Math.floor(index / 3) } as CSSProperties} />
+      ))}
+    </span>
+  )
+}
+
 /** The same face waits, looks around and then types. A tool or network delay has its own explanation. */
 export function WorkingRow({ words, still = false }: { words: WorkingWords; still?: boolean }) {
   const contact = useContext(ChatContactContext)
   const bot = contact && !contact.id.startsWith('session:') ? contact : null
+  const session = contact !== null && bot === null
+  const reduced = useReducedMotion()
   const waiting = words.text === thinkingWords
   const typing = words.text === typingWords
-  const elapsed = useReplyElapsed(waiting || typing ? null : words.since ?? null)
+  const elapsed = useReplyElapsed(!session && (waiting || typing) ? null : words.since ?? null)
   return (
-    <span className="working-row flex h-7 min-w-0 items-center gap-2 text-[13px] text-secondary-ink" data-phase={waiting ? 'waiting' : typing ? 'typing' : 'activity'} data-moving={!still || undefined}>
-      {bot ? <AgentAvatar contact={{ ...bot, activity: still ? 'idle' : 'working' }} size={26} showsStatus={false} className="reply-face" />
-        : contact && <LoaderCircle aria-hidden="true" className={cn('size-4 shrink-0 text-secondary-ink', !still && 'motion-safe:animate-spin')} />}
-      {waiting || typing ? (
+    <span className="working-row flex h-7 min-w-0 items-center gap-2 text-[13px] text-secondary-ink" data-phase={waiting ? 'waiting' : typing ? 'typing' : 'activity'} data-moving={(!still && !reduced) || undefined}>
+      {bot ? <AgentAvatar contact={{ ...bot, activity: still || reduced ? 'idle' : 'working' }} size={26} showsStatus={false} className="reply-face" />
+        : session && <SessionMark />}
+      {!session && (waiting || typing) ? (
         <span role="status" aria-live="polite" aria-atomic="true" className={waiting ? 'sr-only' : 'reply-typing text-[15px] leading-[22px]'}>
           {waiting ? `${bot?.name ?? 'Assistant'} is working` : typingWords}
         </span>

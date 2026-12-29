@@ -167,7 +167,7 @@ function ShellFor({ app, gateway }: { app: AppModel; gateway: GatewayModel }) {
 
   return (
     <ShellProvider value={shell}>
-      {workspace ? <Workspace key={gateway.id} gateway={gateway} selected={base.session} phone={isPhone} /> : <ShellPages
+      {workspace ? <Workspace key={gateway.id} gateway={gateway} selected={base.session} phone={isPhone} watch={watch} /> : <ShellPages
         isPhone={isPhone}
         open={pushed}
         list={() => <PhoneList gateway={gateway} watch={watch} selected={null} />}

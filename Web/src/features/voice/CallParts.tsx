@@ -4,6 +4,7 @@
  */
 import type { LucideIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { useChatPreferences } from '@/features/settings/chatPreferences'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { SettingsPicker } from '@/features/voice/SettingsParts'
 import { cn } from '@/lib/utils'
@@ -21,7 +22,7 @@ function useReducedMotion(): boolean {
     query.addEventListener('change', update)
     return () => query.removeEventListener('change', update)
   }, [])
-  return reduced
+  return useChatPreferences().reducedMotion || reduced
 }
 
 /**

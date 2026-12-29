@@ -3,7 +3,8 @@
  * to the other while the edge slides and the words fade; a chat that changes place in the list (a new
  * message, a pin, a fold) glides there. Interrupted, each starts from where things are.
  */
-import { reducedMotion, settleEasing } from '@/features/sidebar/Snapshot'
+import { settleEasing } from '@/features/sidebar/Snapshot'
+import { prefersStillness } from '@/lib/motion'
 
 type Places = Map<string, DOMRect>
 
@@ -27,7 +28,7 @@ export const takeMode = (aside: HTMLElement | null): ModeBefore => ({
 
 /** List to rail, or back. */
 export function playMode(aside: HTMLElement | null, { width, pictures }: ModeBefore) {
-  if (!aside || !width || reducedMotion()) return
+  if (!aside || !width || prefersStillness()) return
   // To the width it has now, live: an edge still being dragged stays under the pointer.
   aside.animate([{ width: `${width}px` }, {}], { duration: 260, easing: settleEasing })
   const now = aside.getBoundingClientRect()
@@ -51,7 +52,7 @@ export const takeOrder = (list: HTMLElement | null): Places => places(list, 'dat
 
 /** The list in a new order: what was there glides to its new place, what wasn't fades in. */
 export function playOrder(list: HTMLElement | null, before: Places) {
-  if (!list || reducedMotion()) return
+  if (!list || prefersStillness()) return
   for (const element of list.querySelectorAll<HTMLElement>('[data-place]')) {
     const from = before.get(element.dataset.place ?? '')
     const to = element.getBoundingClientRect()

@@ -30,7 +30,7 @@ export class DraftEntry extends Observable {
   text = ''
   quotes: DraftQuote[] = []
 
-  constructor(private readonly owner: Drafts) {
+  constructor(private readonly owner: Drafts, private readonly id: string) {
     super()
   }
 
@@ -38,14 +38,14 @@ export class DraftEntry extends Observable {
     if (text === this.text) return
     this.text = text
     this.changed()
-    this.owner.saveSoon()
+    this.owner.saveSoon(this.id)
   }
 
   setQuotes(quotes: DraftQuote[]) {
     if (JSON.stringify(quotes) === JSON.stringify(this.quotes)) return
     this.quotes = quotes
     this.changed()
-    this.owner.saveSoon()
+    this.owner.saveSoon(this.id)
   }
 
   /** Puts these in place without saving: loading, or clearing. */
@@ -86,6 +86,8 @@ export class Drafts {
   /** Made on first read, so a message box watches its entry before anything is typed in it. */
   private entries = new Map<string, DraftEntry>()
   private outboxes = new Map<string, QueuedMessage[]>()
+  private pendingDrafts = new Set<string>()
+  private pendingOutboxes = new Set<string>()
   private pendingSave: ReturnType<typeof setTimeout> | null = null
 
   /** `gatewayId` `null` keeps drafts only while the page is open, as the demo does. */
@@ -110,6 +112,7 @@ export class Drafts {
     if (JSON.stringify(outbox) === JSON.stringify(this.outbox(id))) return
     if (outbox.length === 0) this.outboxes.delete(id)
     else this.outboxes.set(id, outbox)
+    this.pendingOutboxes.add(id)
     if (this.pendingSave !== null) clearTimeout(this.pendingSave)
     this.pendingSave = null
     this.write()
@@ -118,7 +121,7 @@ export class Drafts {
   /** The draft of a chat or room, by contact ID. */
   entry(id: string): DraftEntry {
     let entry = this.entries.get(id)
-    if (!entry) this.entries.set(id, (entry = new DraftEntry(this)))
+    if (!entry) this.entries.set(id, (entry = new DraftEntry(this, id)))
     return entry
   }
 
@@ -147,15 +150,38 @@ export class Drafts {
     this.write()
   }
 
+  /** The workspace can offer a local draft even when its session no longer appears in a listing. */
+  pendingIds() {
+    return [...new Set([...this.entries.keys(), ...this.outboxes.keys()])].filter(id =>
+      !!this.text(id).trim() || this.quotes(id).length > 0 || this.outbox(id).length > 0)
+  }
+
   private write() {
-    if (!this.gatewayId) return
-    // Spaces and line breaks alone aren't a draft worth keeping.
-    const kept: Stored = { texts: {}, quotes: {} }
-    for (const [id, entry] of this.entries) {
-      if (entry.text.trim() !== '') kept.texts[id] = entry.text
-      if (entry.quotes.length) kept.quotes[id] = entry.quotes
+    if (!this.gatewayId) {
+      this.pendingDrafts.clear()
+      this.pendingOutboxes.clear()
+      return
     }
-    if (this.outboxes.size > 0) kept.outbox = Object.fromEntries(this.outboxes)
+    // A second tab may have edited another chat. Merge only changed keys and
+    // never let an unrelated keystroke resurrect a sent message.
+    const latest = local.getJSON<Partial<Stored> | null>(draftsKey(this.gatewayId), null)
+    const kept: Stored = { texts: { ...latest?.texts }, quotes: { ...latest?.quotes } }
+    const outboxes = { ...latest?.outbox }
+    for (const id of this.pendingDrafts) {
+      const entry = this.entries.get(id)
+      if (entry?.text.trim()) kept.texts[id] = entry.text
+      else delete kept.texts[id]
+      if (entry?.quotes.length) kept.quotes[id] = entry.quotes
+      else delete kept.quotes[id]
+    }
+    for (const id of this.pendingOutboxes) {
+      const waiting = this.outboxes.get(id)
+      if (waiting?.length) outboxes[id] = waiting
+      else delete outboxes[id]
+    }
+    if (Object.keys(outboxes).length) kept.outbox = outboxes
+    this.pendingDrafts.clear()
+    this.pendingOutboxes.clear()
     const empty = !Object.keys(kept.texts).length && !Object.keys(kept.quotes).length && kept.outbox === undefined
     local.setJSON(draftsKey(this.gatewayId), empty ? undefined : kept)
   }
@@ -167,6 +193,8 @@ export class Drafts {
     if (this.gatewayId) local.set(draftsKey(this.gatewayId), null)
     for (const entry of this.entries.values()) entry.replace('', [])
     this.outboxes.clear()
+    this.pendingDrafts.clear()
+    this.pendingOutboxes.clear()
   }
 
   /** A Bot renamed on the gateway keeps its draft, and what it held to send. */
@@ -175,6 +203,8 @@ export class Drafts {
     if (waiting) {
       this.outboxes.delete(old)
       this.outboxes.set(next, [...this.outbox(next), ...waiting])
+      this.pendingOutboxes.add(old)
+      this.pendingOutboxes.add(next)
       this.saveSoon()
     }
     const from = this.entries.get(old)
@@ -182,20 +212,25 @@ export class Drafts {
     const to = this.entry(next)
     to.replace(to.text === '' ? from.text : to.text, to.quotes.length ? to.quotes : from.quotes)
     from.replace('', [])
-    this.saveSoon()
+    this.pendingDrafts.add(old)
+    this.saveSoon(next)
   }
 
   /** Drops the draft of a Bot or room that's gone, and what it held to send. */
   forget(id: string) {
-    if (this.outboxes.delete(id)) this.saveSoon()
+    if (this.outboxes.delete(id)) {
+      this.pendingOutboxes.add(id)
+      this.saveSoon()
+    }
     const entry = this.entries.get(id)
     if (!entry || entry.isEmpty) return
     entry.replace('', [])
-    this.saveSoon()
+    this.saveSoon(id)
   }
 
   /** @internal Entries call this as you type. */
-  saveSoon() {
+  saveSoon(id?: string) {
+    if (id !== undefined) this.pendingDrafts.add(id)
     if (this.pendingSave !== null) return
     this.pendingSave = setTimeout(() => {
       this.pendingSave = null

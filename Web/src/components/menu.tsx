@@ -44,6 +44,12 @@ export function tidy(entries: MenuEntry[]): MenuEntry[] {
   return out
 }
 
+/** Related actions as one submenu; a single one stays a row of its own, so it's never a level deeper for nothing. */
+export function submenu(label: string, icon: LucideIcon, entries: MenuEntry[]): MenuEntry[] {
+  const inside = tidy(entries)
+  return inside.length > 1 ? [{ kind: 'sub', label, icon, entries: inside }] : inside
+}
+
 type ItemEntry = Extract<MenuEntry, { kind: 'item' }>
 
 /** The same parts, from whichever menu is drawing. */

@@ -2,7 +2,8 @@
  * Port of UsualUI/Profile/ConnectorsSection.swift: the apps the Bot reaches through your Nous
  * Portal account (Hermes's hosted connectors), on the Apps page under its MCP servers. Shown only
  * when the gateway offers them. The Apps page loads it: a section can be empty, with nothing to
- * hang a load on.
+ * hang a load on. Hermes offers dozens: what's connected comes first, then a few, with a search and
+ * a filter by kind for the rest.
  */
 import { LoaderCircle } from 'lucide-react'
 import { useState } from 'react'
@@ -17,13 +18,34 @@ import {
   AlertDialogTitle
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { SearchField } from '@/features/settings/SearchField'
+import { matchesSearch } from '@/features/settings/settingsIndex'
 import { useModel } from '@/model/observable'
 import type { Connector, ConnectorList } from '@/model/apps/ConnectorList'
 import { ProfileFailure, ProfileNote, ProfileSection } from '@/features/profile/ProfileParts'
 import { openSignInPage } from '@/features/apps/signInPage'
 
-export function ConnectorsSection({ list: shared, agentName }: { list: ConnectorList; agentName: string }) {
+const shownAtFirst = 8
+const everything = 'all'
+const connectedOnly = 'connected'
+
+/** Hermes's name for a kind of app, such as `developer-tools`, as words. */
+function categoryName(category: string): string {
+  const words = category.replace(/[-_]+/g, ' ')
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+export function ConnectorsSection({ list: shared, agentName, initialQuery = '', onQueryEdited }: { list: ConnectorList; agentName: string; /** Searches for this as it opens. */ initialQuery?: string; /** The search is no longer the one it opened with. */ onQueryEdited?: () => void }) {
   const list = useModel(shared)
+  const [query, setQuery] = useState(initialQuery)
+  const [openedOnSearch] = useState(initialQuery !== '')
+  const editQuery = (next: string) => {
+    setQuery(next)
+    onQueryEdited?.()
+  }
+  const [filter, setFilter] = useState(everything)
+  const [showsAll, setShowsAll] = useState(false)
   if (list.phase === 'loading' || list.phase === 'unavailable') return null
   if (list.phase === 'failed') {
     return (
@@ -32,18 +54,82 @@ export function ConnectorsSection({ list: shared, agentName }: { list: Connector
       </ProfileSection>
     )
   }
+  const all = list.connectors
+  const comesFirst = (connector: Connector) => connector.isConnected || (connector.statusReason !== undefined && connector.accountIds.length > 0) || list.connecting.has(connector.slug)
+  const ordered = [...all.filter(comesFirst), ...all.filter((connector) => !comesFirst(connector))]
+  const categories = [...new Set(all.flatMap((connector) => connector.category ?? []))].sort((a, b) => a.localeCompare(b))
+  const connected = all.filter((connector) => connector.isConnected).length
+  const found = ordered.filter(
+    (connector) =>
+      (filter === everything || (filter === connectedOnly ? connector.isConnected : `category:${connector.category}` === filter)) &&
+      matchesSearch(query, connector.name, connector.slug, connector.summary, connector.category)
+  )
+  const narrowed = query.trim() !== '' || filter !== everything
+  const shown = showsAll || narrowed ? found : found.slice(0, Math.max(shownAtFirst, all.filter(comesFirst).length))
   return (
-    <ProfileSection
-      title="Connected accounts"
-      footer={`These sign in through your Nous Portal account, which Hermes uses for ${agentName}. ${agentName} can also ask to connect one from the chat.`}
-    >
-      {list.connectors.length === 0 && <ProfileNote>No apps to connect yet.</ProfileNote>}
-      {list.connectors.map((connector) => (
-        <ConnectorRow key={connector.slug} connector={connector} list={list} />
-      ))}
-      {list.notice && <ProfileNote>{list.notice}</ProfileNote>}
-      {list.problem && <ProfileNote tone="danger">{list.problem}</ProfileNote>}
-    </ProfileSection>
+    <div className="flex flex-col gap-3">
+      {/* Opened on a search, it stays however short the list, so the search can be cleared. */}
+      {(all.length > shownAtFirst || narrowed || openedOnSearch) && (
+        <div className="flex flex-wrap gap-2">
+          <SearchField label="Search accounts" value={query} onChange={editQuery} className="min-w-40 flex-1" />
+          <Select value={filter} onValueChange={setFilter}>
+            <SelectTrigger aria-label="Show" className="h-[38px]! max-w-full rounded-xl pointer-coarse:h-11!">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent align="end">
+              <SelectItem value={everything}>All</SelectItem>
+              <SelectItem value={connectedOnly}>Connected</SelectItem>
+              {categories.length > 0 && (
+                <SelectGroup>
+                  <SelectLabel>Kind</SelectLabel>
+                  {categories.map((category) => (
+                    <SelectItem key={category} value={`category:${category}`}>
+                      {categoryName(category)}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              )}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
+      <ProfileSection
+        title={all.length > 0 ? `Connected accounts · ${connected} of ${all.length}` : 'Connected accounts'}
+        footer={`These sign in through your Nous Portal account, which Hermes uses for ${agentName}. ${agentName} can also ask to connect one from the chat.`}
+      >
+        {all.length === 0 && <ProfileNote>No apps to connect yet.</ProfileNote>}
+        {all.length > 0 && found.length === 0 && (
+          <ProfileNote>{query.trim() ? `No accounts match “${query.trim()}”.` : filter === connectedOnly ? 'No accounts connected yet.' : 'No accounts of this kind.'}</ProfileNote>
+        )}
+        {shown.map((connector) => (
+          <ConnectorRow key={connector.slug} connector={connector} list={list} />
+        ))}
+        {narrowed && found.length < all.length && (
+          <div className="px-2 py-1">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                editQuery('')
+                setFilter(everything)
+              }}
+            >
+              Clear Search and Filter
+            </Button>
+          </div>
+        )}
+        {shown.length < found.length && (
+          <div className="px-2 py-1">
+            <Button type="button" variant="ghost" size="sm" onClick={() => setShowsAll(true)}>
+              Show All {found.length} Accounts
+            </Button>
+          </div>
+        )}
+        {list.notice && <ProfileNote>{list.notice}</ProfileNote>}
+        {list.problem && <ProfileNote tone="danger">{list.problem}</ProfileNote>}
+      </ProfileSection>
+    </div>
   )
 }
 

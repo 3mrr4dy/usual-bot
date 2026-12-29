@@ -1,6 +1,7 @@
 import { Dialog as DialogPrimitive } from 'radix-ui'
 import { useLayoutEffect, useRef } from 'react'
 import { sheetDrag } from '@/components/ui/sheetDrag'
+import { prefersStillness } from '@/lib/motion'
 
 /** The bar a bottom sheet is pulled down by. CSS shows it only while its dialog is one; drawn last inside the dialog's content. */
 export function SheetGrabber() {
@@ -35,7 +36,7 @@ export function LeavesSoftly() {
     return () => {
       // Closed the usual way, it has already faded.
       if (content.dataset.state !== 'open' || typeof content.animate !== 'function') return
-      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+      if (prefersStillness()) return
       const backdrop = content.previousElementSibling
       const copies = [backdrop?.classList.contains('ui-backdrop') ? copyOf(backdrop as HTMLElement) : null, copyOf(content)].filter((copy) => copy !== null)
       queueMicrotask(() => {

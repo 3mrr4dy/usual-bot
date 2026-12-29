@@ -1,14 +1,19 @@
-import { ArrowUp, ChevronDown, ChevronLeft, LoaderCircle, Plus, SquarePen, Wrench } from 'lucide-react'
+import { ArrowUp, ChevronDown, ChevronLeft, LoaderCircle, Plus, Search, Share, SlidersHorizontal, SquarePen, Wrench } from 'lucide-react'
 import { type ReactNode, useRef, useState } from 'react'
 import { IconButton } from '@/components/IconButton'
-import { DropdownMenuEntries } from '@/components/menu'
+import { DropdownMenuEntries, type MenuEntry, separator } from '@/components/menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useShell } from '@/features/shell/ShellContext'
+import { useShortcut } from '@/features/shell/useShortcuts'
+import { type ChatFinder, useLoadedFinder } from '@/features/thread/chatFinder'
+import { askExportChat } from '@/features/thread/ExportChatSheet'
 import { showSessionTools } from '@/features/thread/SessionTools'
 import { sessionContact } from '@/model/chat/workspace'
-import { useActiveGateway } from '@/model/react'
+import { offersExport } from '@/model/chat/chatExport'
+import { useActiveGateway, useThread } from '@/model/react'
 import { textDirection } from '@/lib/bidi'
 import { cn } from '@/lib/utils'
+import { SessionModel, SessionModelSheet } from './SessionModel'
 import { otherProfile, sessionMenu, SessionNameForm, type WorkspaceRow } from './SessionSidebar'
 import './session.css'
 
@@ -24,6 +29,10 @@ interface SessionPaneProps {
   onFirstMessage: (value: string) => void
   onStart: () => void
   creating: boolean
+  /** Why the last session couldn't start. What you wrote stays in the box. */
+  startError: string | null
+  /** Why the gateway can't be reached, when it can't. */
+  offline: string | null
   /** Which profile the first message goes to, in the start page's composer. */
   profilePicker?: ReactNode
   onRename: (name: string) => void
@@ -32,7 +41,7 @@ interface SessionPaneProps {
   children: ReactNode
 }
 
-export function SessionPane({ row, recent, phone, onSelect, onBack, onNew, firstMessage, onFirstMessage, onStart, creating, profilePicker, onRename, onPin, onArchive, children }: SessionPaneProps) {
+export function SessionPane({ row, recent, phone, onSelect, onBack, onNew, firstMessage, onFirstMessage, onStart, creating, startError, offline, profilePicker, onRename, onPin, onArchive, children }: SessionPaneProps) {
   const writing = firstMessage.trim().length > 0
   return (
     <section aria-label={row?.title || 'Sessions'} className="session-pane flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-clip bg-pane text-ink">
@@ -41,6 +50,8 @@ export function SessionPane({ row, recent, phone, onSelect, onBack, onNew, first
           {phone && <IconButton label="Back to sessions" icon={ChevronLeft} size={44} look="plain" className="-ms-1.5 text-ink rtl:[&_svg]:scale-x-[-1]" onClick={onBack} />}
           {/* Only the header's draft and open menu belong to a particular row. */}
           <div className="flex min-w-0 flex-1">{row && <SessionTitle key={row.id} row={row} phone={phone} onRename={onRename} onPin={onPin} onArchive={onArchive} />}</div>
+          {/* A phone has the same in the title's menu. */}
+          {row && !phone && <SessionModel key={row.id} contactId={sessionContact(row.id)} />}
           {/* Beside the list, its own New session is already in view. */}
           {phone && row && <IconButton label="New session" icon={SquarePen} size={44} look="plain" className="-me-1.5 text-ink" onClick={onNew} />}
         </header>
@@ -48,11 +59,12 @@ export function SessionPane({ row, recent, phone, onSelect, onBack, onNew, first
       {row ? (
         <div className="relative min-h-0 min-w-0 flex-1">{children}</div>
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-10 sm:px-6">
-          <div className="m-auto flex w-full max-w-[600px] flex-col">
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-10 sm:px-6">
+          {/* Held from the top, so the composer stays put when the recent ones arrive or a draft grows. */}
+          <div className="mx-auto flex w-full max-w-[600px] flex-col pt-[clamp(2.5rem,22vh,13rem)]">
             <h1 className="text-center text-[24px] leading-8 font-semibold tracking-tight text-balance">What are you working on?</h1>
             <form
-              className="mt-6 flex w-full items-end gap-2 rounded-[26px] bg-surface p-2 ps-5 shadow-float ring-1 ring-ink/10 ring-inset focus-within:ring-ink/30 motion-safe:transition-shadow"
+              className={cn('mt-6 flex w-full items-end gap-2 rounded-[26px] bg-surface p-2 shadow-float ring-1 ring-ink/10 ring-inset focus-within:ring-ink/30 motion-safe:transition-shadow motion-safe:duration-150', profilePicker ? 'flex-wrap' : 'ps-5')}
               onSubmit={event => {
                 event.preventDefault()
                 if (!creating) onStart()
@@ -60,7 +72,9 @@ export function SessionPane({ row, recent, phone, onSelect, onBack, onNew, first
             >
               <textarea
                 rows={1}
+                data-typing-target=""
                 aria-label="First message"
+                aria-describedby={startError || offline ? 'session-start-note' : undefined}
                 placeholder="Write a message"
                 dir={textDirection(firstMessage)}
                 value={firstMessage}
@@ -71,23 +85,28 @@ export function SessionPane({ row, recent, phone, onSelect, onBack, onNew, first
                   event.preventDefault()
                   if (writing) event.currentTarget.form?.requestSubmit()
                 }}
-                className="thin-scroll max-h-44 min-h-9 min-w-0 flex-1 resize-none bg-transparent py-1.5 text-start text-base leading-6 text-ink outline-none [field-sizing:content] placeholder:text-secondary-ink"
+                className={cn('thin-scroll max-h-44 min-h-9 min-w-0 resize-none bg-transparent py-1.5 text-start text-base leading-6 text-ink outline-none [field-sizing:content] placeholder:text-secondary-ink', profilePicker ? 'basis-full px-3' : 'flex-1')}
               />
-              {profilePicker && <div className="flex h-9 shrink-0 items-center">{profilePicker}</div>}
+              {profilePicker && <div className="flex h-9 min-w-0 items-center ps-1 pointer-coarse:h-11">{profilePicker}</div>}
               <button type="submit" disabled={creating} aria-busy={creating} aria-label={writing ? 'Send first message' : 'New session'}
-                className="ui-press grid size-9 shrink-0 cursor-pointer place-items-center rounded-full bg-primary text-primary-foreground outline-none hover:bg-primary/85 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60">
+                className="ui-press ms-auto grid size-9 shrink-0 cursor-pointer place-items-center rounded-full bg-primary text-primary-foreground outline-none hover:bg-primary/85 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface motion-safe:transition-[background-color,scale,opacity] motion-safe:duration-150 disabled:opacity-60 pointer-coarse:size-11">
                 {creating ? <LoaderCircle className="size-4 motion-safe:animate-spin" /> : writing ? <ArrowUp size={18} /> : <Plus size={18} />}
               </button>
             </form>
+            {startError ? (
+              <p id="session-start-note" role="alert" dir="auto" className="session-fade px-3 pt-3 text-[13px] leading-[18px] wrap-anywhere text-danger">{startError}</p>
+            ) : offline && (
+              <p id="session-start-note" role="status" dir="auto" className="session-fade px-3 pt-3 text-[13px] leading-[18px] text-secondary-ink">You’re offline. What you write is kept until you can send it.</p>
+            )}
             {recent.length > 0 && (
-              <section aria-label="Recent sessions" className="mt-8">
+              <section aria-label="Recent sessions" className="session-fade mt-8">
                 <h2 className="px-3 pb-1.5 text-[13px] text-secondary-ink">Pick up where you left off</h2>
                 {recent.map((item) => {
                   const title = item.title.trim() || 'Untitled session'
                   return (
                     <button key={item.id} type="button" title={otherProfile(item) ? `${title} · ${otherProfile(item)}` : title} onClick={() => onSelect(item.id)} className="flex min-h-9 w-full cursor-pointer items-center gap-4 rounded-[10px] px-3 pointer-coarse:min-h-11 text-start outline-none hover:bg-ink/5 focus-visible:ring-[3px] focus-visible:ring-ring/50 motion-safe:transition-colors">
                       <span className="flex min-w-0 flex-1"><span dir={textDirection(title)} className="max-w-full truncate text-[14px] leading-6">{title}</span></span>
-                      <span className="shrink-0 text-[13px] text-secondary-ink tabular-nums">{item.unavailable ? 'Unavailable' : item.running ? 'Working' : item.draft ? 'Draft' : lastUsed(item.updatedAt)}</span>
+                      <span className="shrink-0 text-[13px] text-secondary-ink tabular-nums">{item.unavailable ? 'Unavailable' : item.running ? <span className="flex items-center gap-1.5"><span aria-hidden="true" className="session-working size-2 rounded-full bg-online" />Working</span> : item.draft ? 'Draft' : lastUsed(item.updatedAt)}</span>
                     </button>
                   )
                 })}
@@ -116,6 +135,23 @@ function SessionTitle({ row, phone, onRename, onPin, onArchive }: SessionTitlePr
   const [editing, setEditing] = useState(false)
   const renaming = useRef(false)
   const trigger = useRef<HTMLButtonElement>(null)
+  const contactId = sessionContact(row.id)
+  const thread = useThread(contactId)
+  const finder = useLoadedFinder(contactId)
+  // Find takes the focus once the menu has closed.
+  const finding = useRef<ChatFinder | null>(null)
+  const [modelOpen, setModelOpen] = useState(false)
+  const exports = () => {
+    const contact = gateway?.contact(contactId)
+    if (!gateway || !contact || !offersExport(gateway, thread)) return null
+    // The file takes the session's name.
+    return () => askExportChat(shell, gateway, { ...contact, name: row.title.trim() || contact.name }, thread)
+  }
+  useShortcut('exportChat', () => {
+    const run = exports()
+    if (!run) return false
+    run()
+  })
   const rename = () => {
     renaming.current = true
     setEditing(true)
@@ -139,7 +175,14 @@ function SessionTitle({ row, phone, onRename, onPin, onArchive }: SessionTitlePr
 
   const title = row.title.trim() || 'Untitled session'
   const status = [row.unavailable && 'Unavailable', row.running && 'Working', row.archived && 'Archived', otherProfile(row) && `Profile: ${otherProfile(row)}`].filter(Boolean).join(' · ')
+  const runExport = exports()
+  const chatEntries: MenuEntry[] = []
+  if (finder) chatEntries.push({ kind: 'item', label: 'Find in Session', icon: Search, onSelect: () => { finding.current = finder } })
+  if (phone && thread?.model) chatEntries.push({ kind: 'item', label: 'Model and context', icon: SlidersHorizontal, onSelect: () => setModelOpen(true) })
+  if (gateway) chatEntries.push({ kind: 'item', label: 'Tools and profile', icon: Wrench, onSelect: () => showSessionTools(shell, gateway, contactId) })
+  if (runExport) chatEntries.push({ kind: 'item', label: 'Export Session…', icon: Share, onSelect: runExport })
   return (
+    <>
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button
@@ -160,7 +203,7 @@ function SessionTitle({ row, phone, onRename, onPin, onArchive }: SessionTitlePr
             <span dir={textDirection(title)} className={cn('max-w-full truncate font-medium', phone ? 'text-[17px]' : 'text-[15px]', otherProfile(row) ? 'leading-5' : 'leading-6')}>{title}</span>
             {otherProfile(row) && <bdi className="max-w-full truncate text-[12px] leading-4 text-secondary-ink">{otherProfile(row)}</bdi>}
           </span>
-          {row.running && !row.unavailable && <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-online" />}
+          {row.running && !row.unavailable && <span aria-hidden="true" className="session-working size-2 shrink-0 rounded-full bg-online" />}
           {(row.unavailable || row.archived) && <span aria-hidden="true" className="shrink-0 text-[13px] text-secondary-ink">{row.unavailable ? 'Unavailable' : 'Archived'}</span>}
           <ChevronDown aria-hidden="true" className="size-3.5 shrink-0 text-secondary-ink/70 group-hover/title:text-ink" />
         </button>
@@ -170,11 +213,16 @@ function SessionTitle({ row, phone, onRename, onPin, onArchive }: SessionTitlePr
         onCloseAutoFocus={(event) => {
           // The inline editor has already claimed focus when Rename closes this menu.
           if (renaming.current) event.preventDefault()
+          if (!finding.current) return
+          event.preventDefault()
+          finding.current.open()
+          finding.current = null
         }}
       >
-        {gateway && <DropdownMenuEntries entries={[{ kind: 'item', label: 'Tools and profile', icon: Wrench, onSelect: () => showSessionTools(shell, gateway, sessionContact(row.id)) }]} />}
-        <DropdownMenuEntries entries={sessionMenu(row, { rename, pin: onPin, archive: onArchive })} />
+        <DropdownMenuEntries entries={[...chatEntries, separator, ...sessionMenu(row, { rename, pin: onPin, archive: onArchive })]} />
       </DropdownMenuContent>
     </DropdownMenu>
+    {phone && thread?.model && <SessionModelSheet contactId={contactId} open={modelOpen} onOpenChange={setModelOpen} />}
+    </>
   )
 }

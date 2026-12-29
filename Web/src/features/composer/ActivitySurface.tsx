@@ -1,4 +1,5 @@
 /** Where a chip's panel opens: a popover over the conversation, or on a phone a sheet from the bottom. Neither moves the chat or the box. */
+import { prefersStillness } from '@/lib/motion'
 import { type PointerEvent, type ReactNode, useMemo, useRef } from 'react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
@@ -135,4 +136,4 @@ function Grip({ onClose }: { onClose: () => void }) {
   )
 }
 
-export const reducesMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
+export const reducesMotion = () => prefersStillness()

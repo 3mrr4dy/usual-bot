@@ -84,3 +84,60 @@ body:has(> .overlay-in .settings-window) > .bg-scrim\/80 {
 .settings-form [data-slot='select-trigger'] {
   border: 1px solid var(--input);
 }
+
+/* A setting that search found: its heading clears the phone's bar, and takes the focus quietly. */
+.settings-phone h3 {
+  scroll-margin-top: 76px;
+}
+
+.settings-page h3:focus {
+  outline: none;
+}
+
+/* Another Bot, or another part of it. */
+@media (prefers-reduced-motion: no-preference) {
+  .settings-arrive {
+    animation: settings-arrive 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
+@keyframes settings-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+/* General › Wider reading column. The message box and the transcript share the column. */
+html[data-wide-sessions] .session-pane {
+  --column-max: 1040px;
+}
+
+/* General › Reduce motion: what styles.css does when the device asks for it. The device's own
+   setting applies with or without this. */
+html[data-reduced-motion] *,
+html[data-reduced-motion] *::before,
+html[data-reduced-motion] *::after {
+  animation-duration: 0.01ms !important;
+  /* Delays stay: `ui-busy` holds a skeleton back with one, so a quick load still shows none. */
+  animation-iteration-count: 1 !important;
+  scroll-behavior: auto !important;
+  transition-duration: 0s !important;
+  transition-delay: 0s !important;
+}
+
+/* Less motion, by either setting: a skeleton is still. A pulse this short would flicker. */
+html[data-reduced-motion] :is([data-slot='skeleton'], .animate-pulse) {
+  animation: none !important;
+}
+
+/* As shell.css does for the device's setting: it waits 0.4s, then shows without breathing. */
+html[data-reduced-motion] .chat-skeleton {
+  animation: usual-skeleton-in 0s step-end 0.4s backwards !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot='skeleton'] {
+    animation: none !important;
+  }
+}

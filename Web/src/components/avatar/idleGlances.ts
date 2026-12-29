@@ -1,3 +1,4 @@
+import { prefersStillness } from '@/lib/motion'
 /**
  * What an idle Bot's glyph does with itself: every so often one glyph on screen blinks or looks
  * aside, and the rest hold still. One timer for the page and one small animation at a time, so it
@@ -32,7 +33,7 @@ function schedule() {
 }
 
 function takeTurn() {
-  if (document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  if (document.hidden || prefersStillness()) return
   const onScreen = [...idle].filter((glyph) => {
     const { top, bottom, width } = glyph.getBoundingClientRect()
     return width > 0 && bottom > 0 && top < window.innerHeight

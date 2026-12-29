@@ -3,6 +3,7 @@
  * its words wrap once, then slides as a whole from where its column was. Turned round midway, it
  * carries on from where it is on screen. Dragging an edge or resizing the window moves it at once.
  */
+import { prefersStillness } from '@/lib/motion'
 import { type RefObject, useLayoutEffect, useRef } from 'react'
 import { panelSlide } from '@/features/shell/slide'
 
@@ -32,7 +33,7 @@ export function useColumnGlide(chat: RefObject<HTMLElement | null>, layout: stri
       const from = before.lead - now.lead + (glide.current ? new DOMMatrixReadOnly(getComputedStyle(element).transform).m41 : 0)
       glide.current?.cancel()
       glide.current = null
-      if (Math.abs(from) >= 1 && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      if (Math.abs(from) >= 1 && !prefersStillness()) {
         const animation = element.animate([{ transform: `translateX(${from}px)` }, { transform: 'translateX(0)' }], { duration: panelSlide.duration, easing: panelSlide.easing })
         glide.current = animation
         animation.onfinish = () => {

@@ -20,9 +20,24 @@ export function appIcon(server: MCPServer): LucideIcon {
   return server.url ? Globe : SquareTerminal
 }
 
-export function AppsPage({ list: shared, connectors, agentName, online }: { list: MCPServerList; connectors: ConnectorList | null; agentName: string; online: boolean }) {
+export function AppsPage({
+  list: shared,
+  connectors,
+  agentName,
+  online,
+  initialApp = null,
+  onAppClosed
+}: {
+  list: MCPServerList
+  connectors: ConnectorList | null
+  agentName: string
+  online: boolean
+  /** An app to open as the page does, once the list has it: the one a search chose. */
+  initialApp?: string | null
+  onAppClosed?: () => void
+}) {
   const list = useModel(shared)
-  const [selected, setSelected] = useState<string | null>(null)
+  const [selected, setSelected] = useState<string | null>(initialApp)
   const [adding, setAdding] = useState(false)
   useEffect(() => {
     if (!online) return
@@ -53,7 +68,17 @@ export function AppsPage({ list: shared, connectors, agentName, online }: { list
         )}
       </ProfileSection>
       {connectors && <ConnectorsSection list={connectors} agentName={agentName} />}
-      {open && <AppDetail list={list} server={open} agentName={agentName} close={() => setSelected(null)} />}
+      {open && (
+        <AppDetail
+          list={list}
+          server={open}
+          agentName={agentName}
+          close={() => {
+            setSelected(null)
+            onAppClosed?.()
+          }}
+        />
+      )}
       {adding && (
         <AppAdd
           list={list}

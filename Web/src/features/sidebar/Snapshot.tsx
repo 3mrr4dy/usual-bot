@@ -26,7 +26,5 @@ export class Snapshot<Before> extends Component<Props<Before>> {
   }
 }
 
-export const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches
-
 /** The shell's settle: most of the way in the first frames. */
 export const settleEasing = 'cubic-bezier(0.22, 1, 0.36, 1)'

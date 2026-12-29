@@ -55,7 +55,7 @@ export function streamingMarkdown(draft: string): string {
 const slowest = 45
 /** What waits comes in evenly over the time until more is expected, within these (ms): long enough to join bursts, short enough that little is left when the message ends. */
 const shortestSpread = 180
-const longestSpread = 600
+const longestSpread = 480
 /** Words further apart than this (ms) are a pause, which says nothing about the pace. */
 const longestGap = 1000
 /** A last word with nothing after it waits this long (ms) for the rest of it. */
@@ -102,14 +102,17 @@ export function revealed(shown: string, target: string, count: number, settled =
   return target.slice(0, end)
 }
 
-/** `target` as it comes in, evenly. What was there when the view opened shows at once; `still` shows everything at once. */
-export function useRevealed(target: string, still: boolean): string {
+/**
+ * `target` as it comes in, evenly. What was there when the view opened shows at once. `instant` shows
+ * all there is at each update, still no more often than the page can use.
+ */
+export function useRevealed(target: string, instant: boolean): string {
   const [kept, setKept] = useState(target)
   // Words that changed keep what they share. Another stretch of the reply starts with its first word, so its bubble never empties.
-  const shown = still || target.startsWith(kept) ? (still ? target : kept) : shared(kept, target) || revealed('', target, 1)
+  const shown = target.startsWith(kept) ? kept : shared(kept, target) || revealed('', target, 1)
   const behind = shown.length < target.length
-  /** `credit`: characters that may come in now, below zero after a long word. `rate`: characters a ms. */
-  const pace = useRef({ shown, target, credit: 1, rate: slowest / 1000, gap: shortestSpread, arrived: -Infinity, ran: -Infinity })
+  /** `credit`: characters that may come in now, below zero after a long word. `rate`: characters a ms. `due`: when all that has come should show. */
+  const pace = useRef({ shown, target, credit: 1, rate: slowest / 1000, due: 0, gap: shortestSpread, arrived: -Infinity, ran: -Infinity })
   useLayoutEffect(() => {
     pace.current.shown = shown
   }, [shown])
@@ -123,6 +126,7 @@ export function useRevealed(target: string, still: boolean): string {
     at.target = target
     const spread = Math.min(Math.max(at.gap * 1.2, shortestSpread), longestSpread)
     at.rate = Math.max(slowest / 1000, (target.length - at.shown.length) / spread)
+    at.due = now + spread
   }, [target])
   useEffect(() => {
     if (!behind) setKept(shown)
@@ -145,12 +149,17 @@ export function useRevealed(target: string, still: boolean): string {
       if (now - drew >= every) {
         drew = now
         const elapsed = Math.max(now - at.ran, 0)
+        const left = at.due - at.ran
         at.ran = now
-        at.credit += at.rate * Math.min(elapsed, 100)
+        // A page that draws slowly takes longer steps instead of falling behind: it's all there when due.
+        const behindBy = at.target.length - at.shown.length
+        at.credit += Math.max(at.rate * Math.min(elapsed, 100), left > 0 ? behindBy * Math.min(elapsed / left, 1) : 0)
+        // Nor does a long word that came in early hold back the last ones.
+        if (elapsed >= left) at.credit = Math.max(at.credit, behindBy)
         // Nothing was drawn for a while, as in a hidden tab: what came meanwhile is there on return.
-        const words = elapsed > longestGap ? at.target : at.credit > 0 ? revealed(at.shown, at.target, at.credit, now - at.arrived >= settles) : at.shown
+        const words = instant || elapsed > longestGap ? at.target : at.credit > 0 ? revealed(at.shown, at.target, at.credit, now - at.arrived >= settles) : at.shown
         if (words !== at.shown) {
-          at.credit = elapsed > longestGap ? 0 : at.credit - (words.length - at.shown.length)
+          at.credit = instant || elapsed > longestGap ? 0 : at.credit - (words.length - at.shown.length)
           at.shown = words
           setKept(words)
         } else at.credit = Math.min(at.credit, 1)
@@ -158,7 +167,7 @@ export function useRevealed(target: string, still: boolean): string {
       frame = requestAnimationFrame(next)
     })
     return () => cancelAnimationFrame(frame)
-  }, [behind])
+  }, [behind, instant])
   return shown
 }
 

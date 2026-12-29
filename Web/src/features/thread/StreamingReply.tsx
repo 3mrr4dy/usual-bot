@@ -6,11 +6,13 @@
  * Unfinished words do nothing: links are words, pictures their description, code and tables have no
  * buttons, and files, widgets and diagrams wait for the finished message, which `ItemView` draws.
  */
-import { type ComponentProps, memo, useLayoutEffect, useMemo } from 'react'
+import { type ComponentProps, memo, useLayoutEffect, useMemo, useRef } from 'react'
 import { createMathPlugin } from '@streamdown/math'
 import { defaultRehypePlugins, parseMarkdownIntoBlocks, Streamdown } from 'streamdown'
-import { useReducedMotion } from '@/features/shell/navigation'
+import { useChatPreferences } from '@/features/settings/chatPreferences'
+import { useFreshInk } from '@/features/thread/freshInk'
 import { AgentBubble } from '@/features/thread/ItemView'
+import { useReducedMotion } from '@/features/shell/navigation'
 import { withMath } from '@/features/thread/mathText'
 import { rehypeDirection } from '@/features/thread/messageDirection'
 import { streamingMarkdown, usePaused, useRevealed } from '@/features/thread/replyStream'
@@ -94,6 +96,7 @@ export function StreamingMarkdown({ text }: { text: string }) {
  * The end of a running chat: the waiting line, then the reply in its place as its words come, and
  * the waiting line under it when they pause. `streams`: the turn is writing words. `working`: what
  * it's doing, `null` while it waits for you. `steps`: the tools used since it last said something.
+ * `session`: a Hermes session, whose newest words settle into ink (`useFreshInk`).
  * `still`: the chat lost its gateway, so nothing more is coming for now. `onDrawn`: words of the
  * reply are on screen.
  */
@@ -105,6 +108,7 @@ export function StreamingReply({
   working,
   steps,
   still,
+  session = false,
   onDrawn
 }: {
   thread: Pick<ChatThread, 'state' | 'streaming'>
@@ -114,13 +118,17 @@ export function StreamingReply({
   working: WorkingWords | null
   steps: readonly ToolStep[] | null
   still: boolean
+  session?: boolean
   onDrawn: () => void
 }) {
   useModel(streams ? thread.streaming : null)
   const reduced = useReducedMotion()
-  const words = useRevealed(streams ? thread.state.draft : '', reduced)
+  const instant = useChatPreferences().instantSessionStream && session
+  const words = useRevealed(streams ? thread.state.draft : '', reduced || instant)
   const text = useMemo(() => streamingMarkdown(words), [words])
   const shows = text.trim() !== ''
+  const written = useRef<HTMLElement>(null)
+  useFreshInk(written, text, session && !reduced && !instant)
   const paused = usePaused(words, shows, working?.target !== undefined)
   useLayoutEffect(() => {
     if (shows) onDrawn()
@@ -130,7 +138,7 @@ export function StreamingReply({
   return (
     <>
       {shows && (
-        <article key="reply" aria-label={`${agentName}, still writing`} aria-busy="true" className={cn('flex w-full min-w-0 flex-col items-start', joinsAbove && '-mt-3')}>
+        <article key="reply" ref={written} aria-label={`${agentName}, still writing`} aria-busy="true" className={cn('flex w-full min-w-0 flex-col items-start', joinsAbove && '-mt-3')}>
           <AgentBubble joinsAbove={joinsAbove}>
             <StreamingMarkdown text={text} />
           </AgentBubble>

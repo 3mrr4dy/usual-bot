@@ -1,23 +1,25 @@
-import { Archive, ArchiveRestore, Check, ChevronRight, Ellipsis, Pencil, Pin, PinOff, Plus, Search, X } from 'lucide-react'
+import { Archive, ArchiveRestore, Check, ChevronRight, Ellipsis, LoaderCircle, Pencil, Pin, PinOff, Plus, Search, X } from 'lucide-react'
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { ContextMenuEntries, DropdownMenuEntries, type MenuEntry, separator } from '@/components/menu'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Button } from '@/components/ui/button'
-import { IconButton } from '@/components/IconButton'
 import { useScrollEdges } from '@/features/sidebar/scrollEdges'
 import { cn } from '@/lib/utils'
 import '@/features/sidebar/sidebar.css'
+import { SessionListSkeleton } from './SessionStates'
 import './session.css'
 
 import { textDirection } from '@/lib/bidi'
-import { foldForSearch as searchable } from '@/lib/arabicSearch'
+import { foldForSearch as searchable, searchRanges, searchWords } from '@/lib/arabicSearch'
 import type { WorkspaceRow } from '@/model/chat/workspace'
 export type { WorkspaceRow } from '@/model/chat/workspace'
 
 interface SessionSidebarProps {
   /** What starts the top row: the Bots and Sessions switch. */
   lead: ReactNode
+  /** Collapses the sidebar, on a wide page. */
+  collapse?: ReactNode
   /** Which profile the next session uses, beside New session. */
   profilePicker?: ReactNode
   phone: boolean
@@ -25,6 +27,9 @@ interface SessionSidebarProps {
   selected: string | null
   loading: boolean
   error: string | null
+  /** Why the gateway can't be reached, when it can't. */
+  offline: string | null
+  creating: boolean
   onNew: () => void
   onSelect: (id: string) => void
   onRetry: () => void
@@ -87,16 +92,40 @@ function sections(rows: WorkspaceRow[], query: string, at: number, selected: str
   return { groups: [{ label: 'Pinned', rows: pinned }, ...groups].filter(group => group.rows.length), archived, open, count: matches.length }
 }
 
+interface Snippet {
+  direction: ReturnType<typeof textDirection>
+  before: string
+  found: string
+  after: string
+}
+
+/** The preview around the first searched word its name doesn't have, so a row found by what was said shows why. */
+function foundWords(row: WorkspaceRow, query: string): Snippet | undefined {
+  const name = searchable(row.title)
+  const missing = searchWords(query).filter(word => !name.includes(word))
+  if (!missing.length) return undefined
+  const text = row.preview.replace(/\s+/g, ' ').trim()
+  const first = searchRanges(missing, text)[0]
+  if (!first) return undefined
+  // A few words before it, from the start of one.
+  const from = first.start > 24 ? text.indexOf(' ', first.start - 20) + 1 : 0
+  const start = from > first.start || (from === 0 && first.start > 24) ? first.start : from
+  return { direction: textDirection(text), before: (start ? '…' : '') + text.slice(start, first.start), found: text.slice(first.start, first.end), after: text.slice(first.end, first.end + 160) }
+}
+
 const iconButton = 'grid size-8 shrink-0 cursor-pointer place-items-center rounded-full text-secondary-ink outline-none hover:bg-ink/5 hover:text-ink focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-11'
+
+const textButton = 'min-h-9 cursor-pointer rounded-md font-medium text-ink underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:opacity-60 pointer-coarse:min-h-11'
 
 const sessionRows = (list: Element | null | undefined) =>
   [...(list?.querySelectorAll<HTMLButtonElement>('[data-session-row]') ?? [])].filter(row => !row.closest('details:not([open])'))
 
 export function SessionSidebar(props: SessionSidebarProps) {
-  const { lead, profilePicker, phone, rows, selected, loading, error, onNew, onRetry } = props
+  const { lead, collapse, profilePicker, phone, rows, selected, loading, error, offline, creating, onNew, onRetry } = props
   const [search, setSearch] = useState('')
   const field = useRef<HTMLInputElement>(null)
   const edges = useScrollEdges()
+  const list = useRef<HTMLDivElement>(null)
   const query = searchable(search).trim()
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
@@ -113,34 +142,69 @@ export function SessionSidebar(props: SessionSidebarProps) {
     setSearch('')
     field.current?.focus()
   }
+  /** Pin and Archive move a row to another section. Focus goes along, or to the row beside it when it's folded away. */
+  const moved = (id: string, move: () => void) => {
+    const before = sessionRows(list.current)
+    const at = before.findIndex(row => row.dataset.sessionRow === id)
+    const beside = (before[at + 1] ?? before[at - 1])?.dataset.sessionRow
+    move()
+    requestAnimationFrame(() => {
+      if (document.activeElement && document.activeElement !== document.body) return
+      const after = sessionRows(list.current)
+      const target = after.find(row => row.dataset.sessionRow === id) ?? after.find(row => row.dataset.sessionRow === beside)
+      target?.focus({ preventScroll: true })
+    })
+  }
+  const actions: SessionSidebarProps = {
+    ...props,
+    onPin: (id, pinned) => moved(id, () => props.onPin(id, pinned)),
+    onArchive: (id, archived) => moved(id, () => props.onArchive(id, archived))
+  }
   const item = (row: WorkspaceRow) => (
-    <SessionItem key={row.id} row={row} active={row.id === selected} now={now} actions={props} />
+    <SessionItem key={row.id} row={row} active={row.id === selected} now={now} actions={actions} snippet={query ? foundWords(row, query) : undefined} />
   )
 
   /** The arrows walk the rows, and Up from the first returns to the search. */
   const walk = (event: KeyboardEvent<HTMLElement>) => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-    const list = sessionRows(event.currentTarget)
-    const index = list.indexOf(event.target as HTMLButtonElement)
+    const shown = sessionRows(event.currentTarget)
+    const index = shown.indexOf(event.target as HTMLButtonElement)
     if (index < 0) return
-    const next = { ArrowDown: index + 1, ArrowUp: index - 1, Home: 0, End: list.length - 1 }[event.key]
+    const next = { ArrowDown: index + 1, ArrowUp: index - 1, Home: 0, End: shown.length - 1 }[event.key]
     if (next === undefined) return
     event.preventDefault()
     if (next < 0) field.current?.focus()
-    else list[Math.min(next, list.length - 1)].focus()
+    else shown[Math.min(next, shown.length - 1)].focus()
   }
 
   return (
     <>
-      <header className={cn('group/head flex shrink-0 items-center gap-2 px-3', phone ? 'h-[60px]' : 'h-[58px]')}>
-        {lead}
+      <header className="@container shrink-0 px-3 pb-2">
+        <div className={cn('flex items-center gap-1.5', phone ? 'h-[60px]' : 'h-[58px]')}>
+          {lead}
+          <div className="ms-auto flex min-w-0 items-center gap-1">
+            {collapse}
+            {profilePicker}
+            <button
+              type="button"
+              aria-label="New session"
+              title={phone ? undefined : 'New session'}
+              aria-busy={creating || undefined}
+              onClick={() => { setSearch(''); onNew() }}
+              className="ui-press flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-ink/6 ps-2.5 pe-3 text-[13px] font-medium text-ink outline-none hover:bg-ink/10 focus-visible:ring-[3px] focus-visible:ring-ring/50 motion-safe:transition-[background-color,scale] motion-safe:duration-150 pointer-coarse:h-11 pointer-coarse:ps-3.5 pointer-coarse:pe-4 pointer-coarse:text-[15px]"
+            >
+              {creating ? <LoaderCircle size={15} aria-hidden="true" className="motion-safe:animate-spin" /> : <Plus size={15} aria-hidden="true" />}
+              {/* A narrow list keeps the icon alone. */}
+              <span className={phone ? undefined : '@max-[264px]:hidden pointer-coarse:@max-[304px]:hidden'}>New session</span>
+            </button>
+          </div>
+        </div>
         {/* Nothing to search until there is a session. */}
-        {!blank && <div className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-full bg-ink/5 ps-3 focus-within:ring-2 focus-within:ring-ring/50 motion-safe:transition-shadow pointer-coarse:h-11">
+        {rows.length > 0 && <div className="flex h-9 items-center gap-2 rounded-full bg-ink/5 ps-3 focus-within:ring-2 focus-within:ring-ring/50 motion-safe:transition-shadow motion-safe:duration-150 pointer-coarse:h-11">
           <Search size={15} strokeWidth={1.75} className="shrink-0 text-secondary-ink" aria-hidden="true" />
           <input
             ref={field}
             dir="auto"
-            data-session-search=""
             enterKeyHint="search"
             autoComplete="off"
             spellCheck={false}
@@ -155,7 +219,7 @@ export function SessionSidebar(props: SessionSidebarProps) {
                 event.stopPropagation()
                 clear()
               } else if (event.key === 'ArrowDown') {
-                const first = sessionRows(event.currentTarget.closest('header')?.parentElement?.querySelector('nav[aria-label="Sessions"]'))[0]
+                const first = sessionRows(list.current)[0]
                 if (!first) return
                 event.preventDefault()
                 first.focus()
@@ -171,45 +235,49 @@ export function SessionSidebar(props: SessionSidebarProps) {
           />
           {search && <button type="button" aria-label="Clear search" className={iconButton} onClick={clear}><X size={15} /></button>}
         </div>}
-        <div className="ms-auto flex shrink-0 items-center gap-1">
-          {/* It gives its room to the search while you type there. */}
-          {profilePicker && <div className={cn('flex shrink-0 items-center group-has-[[data-session-search]:focus]/head:hidden', search && 'hidden')}>{profilePicker}</div>}
-          <IconButton label="New session" icon={Plus} look="plain" className="bg-ink/5 text-ink hover:bg-ink/10 pointer-coarse:size-11!" onClick={() => { setSearch(''); onNew() }} />
-        </div>
       </header>
       <span role="status" className="sr-only">{query && count ? `${count} matching ${count === 1 ? 'session' : 'sessions'}` : ''}</span>
-      <nav ref={edges} aria-label="Sessions" onKeyDown={walk} className="scroll-edges thin-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-4">
+      <nav ref={edges} aria-label="Sessions" aria-busy={(loading && !rows.length) || undefined} onKeyDown={walk} className="scroll-edges thin-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-4">
+        {/* One child throughout: the fades at the ends measure it as the list grows. */}
+        <div ref={list}>
         {error && (
-          <div role="alert" className="mx-2 my-3 text-sm text-secondary-ink">
-            <p dir="auto" className="wrap-anywhere">{error}</p>
-            <button type="button" disabled={loading} onClick={onRetry} className="py-2 font-medium text-ink underline underline-offset-4">
+          <div role="alert" className="session-fade mx-1 my-2 rounded-[13px] bg-ink/5 px-3 py-2.5 text-[13px] leading-[18px]">
+            <p dir="auto" className="wrap-anywhere text-ink">{error}</p>
+            <button type="button" disabled={loading} onClick={onRetry} className={textButton}>
               {loading ? 'Retrying…' : 'Try again'}
             </button>
           </div>
         )}
+        {loading && !rows.length && <SessionListSkeleton />}
         {open && (
           <section>
             <h3 className="px-3 pt-4 pb-1.5 text-[12px] text-secondary-ink">Open now</h3>
             {item(open)}
           </section>
         )}
-        {(!error || (query && rows.length > 0)) && !groups.length && !archived.length && (!blank || phone) && (
+        {query && !count && rows.length > 0 && (
           <div role="status" className="px-4 py-8 text-center text-sm text-secondary-ink">
-            {loading && !rows.length ? 'Loading sessions…' : query ? (
-              <>
-                <p>No matching sessions</p>
-                <button type="button" onClick={clear} className="py-2 font-medium text-ink underline underline-offset-4">Show all sessions</button>
-              </>
-            ) : (
-              <>
-                {/* Beside the list on a wider screen, the pane's start page says this instead. */}
-                <p className="mt-[18vh] text-[22px] leading-7 font-semibold tracking-tight text-ink">Start a conversation</p>
-                <p className="mt-1.5 text-[15px] leading-[22px]">Sessions are separate from your Bots.</p>
-                <Button type="button" className="mt-6 h-11 px-5" onClick={onNew}>Start a session</Button>
-              </>
-            )}
+            <p>No matching sessions</p>
+            <button type="button" onClick={clear} className={textButton}>Show all sessions</button>
           </div>
         )}
+        {/* Out of reach with nothing kept to show: not the same as having no sessions. */}
+        {blank && offline && (
+          <div role="status" className="session-fade px-4 py-8 text-center text-sm text-secondary-ink">
+            <p>{offline}</p>
+            <button type="button" onClick={onRetry} className={textButton}>Try again</button>
+          </div>
+        )}
+        {blank && !offline && (phone ? (
+          <div role="status" className="session-fade px-4 pt-[18vh] pb-8 text-center text-secondary-ink">
+            <p className="text-[22px] leading-7 font-semibold tracking-tight text-balance text-ink">Start a conversation</p>
+            <p className="mt-1.5 text-[15px] leading-[22px]">Sessions are separate from your Bots.</p>
+            <Button type="button" className="mt-6 h-11 px-5" onClick={onNew}>Start a session</Button>
+          </div>
+        ) : (
+          // The start page beside it has the way to begin.
+          <p role="status" className="session-fade px-3 pt-4 text-[13px] leading-[18px] text-secondary-ink">No sessions yet. The ones you start show here.</p>
+        ))}
         {groups.map(group => (
           <section key={group.label}>
             <h3 className="px-3 pt-4 pb-1.5 text-[12px] text-secondary-ink">{group.label}</h3>
@@ -232,6 +300,7 @@ export function SessionSidebar(props: SessionSidebarProps) {
             {archived.map(item)}
           </details>
         )}
+        </div>
       </nav>
     </>
   )
@@ -317,7 +386,7 @@ function reveal(row: HTMLElement | null) {
   else if (at.bottom > view.bottom - margin) list.scrollTop += at.bottom - view.bottom + margin
 }
 
-function SessionItem({ row, active, now, actions }: { row: WorkspaceRow; active: boolean; now: number; actions: SessionSidebarProps }) {
+function SessionItem({ row, active, now, snippet, actions }: { row: WorkspaceRow; active: boolean; now: number; snippet?: Snippet; actions: SessionSidebarProps }) {
   const [editing, setEditing] = useState(false)
   const renaming = useRef(false)
   const select = useRef<HTMLButtonElement>(null)
@@ -365,7 +434,7 @@ function SessionItem({ row, active, now, actions }: { row: WorkspaceRow; active:
           <button
             ref={select}
             type="button"
-            data-session-row=""
+            data-session-row={row.id}
             aria-current={active ? 'true' : undefined}
             title={profile ? `${title} · ${profile}` : title}
             aria-label={`Open session: ${title}`}
@@ -382,11 +451,12 @@ function SessionItem({ row, active, now, actions }: { row: WorkspaceRow; active:
             {/* A session is a subject, not a person, so its name is enough. It sits at the list's edge and shortens at its own end, whichever way it reads. */}
             <span className="flex min-w-0 flex-1 flex-col items-start">
               <span dir={textDirection(title)} className={cn('max-w-full truncate text-[17px] leading-[25px] sm:text-[14px] sm:leading-[22px]', row.unavailable && 'text-secondary-ink')}>{title}</span>
+              {snippet && <span dir={snippet.direction} className="max-w-full truncate pb-0.5 text-[12px] leading-4 text-secondary-ink">{snippet.before}<span className="font-medium text-ink">{snippet.found}</span>{snippet.after}</span>}
               {profile && <bdi className="max-w-full truncate pb-0.5 text-[12px] leading-4 text-secondary-ink">{profile}</bdi>}
             </span>
             {/* As wide as the menu button that takes its place, so nothing moves on hover. */}
             <span aria-hidden="true" className="flex min-w-6 shrink-0 items-center justify-end text-[12px] leading-5 text-secondary-ink tabular-nums motion-safe:transition-opacity motion-safe:duration-100 pointer-fine:group-hover/session:opacity-0 pointer-fine:group-has-focus-visible/session:opacity-0 pointer-fine:group-has-[[aria-expanded=true]]/session:opacity-0">
-              {row.running && !row.unavailable ? <span className="me-1 size-2 rounded-full bg-online" /> : note}
+              {row.running && !row.unavailable ? <span className="session-working me-1 size-2 rounded-full bg-online" /> : note}
             </span>
           </button>
           <DropdownMenu>

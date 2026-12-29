@@ -149,6 +149,8 @@ export function ModelList({ thread, agentName, agentDefault, picking, dismiss, p
   const model = thread.model
   if (!model) return null
   const groups = modelGroups(thread.modelProviders, model, query)
+  // A session's pick is its own: it never becomes its profile's default.
+  const ownOnly = thread.contactId?.startsWith('session:') === true
   const pick = (name: string, provider: string) => {
     dismiss()
     if (name === model.name && provider === model.provider) return
@@ -229,8 +231,8 @@ export function ModelList({ thread, agentName, agentDefault, picking, dismiss, p
         )}
       </div>
       <div className="flex items-center gap-2 border-t border-border p-2.5">
-        <span className="flex-1 text-[11.5px] text-secondary-ink">Changes this chat only</span>
-        {isBotDefault(agentDefault, model.name, model.provider) ? (
+        <span className="flex-1 text-[11.5px] text-secondary-ink">Changes this {ownOnly ? 'session' : 'chat'} only</span>
+        {ownOnly ? null : isBotDefault(agentDefault, model.name, model.provider) ? (
           <span className="flex items-center gap-1 truncate text-[11.5px] text-secondary-ink">
             <BadgeCheck className="size-3.5" aria-hidden="true" />
             {agentName}’s Default

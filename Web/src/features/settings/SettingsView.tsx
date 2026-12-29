@@ -1,41 +1,37 @@
 /**
- * Port of UsualUI/Settings/SettingsView.swift: preferences for this browser; Bot and gateway
- * administration stay in Hermes.
+ * Port of UsualUI/Settings/SettingsView.swift: preferences for this browser and, beyond the Mac's,
+ * what each Bot can use (Bots, Connections), from the lists its profile shows.
  *
  * On wide screens a list of pages sits beside a scrolling grouped form.
  * A phone is iPhone's: the gateways first (the one in use opens Connection, another switches
- * to it), Usage with them, then the other pages, and About at the end. The shell shows it at
+ * to it), what's Hermes's with them, then the other pages, and About at the end. The shell shows it at
  * `/settings/:tab` over the app, with its close button and Esc. Plugins is a tab here; the Mac opens
  * it as a sheet from the sidebar's puzzle piece, which here opens this tab.
  */
 import { Tabs as TabsPrimitive } from 'radix-ui'
-import { AudioLines, Bell, ChartColumn, Check, ChevronLeft, ChevronRight, type LucideIcon, Network, Plus, Puzzle, Server, Settings } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { Check, ChevronLeft, ChevronRight, Plus, Server } from 'lucide-react'
+import { Fragment, type ReactNode, useLayoutEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { settingsPath, useIsPhone, useShellNavigation, useShellRoute } from '@/features/shell/navigation'
 import { gatewayName, linkDotClass, NewsDot } from '@/features/sidebar/GatewayStatusButton'
 import { NotificationSettings } from '@/features/notifications/NotificationSettings'
 import { AboutSection } from '@/features/settings/About'
+import { BotsSettings } from '@/features/settings/BotsSettings'
+import { keepsPlace } from '@/features/settings/botSettings'
 import { ConnectionSettings, connectionStatus, useGatewayChange } from '@/features/settings/ConnectionSettings'
+import { ConnectionsSettings } from '@/features/settings/ConnectionsSettings'
 import { GeneralSettings } from '@/features/settings/GeneralSettings'
 import { PluginsSettings } from '@/features/settings/PluginsSettings'
+import { SearchField } from '@/features/settings/SearchField'
+import type { SettingsEntry } from '@/features/settings/settingsIndex'
+import { type SettingsPage, settingsPages } from '@/features/settings/settingsPages'
+import { SettingsResults } from '@/features/settings/SettingsSearch'
 import { UsageSettings } from '@/features/usage/UsageSettings'
 import { VoiceSettings } from '@/features/voice/VoiceSettings'
 import { useWorthDoingCount, WorthDoingMark } from '@/features/settings/gateway/WorthDoingRow'
 import { cn } from '@/lib/utils'
 import { useActiveGateway, useApp } from '@/model/react'
 import './settings.css'
-
-export type SettingsPage = 'general' | 'notifications' | 'voice' | 'gateway' | 'usage' | 'plugins'
-
-export const settingsPages: Array<{ id: SettingsPage; title: string; icon: LucideIcon }> = [
-  { id: 'general', title: 'General', icon: Settings },
-  { id: 'notifications', title: 'Notifications', icon: Bell },
-  { id: 'voice', title: 'Voice', icon: AudioLines },
-  { id: 'gateway', title: 'Gateway', icon: Network },
-  { id: 'usage', title: 'Usage', icon: ChartColumn },
-  { id: 'plugins', title: 'Plugins', icon: Puzzle }
-]
 
 /** The page an address names; anything else is General (or, on a phone, the list). */
 export function settingsPageOf(tab: string | null): SettingsPage | null {
@@ -48,8 +44,31 @@ export function SettingsView() {
   const route = useShellRoute()
   const isPhone = useIsPhone()
   const page = settingsPageOf(route.kind === 'settings' ? route.tab : null)
-  if (isPhone) return page ? <PhonePage page={page} /> : <PhoneList />
-  return <SettingsWindow page={page ?? 'general'} />
+  const openEntry = useOpenEntry(page)
+  if (isPhone) return page ? <PhonePage page={page} /> : <PhoneList openEntry={openEntry} />
+  return <SettingsWindow page={page ?? 'general'} openEntry={openEntry} />
+}
+
+/** Opens what a search found, scrolled to its section once its page is there. */
+function useOpenEntry(page: SettingsPage | null): (entry: SettingsEntry) => void {
+  const navigate = useNavigate()
+  const location = useLocation()
+  const isPhone = useIsPhone()
+  const [target, setTarget] = useState<SettingsEntry | null>(null)
+  useLayoutEffect(() => {
+    if (!target?.section || target.page !== page) return
+    const heading = [...document.querySelectorAll<HTMLElement>('.settings-page h3')].find((item) => item.textContent === target.section)
+    if (!heading) return
+    heading.tabIndex = -1
+    heading.focus({ preventScroll: true })
+    heading.scrollIntoView({ block: 'start' })
+  }, [target, page])
+  return (entry) => {
+    // A new object, so the same one chosen again scrolls again.
+    setTarget({ ...entry })
+    const state = location.state as ListState
+    navigate({ pathname: settingsPath(entry.page), search: entry.search ?? '' }, isPhone ? { state: { ...state, fromList: true } } : { replace: true, state })
+  }
 }
 
 function content(page: SettingsPage, isPhone: boolean): ReactNode {
@@ -62,6 +81,10 @@ function content(page: SettingsPage, isPhone: boolean): ReactNode {
       return <VoiceSettings />
     case 'gateway':
       return <ConnectionSettings showsGateways={!isPhone} />
+    case 'bots':
+      return <BotsSettings />
+    case 'connections':
+      return <ConnectionsSettings />
     case 'usage':
       // Its own form: a Bot's numbers open inside it.
       return <UsageSettings />
@@ -71,34 +94,47 @@ function content(page: SettingsPage, isPhone: boolean): ReactNode {
 }
 
 /** Keep the tabs mounted for arrow-key navigation. Each page opens at the top of its own form. */
-function SettingsWindow({ page }: { page: SettingsPage }) {
+function SettingsWindow({ page, openEntry }: { page: SettingsPage; openEntry: (entry: SettingsEntry) => void }) {
+  const [query, setQuery] = useState('')
   const navigation = useShellNavigation()
   const { search } = useLocation()
   const worthDoing = useWorthDoingCount(useActiveGateway())
   return (
     <TabsPrimitive.Root orientation="vertical" value={page} onValueChange={(next) => navigation.openSettings(next)} className="settings-window flex h-full bg-pane text-ink">
-      <TabsPrimitive.List aria-label="Settings" className="flex w-[216px] shrink-0 flex-col gap-0.5 overflow-y-auto p-3">
-        {settingsPages.map(({ id, title, icon: Icon }) => (
-          <TabsPrimitive.Trigger
-            key={id}
-            value={id}
-            className="flex min-h-9 cursor-pointer items-center gap-3 rounded-sm px-3 text-sm font-medium outline-none hover:bg-bubble focus-visible:ring-2 focus-visible:ring-ring active:bg-selection pointer-coarse:min-h-11"
-          >
-            <Icon aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
-            {title}
-            {id === 'gateway' && <WorthDoingMark count={worthDoing} className="ml-auto" />}
-          </TabsPrimitive.Trigger>
-        ))}
-      </TabsPrimitive.List>
+      <div className="flex w-[216px] shrink-0 flex-col gap-2 overflow-y-auto p-3">
+        <SearchField label="Search settings" value={query} onChange={setQuery} />
+        {query.trim() !== '' && <SettingsResults query={query} isPhone={false} open={openEntry} />}
+        {/* Hidden, not gone, while searching: its tab names the open page. */}
+        <TabsPrimitive.List aria-label="Settings" className={cn('flex flex-col gap-0.5', query.trim() !== '' && 'hidden')}>
+          {settingsPages.map(({ id, title, icon: Icon, group }, index) => (
+            <Fragment key={id}>
+              {group !== settingsPages[index - 1]?.group && (
+                <span aria-hidden="true" className="px-3 pt-3 pb-1 text-[12px] text-secondary-ink first:pt-1">
+                  {group}
+                </span>
+              )}
+              <TabsPrimitive.Trigger
+                value={id}
+                className="flex min-h-9 cursor-pointer items-center gap-3 rounded-sm px-3 text-sm font-medium outline-none hover:bg-bubble focus-visible:ring-2 focus-visible:ring-ring active:bg-selection pointer-coarse:min-h-11"
+              >
+                <Icon aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
+                {title}
+                {id === 'gateway' && <WorthDoingMark count={worthDoing} className="ms-auto" />}
+              </TabsPrimitive.Trigger>
+            </Fragment>
+          ))}
+        </TabsPrimitive.List>
+      </div>
       {settingsPages.map(({ id, title }) => (
         <TabsPrimitive.Content
-          key={id === page ? `open-${id}${search}` : id}
+          // Another Bot or part of it keeps the page, and the keyboard, where they are.
+          key={id === page ? `open-${id}${keepsPlace.has(id) ? '' : search}` : id}
           value={id}
-          className="settings-panel min-w-0 flex-1 overflow-y-auto overscroll-contain border-l border-border pb-8 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+          className="settings-panel min-w-0 flex-1 overflow-y-auto overscroll-contain border-s border-border pb-8 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
           onScroll={({ currentTarget }) => currentTarget.toggleAttribute('data-scrolled', currentTarget.scrollTop >= 20)}
         >
           <h2 className="sticky top-0 z-[5] mt-5 mb-4 flex h-[52px] items-center bg-pane text-[22px] font-semibold">{title}</h2>
-          <div className="settings-form">
+          <div className="settings-form settings-page">
             {id === page && (id === 'usage' ? <div className="-mx-4">{content(id, false)}</div> : content(id, false))}
           </div>
         </TabsPrimitive.Content>
@@ -108,7 +144,8 @@ function SettingsWindow({ page }: { page: SettingsPage }) {
 }
 
 /** iPhone's Settings list. */
-function PhoneList() {
+function PhoneList({ openEntry }: { openEntry: (entry: SettingsEntry) => void }) {
+  const [query, setQuery] = useState('')
   const app = useApp()
   const gateway = useActiveGateway()
   const navigation = useShellNavigation()
@@ -118,52 +155,61 @@ function PhoneList() {
     <div className="flex min-h-full flex-col bg-window">
       <PhoneHeader title="Settings" />
       <div className="flex flex-col gap-6 px-4 pt-3 pb-[calc(2.5rem+env(safe-area-inset-bottom))]">
-        <PhoneGroup>
-          {app.gateways.map((saved) => {
-            const inUse = saved.id === gateway?.id
-            const hasNews = app.gatewaysWithNews.has(saved.id)
-            return (
+        <SearchField label="Search settings" value={query} onChange={setQuery} />
+        {query.trim() !== '' ? (
+          <SettingsResults query={query} isPhone open={openEntry} />
+        ) : (
+          <>
+            <PhoneGroup>
+              {app.gateways.map((saved) => {
+                const inUse = saved.id === gateway?.id
+                const hasNews = app.gatewaysWithNews.has(saved.id)
+                return (
+                  <PhoneRow
+                    key={saved.id}
+                    onClick={() => (inUse ? navigation.openSettings('gateway') : changeGateway(() => (saved.signedIn ? app.switchTo(saved.id) : app.addGateway())))}
+                    hint={inUse ? undefined : 'Switches to this gateway'}
+                    leading={
+                      <span className="relative grid size-11 shrink-0 place-items-center rounded-full bg-selection text-ink">
+                        <Server aria-hidden="true" className="size-[18px]" />
+                        <span aria-hidden="true" className={cn('absolute right-0 bottom-0 size-[11px] rounded-full border-2 border-window', inUse && gateway ? linkDotClass(gateway.linkState) : 'bg-secondary-ink')} />
+                      </span>
+                    }
+                    trailing={inUse && worthDoing > 0 ? <WorthDoingMark count={worthDoing} /> : inUse ? (app.gateways.length > 1 ? <Check aria-label="In use" className="size-4 text-ink" /> : <ChevronRight aria-hidden="true" className="size-4 text-secondary-ink" />) : hasNews ? <NewsDot /> : null}
+                  >
+                    <span className="max-w-full truncate text-[17px] font-medium text-ink">{gatewayName(saved)}</span>
+                    <span className="line-clamp-2 text-[14px] text-secondary-ink">
+                      {inUse && gateway ? connectionStatus(gateway) : !saved.signedIn ? 'Signed out. Tap to sign in again.' : hasNews ? 'New notifications' : 'Tap to switch'}
+                    </span>
+                  </PhoneRow>
+                )
+              })}
               <PhoneRow
-                key={saved.id}
-                onClick={() => (inUse ? navigation.openSettings('gateway') : changeGateway(() => (saved.signedIn ? app.switchTo(saved.id) : app.addGateway())))}
-                hint={inUse ? undefined : 'Switches to this gateway'}
+                onClick={() => changeGateway(() => app.addGateway())}
+                disabled={!app.canAddGateway}
                 leading={
-                  <span className="relative grid size-11 shrink-0 place-items-center rounded-full bg-selection text-ink">
-                    <Server aria-hidden="true" className="size-[18px]" />
-                    <span aria-hidden="true" className={cn('absolute right-0 bottom-0 size-[11px] rounded-full border-2 border-window', inUse && gateway ? linkDotClass(gateway.linkState) : 'bg-secondary-ink')} />
+                  <span className="grid size-11 shrink-0 place-items-center">
+                    <Plus aria-hidden="true" className="size-[18px]" />
                   </span>
                 }
-                trailing={inUse && worthDoing > 0 ? <WorthDoingMark count={worthDoing} /> : inUse ? (app.gateways.length > 1 ? <Check aria-label="In use" className="size-4 text-ink" /> : <ChevronRight aria-hidden="true" className="size-4 text-secondary-ink" />) : hasNews ? <NewsDot /> : null}
               >
-                <span className="max-w-full truncate text-[17px] font-medium text-ink">{gatewayName(saved)}</span>
-                <span className="line-clamp-2 text-[14px] text-secondary-ink">
-                  {inUse && gateway ? connectionStatus(gateway) : !saved.signedIn ? 'Signed out. Tap to sign in again.' : hasNews ? 'New notifications' : 'Tap to switch'}
-                </span>
+                <span className="text-ink">Add Gateway</span>
+                {!app.canAddGateway && !app.isDemo && app.signedIn.length >= 2 && <span className="text-[14px] text-secondary-ink">Usual Bot connects to two gateways at most.</span>}
+                {app.isDemo && <span className="text-[14px] text-secondary-ink">The demo’s gateways are made up.</span>}
               </PhoneRow>
-            )
-          })}
-          <PhoneRow
-            onClick={() => changeGateway(() => app.addGateway())}
-            disabled={!app.canAddGateway}
-            leading={
-              <span className="grid size-11 shrink-0 place-items-center">
-                <Plus aria-hidden="true" className="size-[18px]" />
-              </span>
-            }
-          >
-            <span className="text-ink">Add Gateway</span>
-            {!app.canAddGateway && !app.isDemo && app.signedIn.length >= 2 && <span className="text-[14px] text-secondary-ink">Usual Bot connects to two gateways at most.</span>}
-            {app.isDemo && <span className="text-[14px] text-secondary-ink">The demo’s gateways are made up.</span>}
-          </PhoneRow>
-          <PageRow page="usage" />
-        </PhoneGroup>
-        <PhoneGroup>
-          <PageRow page="general" />
-          <PageRow page="notifications" />
-          <PageRow page="voice" />
-          <PageRow page="plugins" />
-        </PhoneGroup>
-        <AboutSection />
+              <PageRow page="bots" />
+              <PageRow page="connections" />
+              <PageRow page="plugins" />
+              <PageRow page="usage" />
+            </PhoneGroup>
+            <PhoneGroup>
+              <PageRow page="general" />
+              <PageRow page="notifications" />
+              <PageRow page="voice" />
+            </PhoneGroup>
+            <AboutSection />
+          </>
+        )}
       </div>
     </div>
   )
@@ -234,7 +280,7 @@ function PhonePage({ page }: { page: SettingsPage }) {
           </button>
         }
       />
-      <div className={cn('pb-[calc(2.5rem+env(safe-area-inset-bottom))]', page === 'usage' ? '' : 'px-4 pt-3')}>{content(page, true)}</div>
+      <div className={cn('settings-page settings-phone pb-[calc(2.5rem+env(safe-area-inset-bottom))]', page === 'usage' ? '' : 'px-4 pt-3')}>{content(page, true)}</div>
     </div>
   )
 }

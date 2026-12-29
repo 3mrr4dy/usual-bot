@@ -6,6 +6,7 @@ import { makeContact, profileOf } from '@/model/contact'
 import { openedFrom, type Opened } from '@/model/chat/botChat'
 import { ThreadState } from '@/model/chat/threadState'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
+import { sessionsChange } from '@/model/gateway/sessionsChanged'
 import { GatewayStore } from '@/model/gateway/store'
 import { Observable } from '@/model/observable'
 
@@ -32,7 +33,11 @@ export const sessionContact = (id: string) => prefix + id
 const interactiveSources = new Set(['web', 'webui', 'webapp', 'tui', 'cli', 'desktop', 'local', 'gui'])
 const validId = (id: string | undefined): id is string => !!id?.trim() && id !== '.' && id !== '..' && !id.includes('/')
 const prefKey = (gateway: string) => `sessionWorkspace.${gateway}`
-GatewayStore.onWipe((gateway) => local.set(prefKey(gateway), null))
+const choiceKey = (gateway: string) => 'sessionProfile.' + gateway
+GatewayStore.onWipe((gateway) => {
+  local.set(prefKey(gateway), null)
+  local.set(choiceKey(gateway), null)
+})
 type Labels = Partial<Pick<WorkspaceRow, 'title' | 'pinned' | 'archived'>> & { createdHere?: boolean }
 type Stored = Record<string, Labels>
 
@@ -75,7 +80,24 @@ export class SessionWorkspace extends Observable {
   private generation = 0
   creating = false
   loading = false
-  error: string | null = null
+  listError: string | null = null
+  createError: string | null = null
+  loadedOn: number | null = null
+  get error() { return this.createError ?? this.listError }
+
+  /** Avoid fetching every profile's history on each Bot Chat activity update. */
+  concerns(payload: unknown): boolean {
+    const changes = sessionsChange(payload)
+    if (!changes) return true
+    const profiles = this.profiles
+    for (const [profile, change] of changes) {
+      if (!profiles.has(profile)) continue
+      if (change.reshaped || !change.sessionIds.size) return true
+      const botChat = this.gateway.contacts.find(bot => bot.kind === 'agent' && profileOf(bot) === profile)?.chatId
+      for (const id of change.sessionIds) if (id !== botChat) return true
+    }
+    return false
+  }
   last: string | null = null
   private profileChoice = owner
   get profiles() {
@@ -89,6 +111,8 @@ export class SessionWorkspace extends Observable {
   chooseProfile(profile: string) {
     if (!this.profiles.has(profile) || this.creating) return
     this.profileChoice = profile
+    if (!this.gateway.isDemo) local.set(choiceKey(this.gateway.id), profile)
+    this.createError = null
     this.changed()
   }
 
@@ -96,6 +120,21 @@ export class SessionWorkspace extends Observable {
     super()
     const labels = gateway.isDemo ? null : local.getJSON<unknown>(prefKey(gateway.id), null)
     this.labels = isObject(labels) ? labels as Stored : {}
+    if (!gateway.isDemo) this.profileChoice = local.get(choiceKey(gateway.id)) || owner
+    // Local text can be recovered immediately, even if this is an offline hard
+    // reload. Only an authenticated listing can make a row attachable.
+    for (const key of gateway.drafts.pendingIds()) {
+      if (!key.startsWith(prefix)) continue
+      const id = key.slice(prefix.length)
+      const scoped = /^@([^:]+):(.+)$/.exec(id)
+      const stored = scoped?.[2] ?? id
+      if (!validId(stored) || stored.startsWith('@')) continue
+      let profile = owner
+      if (scoped) {
+        try { profile = decodeURIComponent(scoped[1]) } catch { continue }
+      }
+      if (rowKey(profile, stored) === id) this.entries.set(id, { ...entry(stored, '', '', 0, profile), unavailable: true })
+    }
   }
 
   get rows(): WorkspaceRow[] {
@@ -103,14 +142,14 @@ export class SessionWorkspace extends Observable {
     return [...this.entries.values()].map((item) => {
       const thread = this.gateway.existingThread(sessionContact(item.id))
       const line = thread?.sidebar.line
-      const first = thread?.state.items.find((message) => message.content.kind === 'user')?.content
+      const first = item.title === 'New session' ? thread?.state.items.find((message) => message.content.kind === 'user')?.content : undefined
       const name = item.title === 'New session' && first?.kind === 'user' ? first.text.split('\n')[0].trim().slice(0, 80) : ''
       const label = this.labels[sessionContact(item.id)]
       const draft = this.gateway.drafts.text(sessionContact(item.id)).trim()
       const title = name || (item.title === 'New session' && draft ? draft.split('\n')[0].slice(0, 80) : item.title)
       return {
         ...item, title: str(label?.title)?.trim() || title, preview: line?.text || item.preview,
-        profileLabel: profiles.get(item.profile), draft: !!draft || this.gateway.drafts.quotes(sessionContact(item.id)).length > 0,
+        profileLabel: profiles.get(item.profile), draft: !!draft || this.gateway.drafts.quotes(sessionContact(item.id)).length > 0 || this.gateway.drafts.outbox(sessionContact(item.id)).length > 0,
         updatedAt: line?.date ?? item.updatedAt, running: thread?.state.isRunning ?? item.running,
         pinned: label?.pinned === true, archived: label?.archived === true
       }
@@ -120,6 +159,10 @@ export class SessionWorkspace extends Observable {
   change(id: string, patch: Labels) {
     if (!this.entries.has(id)) return
     const key = sessionContact(id)
+    if (!this.gateway.isDemo) {
+      const latest = local.getJSON<unknown>(prefKey(this.gateway.id), null)
+      if (isObject(latest)) this.labels = latest as Stored
+    }
     this.labels[key] = { ...this.labels[key], ...patch }
     if (!this.gateway.isDemo) local.setJSON(prefKey(this.gateway.id), this.labels)
     this.changed()
@@ -132,12 +175,12 @@ export class SessionWorkspace extends Observable {
     const generation = ++this.generation
     if (!link) {
       this.loading = false
-      this.error = 'Waiting for the gateway to reconnect.'
+      this.listError = 'Waiting for the gateway to reconnect.'
       this.changed()
       return
     }
     this.loading = true
-    this.error = null
+    this.listError = null
     this.changed()
     const connection = gateway.connection
     const current = () => generation === this.generation && link === gateway.onlineLink && gateway.connection === connection
@@ -149,27 +192,59 @@ export class SessionWorkspace extends Observable {
       const entries = new Map<string, WorkspaceRow>()
       const profiles = this.profiles
       const incomplete = new Set<string>()
-      for (const [profile, label] of profiles) {
-        const seen = new Set<string>()
-        let cursor: string | undefined
-        try {
+      // A selected conversation can render as soon as its own profile answers.
+      // Do not make it wait behind hundreds of older rows from another profile.
+      const priority = selected && selected.startsWith('@') ? selected.split(':')[0] : null
+      const order = [...profiles].sort(([a], [b]) => Number('@' + encodeURIComponent(b) === priority) - Number('@' + encodeURIComponent(a) === priority))
+      for (const [profile, label] of order) {
+        const botIds = new Set([...gateway.contacts, ...gateway.hiddenBots]
+          .filter(c => c.kind === 'agent' && profileOf(c) === profile && c.chatId).map(c => c.chatId))
+        const readPages = async (scope: 'stored' | 'live') => {
+          const res = new Map<string, WorkspaceRow>()
+          const seen = new Set<string>()
+          let cursor: string | undefined
           do {
             const reply = await link.request('session.list', {
-              profile, scope: 'stored', picker: true, include_hidden: false, limit: 100, ...(cursor ? { cursor } : {})
+              profile, scope, picker: true, include_hidden: false, limit: scope === 'live' ? 200 : 100, ...(cursor ? { cursor } : {})
             })
-            if (!current()) return
-            for (const row of regularSessions(reply, profile, keepEmpty)) if (!entries.has(row.id)) entries.set(row.id, row)
+            if (!current()) break
+            for (const row of regularSessions(reply, profile, keepEmpty)) {
+              if (botIds.has(row.storedId) || res.has(row.id)) continue
+              res.set(row.id, row)
+              if (selected === row.id && (!this.entries.has(selected) || this.entries.get(selected)?.unavailable)) {
+                this.entries.set(selected, row)
+                this.changed()
+              }
+            }
             cursor = str(field(reply, 'next_cursor'))
             if (!cursor || seen.has(cursor)) break
             seen.add(cursor)
           } while (seen.size < 5)
-          const live = await link.request('session.list', { profile, scope: 'live', picker: true, include_hidden: false, limit: 200 })
-          if (!current()) return
-          for (const row of regularSessions(live, profile, keepEmpty)) entries.set(row.id, row)
-        } catch (error) {
-          if (!current()) return
-          incomplete.add(profile)
-          this.error = label + ' · ' + describeError(error)
+          return res
+        }
+        // Either half can fail independently. Only two requests are ever outstanding.
+        const results = await Promise.allSettled([readPages('stored'), readPages('live')])
+        if (!current()) return
+        for (const result of results) {
+          if (result.status === 'rejected') {
+            incomplete.add(profile)
+            this.listError = label + ' · ' + describeError(result.reason)
+            continue
+          }
+          for (const [id, row] of result.value) {
+            const saved = entries.get(id)
+            // Live summaries can omit the preview, title and last activity.
+            if (saved) {
+              if (row.title === 'New session' || row.title === row.preview) row.title = saved.title
+              row.preview ||= saved.preview
+              row.updatedAt = Math.max(saved.updatedAt, row.updatedAt)
+            }
+            entries.set(id, row)
+          }
+        }
+        if (this.loadedOn === null && profiles.size > 1 && entries.size) {
+          for (const [id, row] of entries) this.entries.set(id, row)
+          this.changed()
         }
       }
       // While stored and live are read a conversation can move between them. Keep
@@ -179,8 +254,11 @@ export class SessionWorkspace extends Observable {
           this.unpublished.delete(id)
           continue
         }
-        if (!profiles.has(previous.profile)) continue
         const key = sessionContact(id)
+        if (!profiles.has(previous.profile)) {
+          if (hasDraft(key)) entries.set(id, { ...previous, unavailable: true })
+          continue
+        }
         const thread = gateway.existingThread(key)
         if (incomplete.has(previous.profile) || this.unpublished.has(id) || gateway.visibleContactId === key || thread?.state.isRunning || selected === id) {
           entries.set(id, previous)
@@ -190,8 +268,9 @@ export class SessionWorkspace extends Observable {
       }
       if (this.last && !entries.has(this.last)) this.last = null
       this.entries = entries
+      this.loadedOn = connection
     } catch (error) {
-      if (current()) this.error = describeError(error)
+      if (current()) this.listError = describeError(error)
     } finally {
       if (generation === this.generation) {
         this.loading = false
@@ -207,7 +286,7 @@ export class SessionWorkspace extends Observable {
     const profile = this.newProfile
     const connection = gateway.connection
     this.creating = true
-    this.error = null
+    this.createError = null
     this.changed()
     try {
       let opened: Opened | undefined
@@ -215,18 +294,18 @@ export class SessionWorkspace extends Observable {
         if (!link) throw new Error('Reconnect before starting a session.')
         // No title lookup, no hidden flag and no Bot Chat registration.
         opened = openedFrom(await link.request('session.create', { profile, source: 'tui', hidden: false, follow_profile_config: true }))
-        if (gateway.onlineLink !== link || connection !== gateway.connection) throw new Error('Connection changed. Refresh the session list.')
+        if (!this.profiles.has(profile) || gateway.onlineLink !== link || connection !== gateway.connection) throw new Error('Connection changed. Refresh the session list.')
       }
       const storedId = opened?.storedId || opened?.sessionId || crypto.randomUUID()
       const id = rowKey(profile, storedId)
-      if (!validId(storedId) || storedId.startsWith('@') || this.entries.has(id) || gateway.contacts.some((bot) => bot.chatId === storedId)) throw new Error('The gateway did not create a distinct session.')
+      if (!validId(storedId) || storedId.startsWith('@') || this.entries.has(id) || gateway.contacts.some((bot) => bot.chatId === storedId && profileOf(bot) === profile)) throw new Error('The gateway did not create a distinct session.')
       if (!gateway.isDemo) this.unpublished.add(id)
       this.entries.set(id, entry(storedId, '', '', Date.now(), profile))
       this.change(id, { createdHere: true })
       this.attach(id, opened)
       return id
     } catch (error) {
-      this.error = describeError(error)
+      this.createError = describeError(error)
       return null
     } finally {
       this.creating = false

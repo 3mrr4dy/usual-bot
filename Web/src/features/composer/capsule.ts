@@ -3,6 +3,7 @@
  * conversation above moves once and keeps its place; only the drawn capsule eases to it. (The Mac
  * found the same: a box grown a frame at a time made the chat jump, MessageBox.swift's `CallTray`.)
  */
+import { prefersStillness } from '@/lib/motion'
 import { type RefObject, useEffect, useLayoutEffect, useRef } from 'react'
 
 /** The furthest the edge glides: a long draft sent mustn't draw a curtain down over the conversation. */
@@ -62,7 +63,7 @@ export function wrapsWithin(field: HTMLTextAreaElement, box: HTMLElement, width:
 }
 
 function reducesMotion(): boolean {
-  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
+  return prefersStillness()
 }
 
 /**

@@ -34,6 +34,7 @@ export function GeneralSettings() {
       </SettingsSection>
       <AppearanceSection />
       <ChatSection showsSendKey={!isPhone} />
+      <SessionsSection isPhone={isPhone} />
       {!isPhone && <PushToTalkSettings />}
       {gateway && <HiddenBotsSettings />}
       {gateway && <PauseAllSection gateway={gateway} />}
@@ -46,6 +47,7 @@ export function GeneralSettings() {
 }
 
 function AppearanceSection() {
+  const preferences = useChatPreferences()
   const [choice, setChoice] = useState<Appearance>(appearance)
   return (
     <SettingsSection title="Appearance" footer="To make everything bigger or smaller, use your browser’s zoom.">
@@ -61,6 +63,12 @@ function AppearanceSection() {
           { value: 'light', label: 'Light' },
           { value: 'dark', label: 'Dark' }
         ]}
+      />
+      <SettingsToggle
+        label="Reduce motion"
+        note="If your device already asks for less motion, that applies either way."
+        checked={preferences.reducedMotion}
+        onChange={(on) => preferences.set('reducedMotion', on)}
       />
     </SettingsSection>
   )
@@ -88,6 +96,22 @@ function ChatSection({ showsSendKey }: { showsSendKey: boolean }) {
           ]}
         />
       )}
+    </SettingsSection>
+  )
+}
+
+function SessionsSection({ isPhone }: { isPhone: boolean }) {
+  const preferences = useChatPreferences()
+  return (
+    <SettingsSection title="Sessions">
+      <SettingsToggle
+        label="Show replies instantly"
+        note="Text appears as soon as it arrives, instead of flowing in smoothly."
+        checked={preferences.instantSessionStream}
+        onChange={(on) => preferences.set('instantSessionStream', on)}
+      />
+      {/* A phone's column is already the whole width. */}
+      {!isPhone && <SettingsToggle label="Wider reading column" note="Fits more on each line in a large window." checked={preferences.wideSessions} onChange={(on) => preferences.set('wideSessions', on)} />}
     </SettingsSection>
   )
 }

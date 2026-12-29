@@ -8,7 +8,7 @@
  */
 import { useEffect, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import { contactPath, gatewayPath, routeContactId, routeGatewayId, type ShellRoute } from '@/features/shell/routes'
+import { contactPath, gatewayPath, parseRoute, routeContactId, routeGatewayId, type ShellRoute } from '@/features/shell/routes'
 import type { AppModel } from '@/model/AppModel'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
 import { setPageTitle } from '@/model/notifications/pageTitle'
@@ -70,11 +70,13 @@ export function useRouteSync({ app, gateway, route, isPhone }: { app: AppModel; 
 
   // The chat on screen, for read marking and the gateway's `client.activity`.
   const visible = gateway && routeGatewayId(route) === gateway.id ? visibleContactOf(route, isPhone) : null
+  const from: unknown = location.state?.from
+  const overSessions = route.kind === 'settings' && typeof from === 'string' && parseRoute(from.split('?')[0]).kind === 'workspace'
   const known = visible !== null && gateway?.contact(visible) !== null
   useEffect(() => {
-    if (!gateway || route.kind === 'workspace') return
+    if (!gateway || route.kind === 'workspace' || overSessions) return
     gateway.setVisibleContact(known ? visible : null)
-  }, [gateway, visible, known, route.kind])
+  }, [gateway, visible, known, route.kind, overSessions])
   useEffect(() => () => gateway?.setVisibleContact(null), [gateway])
 
   // A Bot renamed on the gateway since the address was made: its chat moved to the new name.

@@ -114,8 +114,11 @@ test.describe('with motion', () => {
     await expect(log(page).getByText('I read the notes')).toBeVisible({ timeout: 20_000 })
     await log(page).hover()
     const height = await log(page).evaluate((element) => element.scrollHeight)
+    // The browser can acknowledge the wheel before the scroll event on a busy
+    // frame. Capture the reading position only after the upward turn has landed.
+    const prior = await top(page)
     await page.mouse.wheel(0, -120)
-    await page.waitForTimeout(100)
+    await expect.poll(() => top(page), { timeout: 2000, intervals: [16, 32, 50] }).toBeLessThan(prior - 90)
     const place = await firstRow(page)
     await replied(page)
     await page.waitForTimeout(500)

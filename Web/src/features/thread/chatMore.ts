@@ -1,13 +1,13 @@
 /**
  * Port of the chat-handling items in ThreadPane.swift's `moreMenu` and RoomPane.swift's iPhone More
- * menu, for the phone's ⋯: Copy Link, Export Chat… and New Chat… (Bot Chats only), then Find in Chat (or Room)
- * once the conversation has loaded. Bot chats also have Sessions and Go To.
+ * menu, for the phone's ⋯: Find in Chat (or Room) once the conversation has loaded, then for Bot Chats
+ * Go To and Sessions, their tools, Share (its link, window and export) and New Chat….
  */
 import { AppWindow, History, Link, ListTree, type LucideIcon, Search, Share, SquarePen, Wrench } from 'lucide-react'
 import { showSessionTools } from '@/features/thread/SessionTools'
 import { showSessions } from '@/features/sessions/Sessions'
 import { showChatOutline } from '@/features/thread/ChatOutline'
-import { type MenuEntry, separator } from '@/components/menu'
+import { type MenuEntry, separator, submenu } from '@/components/menu'
 import { chatLinkEntries, copyChatLink, openChatWindow } from '@/features/shell/chatLinks'
 import type { ShellUI } from '@/features/shell/ShellContext'
 import { type ChatFinder, useLoadedFinder } from '@/features/thread/chatFinder'
@@ -23,23 +23,24 @@ export function useChatMoreEntries(shell: ShellUI, gateway: GatewayModel, contac
   const finder = useLoadedFinder(contact.id)
   return () => {
     const entries: MenuEntry[] = []
+    if (finder) entries.push({ kind: 'item', label: findTitle(contact), icon: Search, onSelect: () => openAfterMenu(finder) })
     if (thread && contact.kind === 'agent') {
-      entries.push({ kind: 'item', label: 'Tools and profile', icon: Wrench, onSelect: () => showSessionTools(shell, gateway, contact.id) })
-      entries.push({ kind: 'item', label: 'Sessions…', icon: History, onSelect: () => showSessions(shell, gateway, contact, thread) })
       if (finder) entries.push({ kind: 'item', label: 'Go To…', icon: ListTree, onSelect: () => showChatOutline(shell, gateway, contact, thread) })
-      entries.push(separator)
-    }
-    entries.push(...chatLinkEntries(gateway.id, contact.id))
+      entries.push(
+        { kind: 'item', label: 'Sessions…', icon: History, onSelect: () => showSessions(shell, gateway, contact, thread) },
+        separator,
+        { kind: 'item', label: 'Tools and profile', icon: Wrench, onSelect: () => showSessionTools(shell, gateway, contact.id) }
+      )
+    } else entries.push(separator)
+    const share = chatLinkEntries(gateway.id, contact.id)
     if (contact.kind === 'agent' && offersExport(gateway, thread)) {
-      entries.push({ kind: 'item', label: 'Export Chat…', icon: Share, onSelect: () => askExportChat(shell, gateway, contact, thread) })
+      share.push({ kind: 'item', label: 'Export Chat…', icon: Share, onSelect: () => askExportChat(shell, gateway, contact, thread) })
     }
+    entries.push(...submenu('Share', Share, share))
     if (thread && offersNewChat(contact, thread)) {
       // There, but dimmed with its reason while it can't start.
       const reason = newChatUnavailable(gateway, thread, contact.name)
       entries.push({ kind: 'item', label: 'New Chat…', icon: SquarePen, disabled: reason !== null, detail: reason ?? undefined, onSelect: () => askNewChat(shell, gateway, contact, thread) })
-    }
-    if (finder) {
-      entries.push(separator, { kind: 'item', label: findTitle(contact), icon: Search, onSelect: () => openAfterMenu(finder) })
     }
     return entries
   }

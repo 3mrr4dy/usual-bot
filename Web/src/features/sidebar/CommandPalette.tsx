@@ -9,6 +9,7 @@
 import { Command as CommandPrimitive } from 'cmdk'
 import {
   AudioLines,
+  Cable,
   Clock,
   Contrast,
   Keyboard,
@@ -60,6 +61,8 @@ interface Action {
   id: string
   title: string
   detail?: string
+  /** Other words that find it, never shown. */
+  keywords?: string
   icon: LucideIcon
   keys?: string
   run: () => void
@@ -77,10 +80,10 @@ export function paletteChats(contacts: Contact[], query: string): Contact[] {
     .sort((a, b) => rank(a) - rank(b) || (b.lastActive ?? 0) - (a.lastActive ?? 0))
 }
 
-/** Actions whose title has every word of the search in it; all of them with none. */
-export function matchingActions<T extends { title: string }>(actions: T[], query: string): T[] {
+/** Actions whose title or keywords have every word of the search in them; all of them with none. */
+export function matchingActions<T extends { title: string; keywords?: string }>(actions: T[], query: string): T[] {
   const words = searchWords(query)
-  return actions.filter((action) => holds(words, action.title))
+  return actions.filter((action) => holds(words, `${action.title}\n${action.keywords ?? ''}`))
 }
 
 function holds(words: string[], text: string): boolean {
@@ -140,6 +143,14 @@ function PaletteBody({ app, gateway, numbers, close }: { app: AppModel; gateway:
     ...(contacts.some(hasUnread) ? [{ id: 'mark-all-read', title: 'Mark All as Read', icon: MailOpen, run: () => markAllRead(gateway) }] : []),
     { id: 'unread-only', title: unreadOnly.on ? 'Show All Chats' : 'Show Unread Only', icon: ListFilter, run: () => unreadOnly.toggle() },
     { id: 'settings', title: 'Settings', icon: Settings, keys: keys('settings'), run: () => navigation.openSettings() },
+    {
+      id: 'connections',
+      title: 'Connections',
+      detail: 'Connectors and MCP servers',
+      keywords: 'mcp connectors servers integrations apps accounts oauth tools موصلات تطبيقات ربط',
+      icon: Cable,
+      run: () => navigation.openSettings('connections')
+    },
     { id: 'routines', title: 'Routines', icon: Clock, run: () => navigation.openRoutines() },
     { id: 'shortcuts', title: 'Keyboard Shortcuts', icon: Keyboard, keys: keys('keyboardShortcuts'), run: () => shell.setShortcutsSheet(true) },
     theme('system', 'Theme: System', Contrast),

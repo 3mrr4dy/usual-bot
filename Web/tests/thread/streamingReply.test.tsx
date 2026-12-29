@@ -4,6 +4,8 @@ import { act, useRef } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { chatPreferences } from '@/features/settings/chatPreferences'
+import { useFreshInk } from '@/features/thread/freshInk'
 import { revealed, streamingMarkdown, useSealedInPlace } from '@/features/thread/replyStream'
 import { StreamingMarkdown, StreamingReply } from '@/features/thread/StreamingReply'
 import { StreamSignal } from '@/model/chat/threadContext'
@@ -154,6 +156,99 @@ describe('on the page', () => {
     const steps = lengths.slice(1).map((length, index) => length - lengths[index])
     expect(Math.min(...steps)).toBeGreaterThanOrEqual(0)
     expect(Math.max(...steps)).toBeLessThan(reply.length / 3)
+  })
+
+  it('has a whole burst on screen when due, however slowly the page draws', () => {
+    const thread = { state: new ThreadState(), streaming: new StreamSignal() }
+    const draw = (streams: boolean) =>
+      act(() => root.render(<StreamingReply thread={thread} agentName="Scout" joinsAbove={false} streams={streams} working={null} steps={null} still={false} onDrawn={() => undefined} />))
+    draw(false)
+    const reply = Array.from({ length: 200 }, (_, index) => `word${index}`).join(' ')
+    thread.state.beginTurn()
+    thread.state.apply({ type: 'message.delta', session_id: 's', payload: { text: reply } } as never)
+    draw(true)
+    // The opening burst is due 216 ms after it comes: 180, and a fifth more for the next one to join it.
+    const drawAt = (time: number) => {
+      now = time - 40
+      frame()
+      return page.querySelector('.bubble-incoming')?.textContent ?? ''
+    }
+    const early = drawAt(120)
+    expect(early.length).toBeGreaterThan(reply.length / 2)
+    expect(early.length).toBeLessThan(reply.length)
+    expect(drawAt(240)).toBe(reply)
+  })
+
+  it('keeps up with a long, fast Arabic reply in whole words, never going back', () => {
+    const thread = { state: new ThreadState(), streaming: new StreamSignal() }
+    const draw = (streams: boolean) =>
+      act(() => root.render(<StreamingReply thread={thread} agentName="Scout" joinsAbove={false} streams={streams} working={null} steps={null} still={false} session onDrawn={() => undefined} />))
+    draw(false)
+    const words = ['المستخدمين', 'في', 'التطبيق', 'الجديد', 'بيكتبوا', 'رسائل', 'طويلة', 'ومُشَكَّلة']
+    const reply = Array.from({ length: 450 }, (_, index) => words[index % words.length]).join(' ')
+    // Cut anywhere, as tokens are: 1500 characters a second.
+    const size = 60
+    thread.state.beginTurn()
+    let before = ''
+    for (let sent = size; before !== reply && sent < reply.length + size * 15; sent += size) {
+      const chunk = reply.slice(sent - size, sent)
+      if (chunk) act(() => {
+        thread.state.apply({ type: 'message.delta', session_id: 's', payload: { text: chunk } } as never)
+        thread.streaming.ping()
+      })
+      if (sent === size) draw(true)
+      frame()
+      const shown = (page.querySelector('.bubble-incoming')?.textContent ?? '').trimEnd()
+      expect(reply.startsWith(shown)).toBe(true)
+      expect(shown.length).toBeGreaterThanOrEqual(before.length)
+      expect(shown === reply || shown === '' || reply[shown.length] === ' ').toBe(true)
+      // Never further behind than what came in the last 320 ms.
+      expect(shown.length).toBeGreaterThanOrEqual(Math.min(sent, reply.length) - size * 8)
+      before = shown
+    }
+    expect(before).toBe(reply)
+  })
+
+  it('lightens each session’s newest words alone, and leaves another’s when one goes', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const highlights = new Map<string, Set<Range>>()
+    vi.stubGlobal('CSS', { highlights })
+    vi.stubGlobal('Highlight', class extends Set<Range> {})
+    function Ink({ text, on }: { text: string; on: boolean }) {
+      const ref = useRef<HTMLParagraphElement>(null)
+      useFreshInk(ref, text, on)
+      return <p ref={ref}>{text}</p>
+    }
+    const draw = (texts: Record<string, string>) =>
+      act(() => root.render(<>{Object.entries(texts).map(([id, text]) => <Ink key={id} text={text} on={id !== 'bot'} />)}</>))
+    const light = () => [...highlights.values()].flatMap((ranges) => [...ranges].map(String)).sort()
+
+    draw({ a: 'أهلا', b: 'One', bot: 'Hi' })
+    expect(light()).toEqual([])
+    draw({ a: 'أهلا بيك', b: 'One two', bot: 'Hi there' })
+    expect(light()).toEqual([' two', ' بيك'])
+    draw({ b: 'One two', bot: 'Hi there, you' })
+    expect(light()).toEqual([' two'])
+    now = 300
+    act(() => vi.advanceTimersByTime(300))
+    expect(light()).toEqual([])
+    vi.useRealTimers()
+  })
+
+  it.each([true, false])('skips the smoothing for a session only when asked (session: %s)', (session) => {
+    chatPreferences.set('instantSessionStream', true)
+    const thread = { state: new ThreadState(), streaming: new StreamSignal() }
+    const draw = (streams: boolean) =>
+      act(() => root.render(<StreamingReply thread={thread} agentName="Scout" joinsAbove={false} streams={streams} working={null} steps={null} still={false} session={session} onDrawn={() => undefined} />))
+    draw(false)
+    const reply = Array.from({ length: 60 }, (_, index) => `word${index}`).join(' ')
+    thread.state.beginTurn()
+    thread.state.apply({ type: 'message.delta', session_id: 's', payload: { text: reply } } as never)
+    draw(true)
+    frame()
+    const shown = page.querySelector('.bubble-incoming')?.textContent
+    chatPreferences.set('instantSessionStream', false)
+    expect(shown === reply).toBe(session)
   })
 
   it('says sooner what a running tool does under the words', () => {

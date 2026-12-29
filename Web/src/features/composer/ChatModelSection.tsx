@@ -95,7 +95,8 @@ export function ThinkingControl({ thread, model, agentName }: { thread: ChatThre
       <div className="flex items-baseline gap-2">
         <span className="flex-1">Thinking</span>
         <span className={current ? 'text-ink' : 'text-secondary-ink'}>{shown}</span>
-        {current && (
+        {/* A session's level is its own: it never becomes its profile's default. */}
+        {current && !thread.contactId?.startsWith('session:') && (
           <Button
             type="button"
             variant="ghost"

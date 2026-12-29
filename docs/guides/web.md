@@ -25,8 +25,30 @@ included in the resulting build. Only share a build if you have distribution rig
 In a Bot chat the Bot's picture moves while it works. **Typing…** appears as it writes.
 Each finished message arrives in one bubble. For a live preview, turn on **Settings →
 General → Chat → Show Bot replies as they’re written**. The choice stays in this browser.
-Standalone sessions display text as it arrives. In either mode you can stop a reply or
-queue your next message while the Bot works.
+In Sessions, a small moving mark shows when Hermes is thinking or using a tool.
+Words appear as they arrive. For immediate updates without smoothing, choose
+**Settings → General → Sessions → Show replies instantly**. Turn on **Wider reading
+column** for longer lines on a large display. **Reduce motion** affects both modes.
+In either mode you can stop a reply or queue your next message while the Bot works.
+
+## Settings and connections
+
+Search Settings in English or Arabic. Open **Apps → Connections** from either
+sidebar or search the command palette for MCP.
+
+- **Apps by Bot** shows each Bot's MCP servers and linked accounts. Search for
+  an app, or open a Bot to test a server, sign in or add a server with **New App**.
+- **Accounts** lists the hosted connectors the gateway offers. Select the Bot
+  before connecting. Sign in with the provider when asked. A catalog listing
+  alone gives the Bot no access.
+- **Bots** includes each Bot's apps, skills and links to its profile. **Gateway**
+  is where you switch servers and check their connection.
+- **Plugins** shows the installed Hermes plugins for the chosen Bot. A change
+  needs confirmation. If the gateway asks for a restart, save your work first.
+
+Right-click a Bot or touch and hold it for the shorter menu. **Share** groups
+link and window actions. **Manage Bot** includes renaming, changing the picture,
+pausing, hiding and deleting. Rooms have their own **Manage Room** actions.
 
 ## Sessions and saved prompts
 
@@ -38,8 +60,17 @@ leaves existing sessions on their original profile. Type on the start page or
 choose **+**. Send the first message to save it on the gateway.
 
 Choose the session title, then **Tools and profile** to see the model, approval
-mode, enabled toolsets and loaded tools. In a Bot chat, open the Bot's profile
-and look under **This Chat**. On a phone you can also use **More**.
+mode, enabled toolsets and loaded tools. In a Bot chat, right-click the Bot or open
+its profile and choose **Bot Settings → This Chat**. On a phone you can also use **More**.
+
+The session title menu also has **Find in Session** and, when supported,
+**Export Session**. The model button opens controls for this session's model,
+thinking level and context when the gateway reports them. On a phone, use the
+title menu. These controls leave the profile's default model alone.
+
+Drag the list edge or use its arrow keys to resize the Sessions sidebar. It keeps
+its width and collapsed state separately from Bots. If a session is unavailable,
+you can still copy an unsent draft stored in this browser.
 
 Each session has its own draft. You can search, rename,
 pin and archive sessions. Names, pins and archive marks are local to this browser.

@@ -120,6 +120,11 @@
   animation: ui-pop-in 150ms var(--float-ease);
 }
 
+/* A submenu follows the pointer from row to row, so it keeps up. */
+.ui-pop[data-slot$='-sub-content'][data-state='open'] {
+  animation-duration: 120ms;
+}
+
 .ui-dialog[data-state='open'] {
   animation: ui-dialog-in 180ms var(--float-ease);
 }
@@ -143,6 +148,17 @@
 .ui-backdrop[data-state='closed'] {
   pointer-events: none;
   animation: ui-fade-out 120ms ease-out forwards;
+}
+
+/* On a phone a dialog is a sheet (sheets.css): the page dims and clears as it slides. */
+@media (max-width: 639.98px) {
+  .ui-backdrop[data-state='open'] {
+    animation-duration: 240ms;
+  }
+
+  .ui-backdrop[data-state='closed'] {
+    animation-duration: 160ms;
+  }
 }
 
 /* Radix opens a context menu to one side of the finger and only ever flips it: on a phone neither

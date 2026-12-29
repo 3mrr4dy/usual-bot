@@ -17,6 +17,9 @@ export const chatPreferenceKeys = {
   advancedView: 'advancedView',
   /** One-to-one chats normally deliver whole messages. Sessions always stream. */
   streamBotReplies: 'streamBotReplies',
+  instantSessionStream: 'instantSessionStream',
+  reducedMotion: 'reducedMotion',
+  wideSessions: 'wideSessions',
   /** Off: a routine's result folds into one line you click to read (`RoutineLine`). */
   showsRoutineResults: 'showRoutineResults',
   /** On: ⌘Return (Ctrl+Return off a Mac) sends and Return adds a line. The Mac's only. */
@@ -28,6 +31,23 @@ export const chatPreferenceKeys = {
 export type ChatPreference = keyof typeof chatPreferenceKeys
 
 export class ChatPreferences extends Observable {
+  get instantSessionStream(): boolean {
+    return local.get(chatPreferenceKeys.instantSessionStream) === '1'
+  }
+
+  get reducedMotion(): boolean {
+    return local.get(chatPreferenceKeys.reducedMotion) === '1'
+  }
+
+  get wideSessions(): boolean {
+    return local.get(chatPreferenceKeys.wideSessions) === '1'
+  }
+
+  /** Refreshes readers after a change in another tab. */
+  reload() {
+    this.changed()
+  }
+
   get streamBotReplies(): boolean {
     return local.get(chatPreferenceKeys.streamBotReplies) === '1'
   }
@@ -62,6 +82,25 @@ export class ChatPreferences extends Observable {
 }
 
 export const chatPreferences = new ChatPreferences()
+
+/** Apply before the first paint. Changes in another tab use the same path as the settings form. */
+export function watchChatPreferences() {
+  const apply = () => {
+    document.documentElement.toggleAttribute('data-wide-sessions', chatPreferences.wideSessions)
+    document.documentElement.toggleAttribute('data-reduced-motion', chatPreferences.reducedMotion)
+  }
+  const keys = new Set(Object.values(chatPreferenceKeys).map(key => 'usualbot.' + key))
+  const sync = (event: StorageEvent) => {
+    if (event.key === null || keys.has(event.key)) chatPreferences.reload()
+  }
+  apply()
+  const unsubscribe = chatPreferences.subscribe(apply)
+  window.addEventListener('storage', sync)
+  return () => {
+    unsubscribe()
+    window.removeEventListener('storage', sync)
+  }
+}
 
 export function useChatPreferences(): ChatPreferences {
   return useModel(chatPreferences)

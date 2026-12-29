@@ -2,7 +2,7 @@
  * Port of UsualUI/Settings/PluginsSettings.swift and PluginsRows.swift: one card with the Usual Bot
  * plugin, a Bot's browser and a Bot's computer, each with its status and at most one button. The
  * app installs and updates its own plugin; anything else goes to the main Bot as a goal through
- * Ask Hermes, never as commands to copy.
+ * Ask Hermes, never as commands to copy. Under it, beyond the Mac's: Hermes's own plugins, by Bot.
  *
  * The Mac opens this as a sheet from the sidebar's puzzle piece. The web has no sheet for it: it
  * replaces what was Settings › Plugins, which the same puzzle piece opens, so there is one place
@@ -15,6 +15,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { askHermes } from '@/features/askHermes/askHermes'
 import { SheetForm } from '@/features/profile/SheetForm'
 import { SettingsActions, SettingsNote, SettingsSection } from '@/features/settings/parts'
+import { InstalledPluginsSection } from '@/features/settings/InstalledPluginsSection'
 import { PluginInstallButton, toneClass, usePluginInstall } from '@/features/settings/PluginInstallControl'
 import { type BotProfile, PluginRequests, PluginSummary } from '@/features/settings/pluginsWords'
 import { type Contact, profileOf } from '@/model/contact'
@@ -63,6 +64,7 @@ function GatewayPlugins({ gateway }: { gateway: GatewayModel }) {
         <BrowserRow gateway={gateway} bots={bots} />
         <ComputerRow gateway={gateway} bots={bots} online={online} />
       </SettingsSection>
+      <InstalledPluginsSection gateway={gateway} checks={checks} />
       <SettingsActions>
         <Button type="button" variant="outline" size="sm" disabled={!online} onClick={checkAgain}>
           Check Again

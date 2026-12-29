@@ -4,6 +4,7 @@
  * transforms. A slide turned round midway carries on from where it is on screen, and a page going
  * away stays mounted (the same one, never a copy) until it's out of sight.
  */
+import { prefersStillness } from '@/lib/motion'
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 export interface SlideKind {
@@ -50,7 +51,7 @@ export interface Slide {
   swipe: SwipeBack
 }
 
-const reducesMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+const reducesMotion = () => prefersStillness()
 const translate = (x: number | string) => `translateX(${typeof x === 'number' ? `${x}px` : x})`
 
 /**
