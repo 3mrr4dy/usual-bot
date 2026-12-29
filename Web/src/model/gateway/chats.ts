@@ -17,6 +17,7 @@ export function chatContext(model: GatewayModel, id: string): ThreadContext {
     gatewayId: model.id,
     isDemo: model.isDemo,
     link: () => model.onlineLink,
+    regularSessionId: () => model.sessionContacts?.get(id)?.chatId,
     profile: () => {
       const contact = model.contact(id)
       return contact ? profileOf(contact) : id

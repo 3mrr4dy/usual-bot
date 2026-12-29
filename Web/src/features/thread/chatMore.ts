@@ -3,7 +3,8 @@
  * menu, for the phone's ⋯: Copy Link, Export Chat… and New Chat… (Bot Chats only), then Find in Chat (or Room)
  * once the conversation has loaded. Bot chats also have Sessions and Go To.
  */
-import { AppWindow, History, Link, ListTree, type LucideIcon, Search, Share, SquarePen } from 'lucide-react'
+import { AppWindow, History, Link, ListTree, type LucideIcon, Search, Share, SquarePen, Wrench } from 'lucide-react'
+import { showSessionTools } from '@/features/thread/SessionTools'
 import { showSessions } from '@/features/sessions/Sessions'
 import { showChatOutline } from '@/features/thread/ChatOutline'
 import { type MenuEntry, separator } from '@/components/menu'
@@ -23,6 +24,7 @@ export function useChatMoreEntries(shell: ShellUI, gateway: GatewayModel, contac
   return () => {
     const entries: MenuEntry[] = []
     if (thread && contact.kind === 'agent') {
+      entries.push({ kind: 'item', label: 'Tools and profile', icon: Wrench, onSelect: () => showSessionTools(shell, gateway, contact.id) })
       entries.push({ kind: 'item', label: 'Sessions…', icon: History, onSelect: () => showSessions(shell, gateway, contact, thread) })
       if (finder) entries.push({ kind: 'item', label: 'Go To…', icon: ListTree, onSelect: () => showChatOutline(shell, gateway, contact, thread) })
       entries.push(separator)

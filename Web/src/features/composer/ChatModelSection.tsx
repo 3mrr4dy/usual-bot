@@ -5,7 +5,7 @@
  * is, as the Bot profile's "This Chat" section. A model or level pick changes this chat only; Make
  * Default saves it as the Bot's own. Registers itself with the profile when this module loads.
  */
-import { Brain, ChevronRight, ChevronsUpDown, Gauge, LoaderCircle, Pin, Snowflake, Zap } from 'lucide-react'
+import { Brain, ChevronRight, ChevronsUpDown, Gauge, LoaderCircle, Pin, Snowflake, Wrench, Zap } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -14,13 +14,15 @@ import { fillingPercent, levelName, promptCacheWords, takesReasoning, thinkingNa
 import { ModelButton, useModelPicking } from '@/features/composer/ModelPicker'
 import { contextRowValue, contextTitle, PlainContextGauge } from '@/features/profile/ContextPage'
 import { registerProfileSection } from '@/features/profile/extensions'
-import { ProfileRow, ProfileSection } from '@/features/profile/ProfileParts'
+import { useShell } from '@/features/shell/ShellContext'
+import { showSessionTools } from '@/features/thread/SessionTools'
+import { ProfileButton, ProfileRow, ProfileSection } from '@/features/profile/ProfileParts'
 import { useChatPreferences } from '@/features/settings/chatPreferences'
 import { cn } from '@/lib/utils'
 import type { ChatThread } from '@/model/chat/ChatThread'
 import { type ChatModel, type ChatUsage, isWarm, modelLevels, nearestLevel, type PromptCache, type ReasoningLevel, shownReasoning, tokens } from '@/model/chat/chatModel'
 import type { Contact } from '@/model/contact'
-import { useThread } from '@/model/react'
+import { useActiveGateway, useThread } from '@/model/react'
 
 type Context = NonNullable<ChatUsage['context']>
 
@@ -31,6 +33,8 @@ function ChatModelSection({ contact, layout, open }: { contact: Contact; layout:
 }
 
 function Section({ thread, model, contact, phone, open }: { thread: ChatThread; model: ChatModel; contact: Contact; phone: boolean; open?: (page: string) => void }) {
+  const shell = useShell()
+  const gateway = useActiveGateway()
   const picking = useModelPicking(thread)
   const context = thread.usage?.context ?? null
   const buttonProps = { thread, model, agentName: contact.name, agentDefault: contact.details, picking }
@@ -60,6 +64,7 @@ function Section({ thread, model, contact, phone, open }: { thread: ChatThread; 
           )}
         </>
       )}
+      {gateway && <ProfileButton icon={Wrench} onClick={() => showSessionTools(shell, gateway, contact.id)}>Tools and profile</ProfileButton>}
       {picking.alerts}
     </ProfileSection>
   )

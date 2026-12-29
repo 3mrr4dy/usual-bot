@@ -131,7 +131,10 @@ export function followProfileChanges(model: GatewayModel, rows: ProfileRow[]) {
   for (const id of listed) model.renamedAgents.delete(id)
   // A Bot just made here may not be listed yet.
   const added = model.rosterHolds.added
-  const known = new Set([...model.contacts.filter((contact) => contact.kind === 'agent').map((contact) => contact.id), ...model.threads.keys()])
+  // Independent conversations share the thread store but have no profiles.list row.
+  // Treating one as a deleted Bot closes its socket and erases its draft every roster tick.
+  const known = new Set(model.contacts.filter((contact) => contact.kind === 'agent').map((contact) => contact.id))
+  for (const id of model.threads.keys()) if (!id.startsWith('session:')) known.add(id)
   const gone = [...known].filter((id) => !added.has(id) && !listed.has(id))
   const moved = new Set<string>()
   for (const old of gone) {

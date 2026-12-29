@@ -93,7 +93,7 @@ export function WorkingRow({ words, still = false }: { words: WorkingWords; stil
   const typing = words.text === typingWords
   const elapsed = useReplyElapsed(waiting || typing ? null : words.since ?? null)
   return (
-    <span className="working-row flex h-7 min-w-0 items-center gap-2 text-[13px] text-secondary-ink" data-phase={waiting ? 'waiting' : typing ? 'typing' : 'activity'}>
+    <span className="working-row flex h-7 min-w-0 items-center gap-2 text-[13px] text-secondary-ink" data-phase={waiting ? 'waiting' : typing ? 'typing' : 'activity'} data-moving={!still || undefined}>
       {bot ? <AgentAvatar contact={{ ...bot, activity: still ? 'idle' : 'working' }} size={26} showsStatus={false} className="reply-face" />
         : contact && <LoaderCircle aria-hidden="true" className={cn('size-4 shrink-0 text-secondary-ink', !still && 'motion-safe:animate-spin')} />}
       {waiting || typing ? (

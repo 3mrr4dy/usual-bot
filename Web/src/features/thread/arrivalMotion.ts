@@ -123,12 +123,24 @@ function settle(element: Element, delay = 0) {
   play(element, [{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: easeOut, delay })
 }
 
-/** A reply comes whole, as on the Mac; its paragraphs follow one another in, the last ones together so a long one doesn't keep you waiting. */
+/** Taller than this (px), a reply only slides: scaled, its far end would travel too much. */
+const tallReply = 320
+
+/**
+ * A reply comes whole, in one bubble with all its words: it opens from the corner where the face
+ * was and eases to rest. It's readable well before it stops, and nothing inside it moves by itself.
+ */
 function settleReply(row: Element) {
-  settle(row)
-  row.querySelectorAll('.message-markdown > *').forEach((block, index) => {
-    if (index > 0) settle(block, Math.min(index, 6) * 45)
-  })
+  const from = row.getBoundingClientRect().height > tallReply ? 'translateY(8px)' : 'translateY(8px) scale(0.965)'
+  play(
+    row,
+    [
+      { opacity: 0, transform: from, transformOrigin: '0 0', easing: easeOut },
+      { opacity: 1, offset: 0.45 },
+      { opacity: 1, transform: 'none', transformOrigin: '0 0' }
+    ],
+    { duration: 420 }
+  )
 }
 
 export function useArrivalMotion({

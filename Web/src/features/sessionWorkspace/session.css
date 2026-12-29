@@ -84,6 +84,18 @@
   content: '';
 }
 
+/* No line of a reply ends on a lone word. */
+.session-pane .bot-side .message-markdown p {
+  text-wrap: pretty;
+}
+
+/* Touch and hold opens a row's menu, not the browser's text selection or callout. */
+[data-session-row] {
+  -webkit-touch-callout: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+
 /* What you asked. Its corners are set on the element, joined to its neighbours as in a chat. */
 .session-pane .bg-user-bubble.message-text {
   background-image: none;
@@ -92,9 +104,9 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .session-pane, aside[aria-label='Sessions'] > nav {
-    animation: session-arrive 180ms ease-out;
+    animation: session-arrive 160ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 }
 @keyframes session-arrive {
-  from { opacity: 0; transform: translateY(4px); }
+  from { opacity: 0; transform: translateY(3px); }
 }

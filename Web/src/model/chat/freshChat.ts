@@ -220,6 +220,7 @@ function watchNewChat(model: GatewayModel, contactId: string, thread: ChatThread
  * new chat too. `false` for any other update.
  */
 export function retiredElsewhere(model: GatewayModel, thread: ChatThread, payload: unknown): boolean {
+  if (thread.contactId.startsWith('session:')) return false
   const archived = field(payload, 'archived') ?? field(field(payload, 'result'), 'archived')
   const stored = thread.storedSessionId
   if (archived !== true || freshChats(model).isStarting(thread.contactId) || stored === null) return false

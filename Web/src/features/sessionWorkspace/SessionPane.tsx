@@ -1,11 +1,15 @@
-import { Archive, ArchiveRestore, ArrowUp, Check, ChevronDown, ChevronLeft, LoaderCircle, Pencil, Pin, PinOff, Plus, SquarePen, X } from 'lucide-react'
-import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
+import { ArrowUp, ChevronDown, ChevronLeft, LoaderCircle, Plus, SquarePen, Wrench } from 'lucide-react'
+import { type ReactNode, useRef, useState } from 'react'
 import { IconButton } from '@/components/IconButton'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Input } from '@/components/ui/input'
+import { DropdownMenuEntries } from '@/components/menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { useShell } from '@/features/shell/ShellContext'
+import { showSessionTools } from '@/features/thread/SessionTools'
+import { sessionContact } from '@/model/chat/workspace'
+import { useActiveGateway } from '@/model/react'
 import { textDirection } from '@/lib/bidi'
 import { cn } from '@/lib/utils'
-import type { WorkspaceRow } from './SessionSidebar'
+import { otherProfile, sessionMenu, SessionNameForm, type WorkspaceRow } from './SessionSidebar'
 import './session.css'
 
 interface SessionPaneProps {
@@ -20,13 +24,15 @@ interface SessionPaneProps {
   onFirstMessage: (value: string) => void
   onStart: () => void
   creating: boolean
+  /** Which profile the first message goes to, in the start page's composer. */
+  profilePicker?: ReactNode
   onRename: (name: string) => void
   onPin: (pinned: boolean) => void
   onArchive: () => void
   children: ReactNode
 }
 
-export function SessionPane({ row, recent, phone, onSelect, onBack, onNew, firstMessage, onFirstMessage, onStart, creating, onRename, onPin, onArchive, children }: SessionPaneProps) {
+export function SessionPane({ row, recent, phone, onSelect, onBack, onNew, firstMessage, onFirstMessage, onStart, creating, profilePicker, onRename, onPin, onArchive, children }: SessionPaneProps) {
   const writing = firstMessage.trim().length > 0
   return (
     <section aria-label={row?.title || 'Sessions'} className="session-pane flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-clip bg-pane text-ink">
@@ -42,11 +48,11 @@ export function SessionPane({ row, recent, phone, onSelect, onBack, onNew, first
       {row ? (
         <div className="relative min-h-0 min-w-0 flex-1">{children}</div>
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-6 py-10">
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-10 sm:px-6">
           <div className="m-auto flex w-full max-w-[600px] flex-col">
             <h1 className="text-center text-[24px] leading-8 font-semibold tracking-tight text-balance">What are you working on?</h1>
             <form
-              className="mt-6 flex w-full items-end gap-3 rounded-[26px] bg-surface p-2 ps-5 shadow-float ring-1 ring-ink/10 ring-inset focus-within:ring-ink/30 motion-safe:transition-shadow"
+              className="mt-6 flex w-full items-end gap-2 rounded-[26px] bg-surface p-2 ps-5 shadow-float ring-1 ring-ink/10 ring-inset focus-within:ring-ink/30 motion-safe:transition-shadow"
               onSubmit={event => {
                 event.preventDefault()
                 if (!creating) onStart()
@@ -67,7 +73,8 @@ export function SessionPane({ row, recent, phone, onSelect, onBack, onNew, first
                 }}
                 className="thin-scroll max-h-44 min-h-9 min-w-0 flex-1 resize-none bg-transparent py-1.5 text-start text-base leading-6 text-ink outline-none [field-sizing:content] placeholder:text-secondary-ink"
               />
-              <button type="submit" disabled={creating} aria-label={writing ? 'Send first message' : 'New session'}
+              {profilePicker && <div className="flex h-9 shrink-0 items-center">{profilePicker}</div>}
+              <button type="submit" disabled={creating} aria-busy={creating} aria-label={writing ? 'Send first message' : 'New session'}
                 className="ui-press grid size-9 shrink-0 cursor-pointer place-items-center rounded-full bg-primary text-primary-foreground outline-none hover:bg-primary/85 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60">
                 {creating ? <LoaderCircle className="size-4 motion-safe:animate-spin" /> : writing ? <ArrowUp size={18} /> : <Plus size={18} />}
               </button>
@@ -78,9 +85,9 @@ export function SessionPane({ row, recent, phone, onSelect, onBack, onNew, first
                 {recent.map((item) => {
                   const title = item.title.trim() || 'Untitled session'
                   return (
-                    <button key={item.id} type="button" onClick={() => onSelect(item.id)} className="flex min-h-9 w-full cursor-pointer items-center gap-4 rounded-[10px] px-3 pointer-coarse:min-h-11 text-start outline-none hover:bg-ink/5 focus-visible:ring-[3px] focus-visible:ring-ring/50 motion-safe:transition-colors">
+                    <button key={item.id} type="button" title={otherProfile(item) ? `${title} · ${otherProfile(item)}` : title} onClick={() => onSelect(item.id)} className="flex min-h-9 w-full cursor-pointer items-center gap-4 rounded-[10px] px-3 pointer-coarse:min-h-11 text-start outline-none hover:bg-ink/5 focus-visible:ring-[3px] focus-visible:ring-ring/50 motion-safe:transition-colors">
                       <span className="flex min-w-0 flex-1"><span dir={textDirection(title)} className="max-w-full truncate text-[14px] leading-6">{title}</span></span>
-                      <span className="shrink-0 text-[13px] text-secondary-ink tabular-nums">{item.running ? 'Working' : lastUsed(item.updatedAt)}</span>
+                      <span className="shrink-0 text-[13px] text-secondary-ink tabular-nums">{item.unavailable ? 'Unavailable' : item.running ? 'Working' : item.draft ? 'Draft' : lastUsed(item.updatedAt)}</span>
                     </button>
                   )
                 })}
@@ -95,6 +102,7 @@ export function SessionPane({ row, recent, phone, onSelect, onBack, onNew, first
 
 /** The time for today, otherwise the day. */
 function lastUsed(at: number) {
+  if (!at) return ''
   const date = new Date(at)
   const today = date.toDateString() === new Date().toDateString()
   return date.toLocaleString(undefined, today ? { hour: 'numeric', minute: '2-digit' } : { month: 'short', day: 'numeric' })
@@ -103,48 +111,34 @@ function lastUsed(at: number) {
 type SessionTitleProps = Pick<SessionPaneProps, 'phone' | 'onRename' | 'onPin' | 'onArchive'> & { row: WorkspaceRow }
 
 function SessionTitle({ row, phone, onRename, onPin, onArchive }: SessionTitleProps) {
-  const [draft, setDraft] = useState<string | null>(null)
+  const shell = useShell()
+  const gateway = useActiveGateway()
+  const [editing, setEditing] = useState(false)
+  const renaming = useRef(false)
   const trigger = useRef<HTMLButtonElement>(null)
-  const field = useRef<HTMLInputElement>(null)
-  const editing = draft !== null
-  const wasEditing = useRef(false)
-  useLayoutEffect(() => {
-    if (editing) {
-      field.current?.focus()
-      field.current?.select()
-    } else if (wasEditing.current) {
-      trigger.current?.focus({ preventScroll: true })
-    }
-    wasEditing.current = editing
-  }, [editing])
+  const rename = () => {
+    renaming.current = true
+    setEditing(true)
+  }
 
-  if (draft !== null) {
-    const name = draft.trim()
+  if (editing) {
     return (
-      <form
-        className="flex w-full max-w-md items-center gap-1"
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (!name) return
-          if (name !== row.title) onRename(name)
-          setDraft(null)
+      <SessionNameForm
+        name={row.title}
+        className={cn('w-full max-w-md', phone && 'h-11')}
+        buttonClass={phone ? 'size-11' : undefined}
+        onSave={onRename}
+        onClose={(refocus) => {
+          renaming.current = false
+          setEditing(false)
+          if (refocus) requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }))
         }}
-        onKeyDown={(event) => {
-          if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
-          event.preventDefault()
-          event.stopPropagation()
-          setDraft(null)
-        }}
-      >
-        <Input ref={field} aria-label="Session name" dir={textDirection(draft)} value={draft} onChange={(event) => setDraft(event.target.value)} className="flex-1" />
-        <IconButton label="Cancel rename" icon={X} look="plain" size={phone ? 44 : 36} onClick={() => setDraft(null)} />
-        <IconButton type="submit" label="Save name" icon={Check} look="plain" size={phone ? 44 : 36} disabled={!name} />
-      </form>
+      />
     )
   }
 
   const title = row.title.trim() || 'Untitled session'
-  const status = [row.running && 'Working', row.archived && 'Archived'].filter(Boolean).join(' · ')
+  const status = [row.unavailable && 'Unavailable', row.running && 'Working', row.archived && 'Archived', otherProfile(row) && `Profile: ${otherProfile(row)}`].filter(Boolean).join(' · ')
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -153,18 +147,21 @@ function SessionTitle({ row, phone, onRename, onPin, onArchive }: SessionTitlePr
           type="button"
           aria-label={`Session actions for ${title}`}
           aria-description={status || undefined}
-          title={title}
+          title={otherProfile(row) ? `${title} · ${otherProfile(row)}` : title}
           onKeyDown={(event) => {
             if (event.key === 'F2') {
               event.preventDefault()
-              setDraft(row.title)
+              rename()
             }
           }}
           className={cn('group/title flex min-w-0 cursor-pointer items-center gap-2 rounded-[10px] outline-none hover:bg-ink/5 focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-expanded:bg-ink/5 motion-safe:transition-colors', phone ? 'h-11 px-2' : 'h-9 px-2.5')}
         >
-          <span dir={textDirection(title)} className={cn('min-w-0 truncate leading-6 font-medium', phone ? 'text-[17px]' : 'text-[15px]')}>{title}</span>
-          {row.running && <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-online" />}
-          {row.archived && <span aria-hidden="true" className="shrink-0 text-[13px] text-secondary-ink">Archived</span>}
+          <span className="flex min-w-0 flex-col items-start">
+            <span dir={textDirection(title)} className={cn('max-w-full truncate font-medium', phone ? 'text-[17px]' : 'text-[15px]', otherProfile(row) ? 'leading-5' : 'leading-6')}>{title}</span>
+            {otherProfile(row) && <bdi className="max-w-full truncate text-[12px] leading-4 text-secondary-ink">{otherProfile(row)}</bdi>}
+          </span>
+          {row.running && !row.unavailable && <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-online" />}
+          {(row.unavailable || row.archived) && <span aria-hidden="true" className="shrink-0 text-[13px] text-secondary-ink">{row.unavailable ? 'Unavailable' : 'Archived'}</span>}
           <ChevronDown aria-hidden="true" className="size-3.5 shrink-0 text-secondary-ink/70 group-hover/title:text-ink" />
         </button>
       </DropdownMenuTrigger>
@@ -172,19 +169,11 @@ function SessionTitle({ row, phone, onRename, onPin, onArchive }: SessionTitlePr
         align="start"
         onCloseAutoFocus={(event) => {
           // The inline editor has already claimed focus when Rename closes this menu.
-          if (field.current) event.preventDefault()
+          if (renaming.current) event.preventDefault()
         }}
       >
-        <DropdownMenuItem onSelect={() => setDraft(row.title)}><Pencil /> Rename</DropdownMenuItem>
-        {!row.archived && (
-          <DropdownMenuItem onSelect={() => onPin(!row.pinned)}>
-            {row.pinned ? <PinOff /> : <Pin />}{row.pinned ? 'Unpin' : 'Pin'}
-          </DropdownMenuItem>
-        )}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={onArchive}>
-          {row.archived ? <ArchiveRestore /> : <Archive />}{row.archived ? 'Restore' : 'Archive'}
-        </DropdownMenuItem>
+        {gateway && <DropdownMenuEntries entries={[{ kind: 'item', label: 'Tools and profile', icon: Wrench, onSelect: () => showSessionTools(shell, gateway, sessionContact(row.id)) }]} />}
+        <DropdownMenuEntries entries={sessionMenu(row, { rename, pin: onPin, archive: onArchive })} />
       </DropdownMenuContent>
     </DropdownMenu>
   )

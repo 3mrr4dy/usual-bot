@@ -360,7 +360,12 @@ export class ChatThread extends Observable {
   /** Finds or creates the Bot's Bot Chat, loads its history and attaches to its events. Safe to call repeatedly. */
   open(knownId?: string): void {
     // A retry in a regular session must never fall back to looking up the profile's Bot Chat.
-    this.openChat(this.contactId.startsWith('session:') ? (this.storedSessionId ?? this.contactId.slice('session:'.length)) : knownId ?? null)
+    if (this.contactId.startsWith('session:')) {
+      const id = this.storedSessionId ?? this.context.regularSessionId?.() ?? knownId
+      if (id) this.openChat(id)
+      return
+    }
+    this.openChat(knownId ?? null)
   }
 
   /** Forgets the live session after the socket drops; what's shown stays. The next `open` catches up. */

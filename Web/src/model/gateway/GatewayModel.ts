@@ -340,7 +340,7 @@ export class GatewayModel extends Observable {
 
   /** Opens the chat on screen from what the last roster said, before this link reads it again. */
   attachVisibleChat() {
-    const visible = this.contacts.find((contact) => contact.id === this.visibleContactId)
+    const visible = this.visibleContactId ? this.sessionContacts.get(this.visibleContactId) ?? this.contacts.find((contact) => contact.id === this.visibleContactId) : null
     if (visible?.kind === 'agent' && visible.chatId) this.openThread(visible)
   }
 

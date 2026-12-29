@@ -2,6 +2,9 @@ import 'fake-indexeddb/auto'
 import { afterEach, expect, it, vi } from 'vitest'
 import { contactPath, parseRoute } from '@/features/shell/routes'
 import { regularSessions, sessionContact, workspaceOf } from '@/model/chat/workspace'
+import { readSessionTools, toolSummary } from '@/model/chat/sessionTools'
+import { makeContact } from '@/model/contact'
+import { followProfileChanges } from '@/model/gateway/roster'
 import { GatewayModel } from '@/model/gateway/GatewayModel'
 import { FakeLink, fakeHTTP, fakeSharedStore } from '../model/fakes'
 
@@ -104,4 +107,72 @@ it('leaves an offline workspace retryable without creating a local chat', async 
   expect(space.error).toContain('Reconnect')
   expect(space.rows).toEqual([])
   expect(link.sent).toHaveLength(0)
+})
+
+it('keeps a visible session, draft and live handle across roster updates and reconnects only to it', async () => {
+  const { link, model, space } = setup()
+  link.answers['session.list'] = () => ({ sessions: [{ source: 'tui', id: 'stable' }] })
+  link.answers['session.resume'] = () => ({ session_id: 'handle', stored_session_id: 'stable' })
+  await space.refresh()
+  space.attach('stable')
+  const key = sessionContact('stable')
+  model.setVisibleContact(key)
+  const thread = model.thread(key)
+  await vi.waitFor(() => expect(thread.canSend).toBe(true))
+  model.drafts.setText(key, 'مسودة التجديدات')
+  link.answers['session.list'] = () => ({ sessions: [] })
+  for (let i = 0; i < 3; i++) {
+    followProfileChanges(model, [])
+    await space.refresh()
+    expect(space.rows[0]).toMatchObject({ id: 'stable', draft: true })
+    expect(model.existingThread(key)).toBe(thread)
+    expect(model.visibleContactId).toBe(key)
+    expect(model.drafts.text(key)).toBe('مسودة التجديدات')
+    expect(thread.sessionId).toBe('handle')
+  }
+  thread.detach()
+  model.attachVisibleChat()
+  await vi.waitFor(() => expect(thread.canSend).toBe(true))
+  expect(link.sent.filter(call => call.method === 'session.resume').map(call => call.params))
+    .toEqual(Array(2).fill({ session_id: 'stable', profile: 'default' }))
+})
+
+it('isolates matching stored IDs, tools, drafts and new sessions by profile even if a list request fails', async () => {
+  const { link, model, space } = setup()
+  model.contacts = [makeContact({ id: 'renewals', name: 'التجديدات' })]
+  link.answers['session.list'] = () => ({ sessions: [{ id: 'shared', source: 'tui' }] })
+  link.answers['session.resume'] = ({ profile }) => ({ session_id: 'live-' + String(profile), stored_session_id: 'shared' })
+  await space.refresh()
+  expect(space.rows.map(row => row.id)).toEqual(['shared', '@renewals:shared'])
+  const key = sessionContact('@renewals:shared')
+  space.attach('@renewals:shared')
+  await vi.waitFor(() => expect(model.thread(key).canSend).toBe(true))
+  expect(link.sent).toContainEqual({ method: 'session.resume', params: { session_id: 'shared', profile: 'renewals' } })
+  model.drafts.setText(key, 'دومين')
+  expect(model.drafts.text(sessionContact('shared'))).toBe('')
+  link.answers['session.info'] = () => ({ enabled_toolsets: ['catalog'], tools: { other: ['tool_search'] } })
+  expect(await readSessionTools(model, key)).toMatchObject({ groups: ['catalog'], loaded: ['tool_search'] })
+  expect(link.sent.at(-1)).toEqual({ method: 'session.info', params: { session_id: 'live-renewals', profile: 'renewals' } })
+  link.answers['session.list'] = ({ profile }) => {
+    if (profile === 'renewals') throw new Error('offline')
+    return { sessions: [] }
+  }
+  await space.refresh()
+  expect(space.rows.map(row => row.id)).toEqual(['@renewals:shared'])
+  expect(space.error).toContain('التجديدات')
+  space.chooseProfile('renewals')
+  link.answers['session.create'] = () => ({ session_id: 'active', stored_session_id: 'second' })
+  expect(await space.create()).toBe('@renewals:second')
+  expect(link.sent).toContainEqual({ method: 'session.create', params: { profile: 'renewals', source: 'tui', hidden: false, follow_profile_config: true } })
+})
+
+it('does not expose raw launch parameters or describe disabled tools as available', () => {
+  const result = toolSummary({ info: {
+    enabled_toolsets: ['catalog', 'files', 'catalog'], launch_request: { secret: 'private' },
+    tool_availability: { unavailable_toolsets: ['files'], disabled_tools: ['store'] },
+    tools: { other: ['store', 'search'] }
+  } })
+  expect(result).toMatchObject({ groups: ['catalog'], loaded: ['search'], unavailable: ['files'] })
+  expect(JSON.stringify(result)).not.toContain('private')
+  expect(() => toolSummary({})).toThrow()
 })

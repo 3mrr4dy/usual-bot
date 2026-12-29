@@ -19,6 +19,8 @@ export interface ThreadContext {
   link(): Link | null
   /** The Bot's profile name. */
   profile(): string
+  /** Set only for a regular session verified against the current gateway. */
+  regularSessionId?(): string | undefined
   /** You've just seen this chat's replies so far, so the gateway can hear of it (`ReadSync.markRead`). */
   wasRead(): void
   /** An open finished, either way, so another chat can start opening. */

@@ -829,6 +829,12 @@ recommendation → prevention and status. Once fixed, keep only the trap and how
 
 ## New Chat on the web
 
+- Regular sessions and Bot chats share the thread map. A regular session never has
+  its own profile row. Keep its key out of Bot removal and rename detection or the next
+  roster refresh can close a live conversation and erase its draft. On reconnect,
+  resume its stored id on its original profile. The sidebar key can include a profile
+  prefix and will not work as a gateway session id.
+
 - **On the web, New Chat keeps a reply quote from the earlier chat** above the message box: drafts
   are kept per Bot, which the new chat shares, so its first message can quote words the new chat
   doesn't show.
