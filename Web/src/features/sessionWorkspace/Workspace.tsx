@@ -32,8 +32,17 @@ export function ModeSwitch({ gateway, rail = false, active = false, phone = fals
   const navigate = useNavigate()
   const location = useLocation()
   const choose = (sessions: boolean) => {
-    if (sessions === active) return
     const base = gatewayPath(gateway.id)
+    // React can still be presenting the previous mode after the router has
+    // changed the URL. A quick second click must win over that pending switch.
+    if (sessions === active) {
+      const current = window.location.pathname
+      const switchingBack = active
+        ? current === base || current.startsWith(base + '/c/') || current.startsWith(base + '/r/')
+        : current === base + '/sessions' || current.startsWith(base + '/sessions/')
+      if (switchingBack) navigate(location.pathname + location.search, { replace: true, state: location.state })
+      return
+    }
     if (sessions) {
       const from = location.pathname.startsWith(base + '/') ? location.pathname + location.search : base
       navigate(path(gateway, phone ? null : workspaceOf(gateway).last), { state: { bots: from } })
