@@ -214,6 +214,7 @@
                     .labelStyle(.iconOnly)
                     .menuStyle(.button)
                     .buttonStyle(SidebarBarButton(size: fit.button))
+                    .accessibilityElement(children: .contain)
                     .fixedSize()
             }
             .frame(width: fit.width, height: 36)

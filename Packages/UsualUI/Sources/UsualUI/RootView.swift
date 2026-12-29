@@ -751,7 +751,9 @@ struct ContactsSplitView<Footer: View>: View {
                         SidebarBar(showsSessions: sessions == nil ? nil : $sessionsSide, fit: barFit) {
                             HStack(spacing: 0) {
                                 if barFit.showsToggle {
-                                    sidebarToggle.systemTip("Collapse Sidebar", shortcut: .sidebar)
+                                    sidebarToggle
+                                        .accessibilityLabel(Text("Collapse Sidebar"))
+                                        .systemTip("Collapse Sidebar", shortcut: .sidebar)
                                 }
                                 if barFit.showsSearch { searchButton }
                                 if barFit.showsNew { newButton }
@@ -941,6 +943,7 @@ struct ContactsSplitView<Footer: View>: View {
 
         private var searchButton: some View {
             Button("Search", systemImage: "magnifyingglass") { showsPalette = true }
+                .accessibilityLabel(Text("Search"))
                 .systemTip("Search", shortcut: .search)
         }
 
@@ -1307,6 +1310,7 @@ struct ContactsSplitView<Footer: View>: View {
             }
             .menuIndicator(.hidden)
             .clickable()
+            .accessibilityLabel(Text("New Bot or Room"))
             .systemTip("New Bot or Room")
         } else if createRoom != nil {
             Button {
@@ -1314,6 +1318,7 @@ struct ContactsSplitView<Footer: View>: View {
             } label: {
                 Label("New Room", systemImage: "plus")
             }
+            .accessibilityLabel(Text("New Room"))
             .systemTip("New Room", shortcut: .newRoom)
         }
     }
