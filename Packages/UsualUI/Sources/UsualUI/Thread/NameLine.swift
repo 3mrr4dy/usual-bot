@@ -6,10 +6,10 @@ import SwiftUI
 /// 1. the link's state ("Connecting…", "No network"), since a reply offline or reconnecting isn't
 ///    moving;
 /// 2. a running reply, "Working" or "Typing" (`WorkingRow.words`), which is what is happening now
-///    and has Stop in the box;
+///    and has Stop in the box. iPhone only: on the Mac the conversation says it, where the reply
+///    will be (`BotLiveRow`, `SessionProgressLine`);
 /// 3. in the Simple view, the commands the Bot left running, which Stop doesn't touch;
-/// 4. at rest (`nil`): "Online" for a Bot; a room says how many Bots it has on the Mac and nothing
-///    on iPhone (`NamePill.idleWords`).
+/// 4. at rest (`nil`): on iPhone "Online" for a Bot (`NamePill.idleWords`); on the Mac nothing.
 ///
 /// The Simple view had a bar above the message box for the background work, which took room for
 /// something you can rarely act on; Stop is on the Bot's profile (`RunningSection`), which the

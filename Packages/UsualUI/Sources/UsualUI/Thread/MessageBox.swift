@@ -12,7 +12,8 @@ import SwiftUI
 /// iPhone a chat's box opens up while you type: the text gets its own row, and its buttons a row
 /// below it. Text that wraps keeps that layout with the keys down too. On iPhone and on the Mac
 /// the mic stays beside Send with text in the box, as in Grok's app. A call starts from the Bot's
-/// profile on the Mac. The chat's model, thinking and context are in the agent's profile.
+/// profile on the Mac. The Mac's box is one row until its text wraps, then the text gets a row of
+/// its own above the buttons.
 struct MessageBox: View {
     /// The chat or room this box writes to. The Mac shows the next one in the same pane, and the
     /// box goes with it.
@@ -42,6 +43,15 @@ struct MessageBox: View {
     var inCall = false
     /// The call, as a tray in the box's own glass above its row (`CallTray`).
     var tray: CallTray? = nil
+    #if os(macOS)
+        /// Chats only: the chat's model, before the mic. Not while you dictate or record.
+        var model: ComposerModelButton? = nil
+        /// New Session only: which Bot it's with, after `+`. The box is then open from the start,
+        /// the text on a row of its own.
+        var sessionBot: SessionBotButton? = nil
+        /// Chats only: the chat's side questions, before its model. Not while you dictate or record.
+        var sideQuestions: SideQuestionsButton? = nil
+    #endif
     /// Chats: the Bot whose speech-to-text hears gateway dictation. Rooms leave it `nil`: the
     /// gateway's own profile, whatever the routing.
     var transcriptionProfile: String?
@@ -126,10 +136,6 @@ struct MessageBox: View {
         /// motion: opening on focus alone grew the box, then the keyboard pushed it up after.
         @State private var open = false
     #endif
-    /// Mac: the conversation whose text has wrapped, so it gets the box's whole width until the box
-    /// empties. Staying open stops the wider field from unwrapping it and the box closing again.
-    @State private var wrapped: Contact.ID?
-    private var hasWrapped: Bool { wrapped == conversation }
     #if os(macOS)
         /// The call tray's height, which the pointer's hold reaches over as it comes and goes.
         @State private var trayHeight: CGFloat = 0
@@ -141,13 +147,6 @@ struct MessageBox: View {
         @State private var boxView = ViewProbe.Box()
         @Environment(\.composerStack) private var composerStack
     #endif
-    /// Mac: the draft had wrapped before this take, so the box stays open after it.
-    @State private var wrappedBeforeTake = false
-    /// Mac: the conversation a take just ended in, whose draft's lines in the one row decide the
-    /// layout (`expandsAbove`), in the same pass: not the take's words, which may have wrapped.
-    @State private var afterTake: Contact.ID?
-    /// Mac: the conversation whose field measures taller than one line (`wrapIfTall`).
-    @State private var tallIn: Contact.ID?
     /// The larger editor is open: same draft, same caret, same attachments.
     @State private var editorOpen = false
     /// The field's laid-out height, so a wrapped line counts toward the expand icon.
@@ -171,36 +170,26 @@ struct MessageBox: View {
         private static let fontSize: CGFloat = 18
         private static let fieldPadding: CGFloat = 6
     #else
-        private static let macButtonSize: CGFloat = 34
+        private static let macButtonSize: CGFloat = 28
         /// Grows with the window's zoom, as the header's buttons do.
         private var buttonSize: CGFloat { Theme.zoomed(Self.macButtonSize, for: dynamicTypeSize) }
-        /// Two rows at rest: the text, then `+` and the corner button.
         private static let inset: CGFloat = 8
         private static let fontSize: CGFloat = 15
         private static let fieldPadding: CGFloat = 4
-        private static let restHeight: CGFloat = 88
-        private static let textLeading: CGFloat = 16
-        private static let buttonBottom: CGFloat = 10
     #endif
-    /// Round ends on one line on iPhone; the Mac chat's box is radius 24.
-    private var cornerRadius: CGFloat {
-        #if os(macOS)
-            Theme.zoomed(24, for: dynamicTypeSize)
-        #else
-            buttonSize / 2 + inset
-        #endif
-    }
+    /// Round ends on one line.
+    private var cornerRadius: CGFloat { buttonSize / 2 + inset }
     private var inset: CGFloat { Theme.zoomed(Self.inset, for: dynamicTypeSize) }
 
     /// The text gets the box's whole width and the buttons move to a row below it: on iPhone
     /// while you dictate, so the words show above the bars, and while you type in a chat; on the
-    /// Mac always, so the box is two rows at rest. On iPhone a chat's wrapped text also expands
-    /// it, in the layout itself (`expandsAbove`).
+    /// Mac while something fills the buttons' row. Wrapped text also expands it, in the layout
+    /// itself (`expandsAbove`).
     private var expanded: Bool {
         #if os(iOS)
             dictation.isActive || voiceNotes.isRecording || open && opensForTyping
         #else
-            true
+            sessionBot != nil || voiceNotes.isRecording || dictationBar && dictation.isActive
         #endif
     }
 
@@ -305,23 +294,54 @@ struct MessageBox: View {
     #endif
 
     /// iPhone chats: a draft that wraps beside the buttons keeps the text's own row with the keys
-    /// down too, so a tap in or out of the box doesn't re-wrap it or change the box's height. Mac:
-    /// after a take (`afterTake`). Not for an empty box, whose placeholder can wrap at large text.
+    /// down too, so a tap in or out of the box doesn't re-wrap it or change the box's height. The
+    /// Mac's box does the same in chats and rooms; one line is 26 pt tall there. Not for an
+    /// empty box, whose placeholder can wrap at large text.
     private var expandsAbove: CGFloat? {
         #if os(iOS)
             opensForTyping && !text.isEmpty ? oneLineAndAHalf : nil
         #else
-            afterTake == conversation && !text.isEmpty ? Theme.zoomed(32, for: dynamicTypeSize) : nil
+            text.isEmpty ? nil : Theme.zoomed(32, for: dynamicTypeSize)
         #endif
     }
 
     /// The text's leading room: its own when expanded, else beside `+` or ✕, or from the box's edge.
-    #if os(macOS)
-        private static let expandedLeading: CGFloat = 0
-    #else
-        private static let expandedLeading: CGFloat = 8
-    #endif
+    private static let expandedLeading: CGFloat = 8
     private var fieldLeading: CGFloat { expanded ? Self.expandedLeading : (attaching == nil && !lineDraws ? 12 : 0) }
+
+    /// New Session's box has more air: over the text, and between it and the buttons.
+    private var textTop: CGFloat {
+        #if os(macOS)
+            sessionBot != nil ? Theme.zoomed(4, for: dynamicTypeSize) : 0
+        #else
+            0
+        #endif
+    }
+    private var rowSpacing: CGFloat {
+        #if os(macOS)
+            sessionBot != nil ? Theme.zoomed(12, for: dynamicTypeSize) : 4
+        #else
+            4
+        #endif
+    }
+
+    private var largeText: Bool {
+        #if os(iOS)
+            dynamicTypeSize.isAccessibilitySize
+        #else
+            false
+        #endif
+    }
+
+    /// The text's least room in the one row: a take's status and the model's name give way to it.
+    private var minTextWidth: CGFloat? {
+        #if os(macOS)
+            lineDraws || model != nil || sideQuestions != nil
+                ? Theme.zoomed(DictationStatus.fieldRoom, for: dynamicTypeSize) : nil
+        #else
+            nil
+        #endif
+    }
 
     var body: some View {
         // One container: the menus above the box, the box and its glass buttons are drawn together.
@@ -361,14 +381,6 @@ struct MessageBox: View {
                     attaching?.attachments.append(contentsOf: intake.attachments)
                     attaching?.notice = intake.notice
                     if let notice = intake.notice { AccessibilityNotification.Announcement(notice.text).post() }
-                }
-                .onChange(of: text) {
-                    if text.isEmpty {
-                        wrapped = nil
-                        afterTake = nil
-                    } else {
-                        wrapIfTall()
-                    }
                 }
                 .dictateKey(
                     enabled: takesTyping && !inCall && !voiceNotes.isRecording, isListening: dictation.isListening,
@@ -502,16 +514,6 @@ struct MessageBox: View {
                     // Nothing heard, a failure, or a send that put the keys away: the hold's keys
                     // come back in the same update the bar goes, so the box doesn't jump.
                     if !active { restoreKeyboardAfterHold() }
-                #endif
-                #if os(macOS)
-                    // A take's words that wrapped don't keep the box open after it: the draft's own
-                    // lines decide, measured again in the one row.
-                    if active {
-                        wrappedBeforeTake = hasWrapped
-                    } else if !wrappedBeforeTake {
-                        wrapped = nil
-                        afterTake = conversation
-                    }
                 #endif
             }
             // Stop on the bar: the words are in. The typing box takes its height with the keys
@@ -669,12 +671,14 @@ struct MessageBox: View {
                     }
                     attachmentNote
                 }
-                // At accessibility text sizes the text always gets the whole width.
+                // At accessibility text sizes the text always gets the whole width. The Mac's room
+                // grows less than its zoom, so there wrapping decides.
                 ComposerLayout(
-                    expanded: expanded || dynamicTypeSize.isAccessibilitySize, expandsAbove: expandsAbove,
+                    expanded: expanded || largeText, expandsAbove: expandsAbove,
                     wrappedIndent: Self.expandedLeading - fieldLeading,
+                    rowSpacing: rowSpacing,
                     fillSpacing: barDraws ? DictationBar.fillSpacing : nil,
-                    minTextWidth: lineDraws ? Theme.zoomed(DictationStatus.fieldRoom, for: dynamicTypeSize) : nil
+                    minTextWidth: minTextWidth
                 ) {
                     if let attaching, !voiceNotes.isRecording {
                         // `+` stays under ✕, unseen: a menu put back plays its own appearing.
@@ -744,8 +748,17 @@ struct MessageBox: View {
                             .transition(.identity)
                         }
                     }
+                    .padding(.top, textTop)
                     // Words first for VoiceOver, then ✕, your voice, Stop and Send.
                     .accessibilitySortPriority(showsTakeRow ? 2 : 0)
+                    #if os(macOS)
+                        // A take or a voice note needs the row.
+                        if let sessionBot, !dictation.isActive, !voiceNotes.isRecording {
+                            sessionBot
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .layoutValue(key: ComposerLayout.RoleKey.self, value: .fill)
+                        }
+                    #endif
                     buttons
                         .modifier(DictationBar.Slot(row: rowKey))
                         .layoutValue(key: ComposerLayout.RoleKey.self, value: .trailing)
@@ -769,15 +782,7 @@ struct MessageBox: View {
                     }
                 }
             }
-            #if os(macOS)
-                .padding(.leading, Theme.zoomed(Self.textLeading, for: dynamicTypeSize))
-                .padding(.trailing, Theme.zoomed(Self.textLeading, for: dynamicTypeSize))
-                .padding(.top, inset)
-                .padding(.bottom, Theme.zoomed(Self.buttonBottom, for: dynamicTypeSize))
-                .zoomedFrame(minHeight: Self.restHeight)
-            #else
-                .padding(inset)
-            #endif
+            .padding(inset)
             #if os(iOS)
                 // Anywhere in the box that isn't a button opens the keyboard, not just the line of
                 // text: the field's padding and the box's edge took no taps. Buttons and chips
@@ -809,10 +814,19 @@ struct MessageBox: View {
                 }
             }
             #if os(macOS)
-                .background(Theme.surface, in: RoundedRectangle(cornerRadius: cornerRadius))
+                .background {
+                    RoundedRectangle(cornerRadius: cornerRadius)
+                    .fill(Theme.surface)
+                    .shadow(color: .black.opacity(0.06), radius: 6, y: 2)
+                }
                 .overlay {
                     RoundedRectangle(cornerRadius: cornerRadius)
                     .strokeBorder(Theme.boxEdge, lineWidth: 1)
+                    // The box you type in has a slightly firmer edge.
+                    .overlay {
+                        RoundedRectangle(cornerRadius: cornerRadius)
+                        .strokeBorder(Theme.ink.opacity(focused ? 0.12 : 0), lineWidth: 1)
+                    }
                     .allowsHitTesting(false)
                 }
             #else
@@ -1146,7 +1160,7 @@ struct MessageBox: View {
             .padding(.leading, fieldLeading)
             #if os(macOS)
                 // Clear of the scroll knob, and as far from the box's edge as the leading side.
-                .padding(.trailing, expanded ? 8 : 0)
+                .padding(.trailing, 8)
             #endif
             #if os(iOS)
                 .padding(.trailing, expandShows ? DraftExpandButton.extraTrailing : 0)
@@ -1156,37 +1170,12 @@ struct MessageBox: View {
                 fieldHeight = $0; MotionWatch.box($0)
             }
             #if os(macOS)
-                // One line of text is 26 pt tall here at actual size. Measured afresh for each
-                // conversation: going from one wrapped draft to another changes nothing here.
-                .background {
-                    let oneLine = Theme.zoomed(32, for: dynamicTypeSize)
-                    Color.clear
-                    .onGeometryChange(for: Bool.self) {
-                        $0.size.height > oneLine
-                    } action: { isTall in
-                        tallIn = isTall ? conversation : nil
-                        wrapIfTall()
-                    }
-                    .id(conversation)
-                }
                 .fieldScrollKnob()
                 .inlinePredictions()
             #else
                 .phoneFieldScrollIndicator()
             #endif
     }
-
-    #if os(macOS)
-        /// Expands the box once its text takes more than a line, checked on each change of either
-        /// the field's height or the text, as they come in either order: a paste, a drop or the
-        /// Mac's own dictation grows the field before its text reaches `text`, and a draft the app
-        /// puts in changes `text` before the field grows. Before layout settles the placeholder can
-        /// measure taller, so an empty box doesn't count. It only ever sets `wrapped`, and only
-        /// emptying the box clears it, so the wider field unwrapping the text can't close it again.
-        private func wrapIfTall() {
-            if tallIn == conversation, !text.isEmpty { wrapped = conversation }
-        }
-    #endif
 
     /// The mic, then Stop or Send (iPhone: the call button while the box is empty). The mic
     /// stays with text or files in the box: dictating adds to what's there. A call holds the
@@ -1203,6 +1192,10 @@ struct MessageBox: View {
                         cornerMic
                     }
                 } else {
+                    #if os(macOS)
+                        if let sideQuestions, !dictation.isActive { sideQuestions.id(conversation) }
+                        if let model, !dictation.isActive { model.id(conversation) }
+                    #endif
                     cornerMic
                 }
                 sendButton

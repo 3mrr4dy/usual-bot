@@ -322,23 +322,14 @@ open it with ⌥⌘E while the box has focus, or from File › Open in Editor. T
 box if you close the editor. Send in the editor sends as the box does, and queues while a reply
 runs. Past eight lines the box scrolls, with a thin indicator so you can see where you are.
 
-A reply shows whole once the Bot has written it, with "Typing" under the Bot's name meanwhile, and has
-Markdown, code blocks you can copy, tables, diagrams and maths (below). In the Advanced view, while
-the Bot uses tools, one line such as "Forge edited a file and ran a command" sums them up; click it
-to see each step. The Simple view leaves out those lines, to-do lists, helpers and the approvals you
-answered: messages, Bots talking to each other and routines' results stay. While a Bot works, the line under its name at the top of
-the chat says **Working**, and **Typing** once its reply is coming in; at rest it says **Online**. The Advanced view's lines say what each
-step was.
+On Mac, a Bot shows a small bubble with its picture while it works. The bubble
+shows the current action, such as reading or typing. When the reply is ready,
+you see the whole answer. Select the small tool icons beside it to see the steps.
+Sessions show the answer as it arrives.
 
-Once a reply has run a minute, that line also says for how long, in whole minutes, such as
-"Working · 2m" or "Working · 1h 5m". In a room, each
-Bot's "is replying…" line says the same, where the gateway says when its turn began. When the reply
-is done, a quiet line under it says how many steps (tool calls) it took and how long, such as
-"6 steps · 46s". Click it to see each step with its own time, and each stretch of thinking. Replies
-that took under 5 seconds don't get one. Finished times come from what this device saw the reply do,
-so a reply that was already running when you opened the chat, or that ran while the app was away
-from the gateway, has none; its working line still says how long it has been going. The times are kept with the chat on this device; your other devices only have
-the ones they saw. Only the Advanced view shows these lines.
+On iPhone, the status appears under the Bot's name. In Advanced view, open a
+summary of tool activity for details. In a room, each Bot has its own status.
+Replies can include Markdown, copyable code, tables, diagrams and maths.
 
 A date such as "Yesterday 12:27 PM" sits above the first message and again after a new day starts
 or an hour passes; older messages show their date, such as "Fri, Dec 18, 6:51 PM". Hover a message
@@ -353,7 +344,7 @@ share one strip: the most important bar shows, and **+N** beside it shows the re
 own buttons and ✕. First comes something waiting on you (the Bot asking you to its computer, an
 answered side question), then the connection note, running work (the queue, `/bg`
 tasks, the goal, and in the Advanced view background commands) and last the notices (a plan limit, what you allowed in this
-chat). The Mac shows them stacked. Opening a fold near the bottom of a chat scrolls it into sight.
+chat). On the Mac, active work shares one card. Less urgent notices use small buttons above it. Select background tasks to read the full list. Opening a fold near the bottom of a chat scrolls it into sight.
 
 A plan limit's notice says when the subscription a chat runs on is at 90% of a limit or past it.
 In a chat it has **Switch Model**, and a click or tap on its words does the same: both open the
@@ -361,7 +352,7 @@ chat's models, as a failed reply's **Switch Model** does. It's left out while th
 connected. While a used-up limit's Bot is replying on a fallback model, the notice says so in place
 of when it can reply again. A room's notice has none, since its Bots don't share one model.
 
-On the Mac, a chat with messages you haven't read opens at the first of them, with the **NEW** line
+On the Mac, a chat with messages you haven't read opens at the first of them, with the **New messages** line
 near the top, so a long reply reads from its start. When everything new fits on the screen, or
 there's nothing new, it opens at its newest message, as it always does on iPhone. It follows new
 replies while you’re at the end.
@@ -751,7 +742,12 @@ back to that Bot, so it writes to it rather than to you.
 
 Use the two icons in the sidebar header to switch between Bots and Sessions.
 **New Session** opens a draft. The first send starts the session on the
-selected profile. Use the Bot menu to check the profile before sending.
+selected profile. Use the Bot menu in the message box to choose that profile.
+Recent sessions appear beneath the box. Search session names, previews and Bot names
+from the sidebar. Right-click a row to pin, rename or archive it. Archived sessions
+can be restored from **Archived**. These changes stay on this Mac for this gateway.
+The last session reopens when the gateway lists it, unless you have started a new draft.
+Select the model in an open session's header to view context and thinking options.
 
 In Sessions, **Worked for** appears above the answer when the app saw the
 whole turn and it lasted at least five seconds. Click to see the steps.
@@ -888,7 +884,9 @@ at the end: a Bot can't restart the Hermes it runs on.
 ## Side questions and background tasks
 
 - **`/btw <question>`** asks about the conversation without interrupting the Bot. The answer
-  appears in a card above the message box; close it when you're done. It isn't added to the chat.
+  stays out of the main chat. On the Mac, select the speech bubble in the message
+  box to view the answer, copy it or dismiss a question. A dot marks new answers
+  and errors. On iPhone the card appears above the box.
 - **`/bg <task>`** (or `/background`) has the Bot do the task separately, in the background, while
   you keep chatting. A bar above the message box shows what's running; when a task finishes, its
   result joins the chat and you get a notification if the app isn't in front. If you quit the app

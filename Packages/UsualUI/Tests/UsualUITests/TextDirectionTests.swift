@@ -1,5 +1,6 @@
 #if os(macOS)
     import AppKit
+    import SwiftUI
     import Testing
 
     @testable import UsualUI
@@ -26,8 +27,14 @@
             ("مرحبا Hello", NSWritingDirection.rightToLeft), ("Hello مرحبا", .leftToRight),
             ("12. שלום", .rightToLeft), ("123 🙂", .natural), ("", .natural),
             ("\u{2066}docs.example.com\u{2069} مرحبا", .rightToLeft),
+            // As the web's (`bidi.test.ts`).
+            ("🟢 ١٢٣!", .natural), ("Harkbook سجّل التجديد بنجاح", .rightToLeft), ("API الجديد شغال", .rightToLeft),
+            ("@coder راجع ~/file.ts", .rightToLeft), ("/retry", .leftToRight), ("~/project/file.ts", .leftToRight),
+            ("https://example.com مرحبا", .rightToLeft), ("Done. تم تعديل الملف", .rightToLeft),
+            ("Build finished — بالعربي", .leftToRight),
+            ("OpenAI (the company) أطلقت اليوم نموذجا جديدا للمطورين.", .rightToLeft),
         ])
-        func theFirstStrongLetterDecides(_ text: String, _ direction: NSWritingDirection) {
+        func mostOfItsWordsDecide(_ text: String, _ direction: NSWritingDirection) {
             #expect(TextDirection.of(text) == direction)
         }
 
@@ -51,6 +58,27 @@
             }
             let short = view(.reply(MarkdownBlock.parse("مرحبا"), size: 15))
             #expect(short.frame.width < 60)
+        }
+
+        /// A plain reply's: a short answer starts at the column's right edge, as a long one does.
+        @Test func aShortRightToLeftReplyFillsTheColumn() throws {
+            func width(_ markdown: String, fills: Bool = true) -> CGFloat {
+                let words = MessageText(content: .reply(MarkdownBlock.parse(markdown), size: 15))
+                    .environment(\.replyFillsColumn, fills)
+                return NSHostingController(rootView: words).sizeThatFits(in: CGSize(width: 600, height: 1000)).width
+            }
+            #expect(width("مرحبا") == 600)
+            #expect(width("Hermes هو الأفضل") == 600)
+            #expect(width("Hello") < 100)
+            // In a bubble it's as wide as its words.
+            #expect(width("مرحبا", fills: false) < 100)
+        }
+
+        @Test func aCommandDoesNotTurnAnArabicSentence() throws {
+            let reply = view(.reply(MarkdownBlock.parse("`yarn run test now` جاهز\n\n123"), size: 15))
+            #expect(try style(reply, at: "جاهز").baseWritingDirection == .rightToLeft)
+            // A number alone stays with the paragraph before it.
+            #expect(try style(reply, at: "123").baseWritingDirection == .rightToLeft)
         }
 
         @Test func codeStaysLeftToRight() throws {

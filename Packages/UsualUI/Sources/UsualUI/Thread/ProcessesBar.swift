@@ -16,14 +16,13 @@ struct ProcessesBar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button(action: toggle) { line }
-                .buttonStyle(.plain)
+                .statusWordsButton()
                 .accessibilityElement(children: .ignore)
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction(.default, toggle)
                 .accessibilityLabel(Text(BackgroundProcess.summary(processes) ?? ""))
                 .accessibilityValue(Text(isOpen ? "Details shown" : "Details hidden"))
                 .accessibilityHint(Text("Shows or hides each command's output"))
-                .zoomedFrame(minHeight: 34)
             if isOpen {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(processes) { process in
@@ -33,17 +32,13 @@ struct ProcessesBar: View {
                             namesCommand: processes.count > 1 || process.command != process.title)
                     }
                 }
+                .padding(.leading, 14)
+                .padding(.trailing, 8)
                 .padding(.bottom, 8)
             }
         }
-        .padding(.leading, 14)
-        .padding(.trailing, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        #if os(macOS)
-            .composerOverBox()
-        #else
-            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
-        #endif
+        .statusSurface()
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Background commands"))
         // The last one ending closes it, so the next one starts closed.
@@ -56,7 +51,11 @@ struct ProcessesBar: View {
 
     private var line: some View {
         HStack(spacing: 8) {
-            PulsingDot().zoomedFrame(width: 16)
+            if thread.isAttached {
+                PulsingDot().zoomedFrame(width: 16)
+            } else {
+                StripMark(systemImage: "terminal")
+            }
             if let process = processes.first, processes.count == 1 {
                 Text(process.title)
                     .scaledFont(size: 12.5, design: .monospaced)
@@ -66,21 +65,17 @@ struct ProcessesBar: View {
                     .layoutPriority(-1)
                 RunTime(since: process.startedAt)
             } else {
-                Text(BackgroundProcess.summary(processes) ?? "")
-                    .scaledFont(size: 12.5)
-                    .foregroundStyle(Theme.ink)
-                    .lineLimit(1)
+                StatusWords(
+                    lead: BackgroundProcess.summary(processes) ?? "",
+                    detail: isOpen ? nil : processes.map(\.title).joined(separator: " · "))
             }
             Spacer(minLength: 0)
             if !thread.isAttached {
-                Text("Offline").scaledFont(size: 12).foregroundStyle(Theme.secondaryInk).fixedSize()
+                Text("Offline").scaledFont(size: StatusLook.note).foregroundStyle(Theme.secondaryInk).fixedSize()
             }
-            Image(systemName: "chevron.up")
-                .zoomedFont(size: 9, weight: .bold)
-                .foregroundStyle(.tertiary)
-                .rotationEffect(.degrees(isOpen ? 180 : 0))
+            StatusChevron(isOpen: isOpen)
         }
-        .contentShape(Rectangle())
+        .statusWords()
     }
 }
 
@@ -118,8 +113,7 @@ private struct ProcessRow: View {
                     ProgressView().controlSize(.small)
                 } else {
                     Button("Stop") { thread.stopProcess(process.id) }
-                        .buttonStyle(.clickable(.borderless))
-                        .scaledFont(size: 12, weight: .semibold)
+                        .statusAction()
                         .fixedSize()
                         .disabled(!thread.isAttached)
                         .tip(thread.isAttached ? "" : String(localized: "Reconnect to stop it"), hint: false)

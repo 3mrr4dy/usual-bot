@@ -2,9 +2,9 @@ import HermesKit
 
 #if os(macOS)
     /// What the Mac's hover bar shows for a message, left to right, and what its "…" menu holds.
-    /// Under a reply, Copy and Read Aloud are icons of their own and leave the menu (December
-    /// 2026, the developer's call); beside your bubble the bar is as it was. The right-click menu
-    /// keeps everything.
+    /// Under a session's reply, Copy and Read Aloud are icons of their own and leave the menu
+    /// (December 2026, the developer's call); beside a bubble, yours or a Bot's, they're in the menu,
+    /// which is `isMine` here. The right-click menu keeps everything.
     enum MessageBarItems {
         enum Icon: Hashable { case react, reply, copy, readAloud, more }
         enum MenuItem: Hashable { case copy, copyLink, readAloud, markUnread, pin, unpin, edit, tryAgain, undo }

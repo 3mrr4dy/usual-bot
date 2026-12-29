@@ -132,10 +132,11 @@ struct SectionHeader<Actions: View>: View {
     }
 }
 
-/// Types a section's name in place of its heading, in the heading's type and place. Esc on the
+/// Types a section's or a session's name in place of its heading or row, in the heading's type. Esc on the
 /// Mac or Cancel on iPhone keeps the old name, and so does leaving it empty; any other way of
 /// leaving saves.
 struct SectionNameField: View {
+    let prompt: LocalizedStringKey
     let commit: (String) -> Void
     let cancel: () -> Void
 
@@ -144,7 +145,11 @@ struct SectionNameField: View {
     @State private var isFinished = false
     @FocusState private var isFocused: Bool
 
-    init(name: String, commit: @escaping (String) -> Void, cancel: @escaping () -> Void) {
+    init(
+        name: String, prompt: LocalizedStringKey = "Section name", commit: @escaping (String) -> Void,
+        cancel: @escaping () -> Void
+    ) {
+        self.prompt = prompt
         self.commit = commit
         self.cancel = cancel
         _draft = State(initialValue: name)
@@ -165,7 +170,7 @@ struct SectionNameField: View {
     }
 
     private var field: some View {
-        TextField("Section name", text: $draft, selection: $selection)
+        TextField(prompt, text: $draft, selection: $selection)
             .textFieldStyle(.plain)
             .textInputTint()
             .scaledFont(size: Self.titleSize, weight: Self.titleWeight)

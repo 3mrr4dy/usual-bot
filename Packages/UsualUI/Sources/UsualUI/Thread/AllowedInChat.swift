@@ -3,14 +3,36 @@ import SwiftUI
 /// A strip above the message box after “Allow in this chat”: what you allowed, so a wider allow
 /// isn't forgotten once its card has gone. Clicking it opens What You've Allowed. There's no Turn
 /// off: Hermes has no call to take a session approval back (it ends when the chat is compressed or
-/// the gateway restarts), so ✕ only hides the line, and that list can bring it back.
+/// the gateway restarts), so ✕ only hides the line, and that list can bring it back. On the Mac it's
+/// a chip, with what you allowed in its tooltip.
 struct AllowedInChat: View {
     let commands: [String]
     let hide: () -> Void
     /// Opens What You've Allowed; `nil` where there's no sheet to open.
     var open: (() -> Void)? = nil
 
-    var body: some View {
+    #if os(macOS)
+        var body: some View {
+            HStack(spacing: 0) {
+                Button {
+                    open?()
+                } label: {
+                    StatusChipLabel(systemImage: "checkmark.shield", title: "Allowed", count: commands.count)
+                }
+                .buttonStyle(DesktopChipStyle())
+                .desktopFocusRing(in: Capsule())
+                .allowsHitTesting(open != nil)
+                .tip(text, hint: false)
+                .accessibilityLabel(Text(verbatim: text))
+                .accessibilityHint(Text("Lasts until the gateway restarts or the chat is summarised."))
+                hideButton
+            }
+        }
+    #else
+        var body: some View { bar }
+    #endif
+
+    private var bar: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             if let open {
                 Button(action: open) { line }
@@ -20,28 +42,27 @@ struct AllowedInChat: View {
                 line.accessibilityHint(Text("Lasts until the gateway restarts or the chat is summarised."))
             }
             Spacer(minLength: 0)
-            Button(action: hide) {
-                Image(systemName: "xmark")
-                    .zoomedFont(size: 10, weight: .semibold)
-                    .zoomedFrame(width: 22, height: 22)
-                    .contentShape(Rectangle())
-                    .touchTarget(width: 22, height: 22)
-            }
-            .buttonStyle(.clickable(.borderless))
-            .foregroundStyle(.secondary)
-            .macTip("Hide", hint: false)
-            .accessibilityLabel(Text("Hide"))
-            .accessibilityHint(Text("Hides this. What you allowed stays allowed."))
+            hideButton
         }
         .padding(.leading, 14)
         .padding(.trailing, 8)
         .padding(.vertical, 9)
         .frame(maxWidth: .infinity, alignment: .leading)
-        #if os(macOS)
-            .composerOverBox()
-        #else
-            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        #endif
+        .statusSurface()
+    }
+
+    private var hideButton: some View {
+        Button(action: hide) {
+            Image(systemName: "xmark")
+                .zoomedFont(size: 10, weight: .semibold)
+                .zoomedFrame(width: 22, height: 22)
+                .contentShape(Rectangle())
+                .touchTarget(width: 22, height: 22)
+        }
+        .statusIcon()
+        .macTip("Hide", hint: false)
+        .accessibilityLabel(Text("Hide"))
+        .accessibilityHint(Text("Hides this. What you allowed stays allowed."))
     }
 
     private var line: some View {

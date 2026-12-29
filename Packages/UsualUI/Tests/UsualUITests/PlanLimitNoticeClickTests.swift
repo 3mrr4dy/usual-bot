@@ -35,7 +35,7 @@
 
         /// The notice in a window of its own, at its own height, with its dismissals in `store`.
         private func host(_ notice: PlanLimitNotice, store: UserDefaults) -> (NSWindow, NSView, CGFloat) {
-            let view = notice.defaultAppStorage(store).frame(width: Self.width)
+            let view = notice.defaultAppStorage(store).frame(width: Self.width, alignment: .trailing)
             let height = NSHostingView(rootView: view).fittingSize.height
             let window = NSWindow(
                 contentRect: NSRect(x: -10_000, y: -10_000, width: Self.width, height: height),
@@ -70,7 +70,8 @@
         /// a few points into Switch Model.
         private static let switchModelX = width - 8 - 22 - 8 - 6
         private static let closeX = width - 8 - 11
-        private static let textX: CGFloat = 60
+        /// In a warning's pill, which is only as wide as its words, and in a used-up limit's strip.
+        private static let textX: CGFloat = 200
 
         @Test func theWarningsTextAndButtonOpenTheListAndItsCrossOnlyHidesIt() throws {
             let warning = try warning(92)

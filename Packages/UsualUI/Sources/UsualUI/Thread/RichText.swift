@@ -59,13 +59,17 @@
             // As wide as the widest marker, so "10." lines up with "9.".
             let column = max(
                 14, markers.map { ceil(($0 as NSString).size(withAttributes: [.font: font(size)]).width) }.max() ?? 0)
+            var direction = NSWritingDirection.natural
             for (index, block) in blocks.enumerated() {
                 let paragraph = NSMutableParagraphStyle()
-                paragraph.lineSpacing = Theme.messageLineSpacing
+                // A block of only numbers or emoji stays with the one before it.
+                if let own = Self.words(of: block).map({ TextDirection.of($0) }), own != .natural { direction = own }
+                paragraph.baseWritingDirection = direction
+                paragraph.lineSpacing = lineSpacing(direction)
                 // TextKit leaves the line spacing under a paragraph's last line too.
                 paragraph.paragraphSpacing =
                     index == blocks.count - 1
-                    ? 0 : spacing(after: block, before: blocks[index + 1]) - Theme.messageLineSpacing
+                    ? 0 : spacing(after: block, before: blocks[index + 1]) - paragraph.lineSpacing
                 let piece: NSMutableAttributedString
                 switch block {
                 case .paragraph(let text):
@@ -73,7 +77,7 @@
                 case .heading(let level, let text):
                     piece = runs(
                         text, size: size + (level == 1 ? 5 : level == 2 ? 2 : 0), weight: .semibold, color: ink)
-                    if index > 0 { paragraph.paragraphSpacingBefore = 4 }
+                    if index > 0 { paragraph.paragraphSpacingBefore = 8 }
                 case .listItem(let marker, let depth, let text):
                     // "⇥•⇥words": the marker right-aligned in its column, wrapped lines under the words.
                     let indent = CGFloat(depth) * 18
@@ -94,7 +98,6 @@
                 default:
                     continue
                 }
-                paragraph.baseWritingDirection = TextDirection.of(piece.string)
                 if case .listItem = block, paragraph.baseWritingDirection == .rightToLeft {
                     // Stops are measured from the right, but "left" and "right" stay the screen's:
                     // swapped, the marker still ends at its column and the words start at theirs.
@@ -116,10 +119,26 @@
             return result
         }
 
-        /// A list's items sit closer than paragraphs, so the list reads as one thing.
+        /// The words of a block this draws, which say how it reads.
+        private static func words(of block: MarkdownBlock) -> AttributedString? {
+            switch block {
+            case .paragraph(let text), .heading(_, let text), .listItem(_, _, let text), .quote(let text): text
+            default: nil
+            }
+        }
+
+        /// Arabic's marks reach above and below its letters, so its lines need a little more room.
+        private static func lineSpacing(_ direction: NSWritingDirection) -> CGFloat {
+            Theme.messageLineSpacing + (direction == .rightToLeft ? 2 : 0)
+        }
+
+        /// A list's items sit closer than paragraphs, so the list reads as one thing, and a heading
+        /// is nearer to what it heads than to what's above it.
         private static func spacing(after block: MarkdownBlock, before next: MarkdownBlock) -> CGFloat {
             if case .listItem = block, case .listItem = next {
                 Theme.messageItemSpacing
+            } else if case .heading = block {
+                Theme.messageItemSpacing + 1
             } else {
                 Theme.messageBlockSpacing
             }
@@ -153,7 +172,7 @@
                 }
             let result = runs(text, size: size, weight: isHeader ? .semibold : .regular, color: ink, inCell: true)
             // Its sentences read their own way; the column keeps its alignment.
-            paragraph.baseWritingDirection = TextDirection.of(result.string)
+            paragraph.baseWritingDirection = TextDirection.of(text)
             // A cell that starts with a link's icon: its wrapped lines start under the label.
             if alignment == .leading, paragraph.baseWritingDirection != .rightToLeft, result.length > 0,
                 let icon = (result.attribute(.attachment, at: 0, effectiveRange: nil) as? NSTextAttachment)?
@@ -213,8 +232,8 @@
                     font = font.withArabic()
                 }
                 var attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
-                // Code keeps its columns.
-                if chip == nil { attributes[.kern] = Theme.messageTracking }
+                // Code keeps its columns, and Arabic's letters stay joined.
+                if chip == nil, !TextDirection.hasRightToLeft(words) { attributes[.kern] = Theme.messageTracking }
                 if let chip {
                     attributes[.backgroundColor] = chip
                     // "--flag" keeps its dashes in front in a right-to-left paragraph.

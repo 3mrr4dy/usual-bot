@@ -177,7 +177,15 @@
         /// non-zero does), then a reply as it streams.
         func playDemoReply() {
             if playDemoAskHermesReply() { return }
-            let chunks = Demo.demoReplyChunks(for: profile)
+            // Mirror the user's language for the local Arabic demo, including mixed-direction text.
+            let chunks: [String]
+            if let last = state.items.last, case .user(let message) = last.content,
+                message.unicodeScalars.contains(where: { (0x0621...0x064A).contains($0.value) })
+            {
+                chunks = ["راجعت الملاحظات. ", "كان فيه تأخير في البحث، ", "وبعد التعديل الاختبارين نجحوا."]
+            } else {
+                chunks = Demo.demoReplyChunks(for: profile)
+            }
             func todos(_ read: String, _ check: String) -> JSONValue {
                 let list: JSONValue = [
                     ["id": "read", "content": "Read the notes", "status": .string(read)],

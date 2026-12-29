@@ -7,6 +7,8 @@ import SwiftUI
 /// usable: Hermes's numbers can be minutes old, and a fallback model may still answer.
 /// In a chat with a model to switch, Switch Model at its end, and its text, open the model list
 /// (`switching`), hung from the button; a room's has neither, its Bots having no one model.
+/// On the Mac a warning is a pill as wide as its few words, as on the web, with the whole sentence
+/// in its tooltip and for VoiceOver. A used-up limit keeps the strip and the sentence.
 struct PlanLimitNotice: View {
     /// The chat whose model list the notice opens, and whether it's open.
     struct Switching {
@@ -22,19 +24,32 @@ struct PlanLimitNotice: View {
     var switching: Switching? = nil
     @AppStorage(PlanLimitNotice.dismissedKey) private var dismissed = ""
 
+    /// The Mac's pill, for a warning.
+    private var hugs: Bool {
+        #if os(macOS)
+            !warning.limit.isUsedUp
+        #else
+            false
+        #endif
+    }
+
     var body: some View {
         if !isDismissed {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+            HStack(alignment: hugs ? .center : .firstTextBaseline, spacing: 8) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Image(systemName: warning.limit.isUsedUp ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
                         .zoomedFont(size: 12)
                         .foregroundStyle(warning.limit.isUsedUp ? Theme.danger : Theme.needsYouInk)
                         .accessibilityHidden(true)
-                    Text(text)
-                        .scaledFont(size: 12.5)
-                        .foregroundStyle(Theme.ink)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
+                    if hugs {
+                        summary
+                    } else {
+                        Text(text)
+                            .scaledFont(size: 12.5)
+                            .foregroundStyle(Theme.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                    }
                 }
                 // A click on the words opens the list too. VoiceOver reads them as text,
                 // with Switch Model as the button after.
@@ -61,8 +76,7 @@ struct PlanLimitNotice: View {
                             .contentShape(Rectangle())
                             .touchTarget(width: 22, height: 22)
                     }
-                    .buttonStyle(.clickable(.borderless))
-                    .foregroundStyle(.secondary)
+                    .statusIcon()
                     .macTip("Hide", hint: false)
                     .accessibilityLabel(Text("Hide this warning"))
                 }
@@ -71,15 +85,28 @@ struct PlanLimitNotice: View {
             // 8 beside the ✕, whose 22 pt frame pads its glyph; Switch Model's words end where the
             // icon starts, 14 from the edge. Without either, the text's room stays as it was.
             .padding(.trailing, warning.limit.isUsedUp && switching != nil ? 14 : 8)
-            .padding(.vertical, 9)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            #if os(macOS)
-                .composerOverBox()
-            #else
-                .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            #endif
+            .padding(.vertical, hugs ? 0 : 9)
+            .zoomedFrame(minHeight: hugs ? 38 : nil)
+            .frame(maxWidth: hugs ? nil : .infinity, alignment: .leading)
+            .statusSurface(radius: hugs ? 19 : StatusLook.radius)
             .accessibilityElement(children: .contain)
         }
+    }
+
+    /// "Anthropic 91% used": the percent as the sentence rounds it.
+    private var summary: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(verbatim: warning.provider).fontWeight(.medium).foregroundStyle(Theme.ink)
+            Text("\(min(99, Int(warning.limit.usedPercent)))% used")
+                .monospacedDigit()
+                .foregroundStyle(Theme.secondaryInk)
+                .layoutPriority(1)
+        }
+        .scaledFont(size: 13)
+        .lineLimit(1)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: text))
+        .macTip(text, hint: false)
     }
 
     private var isDismissed: Bool { Self.isDismissed(warning, in: dismissed) }

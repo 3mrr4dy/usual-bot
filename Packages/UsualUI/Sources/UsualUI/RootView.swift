@@ -449,7 +449,7 @@ struct ContactsSplitView<Footer: View>: View {
         @Environment(\.linkStatus) private var linkStatus
     #endif
     #if os(macOS)
-        /// The list's width as you left it: from the rail's 78 pt up to 380 pt.
+        /// The list's width as you left it: from the rail's 87 pt up to 380 pt.
         @AppStorage("sidebarWidth") private var listWidth = Double(Self.fullWidth)
         /// The width while you drag the sidebar's edge, and where the drag began.
         @State private var dragWidth: Double?
@@ -723,7 +723,7 @@ struct ContactsSplitView<Footer: View>: View {
     @ViewBuilder private var content: some View {
         #if os(macOS)
             // The Mac lays the sidebar out itself: macOS 26's split view keeps its sidebar at 140 pt
-            // or more and won't let an app set its width, so it can't become the 78 pt rail.
+            // or more and won't let an app set its width, so it can't become the 87 pt rail.
             HStack(spacing: 0) {
                 sidebar(compact: showsRail)
                     .environment(\.chatShortcuts, commandHeld ? ChatOrder.numbered(shownChats.map(\.id)) : [:])
@@ -740,17 +740,27 @@ struct ContactsSplitView<Footer: View>: View {
             .railHoverCards()
             .animation(.smooth(duration: 0.25), value: showsRail)
             .onChange(of: showsRail) { _, rail in FrameMark.untilFrame(rail ? "sidebar.fold" : "sidebar.unfold") }
-            // Search and New ride in the window's toolbar, beside the window buttons; the toolbar
+            // The switch, Search and New ride in the window's toolbar, beside its buttons; the toolbar
             // also gives the title area its height. Anything drawn under it is hidden.
-            .sidebarToolbar(
-                leading: max(0, sidebarWidth - (showsToggleInToolbar ? Self.toolbarGroupWidth : Self.toolbarPairWidth)),
-                mode: sessions != nil && fitsModeSwitch ? $sessionsSide : nil,
-                search: searchButton, newRoom: newButton,
-                toggle: showsToggleInToolbar
-                    ? sidebarToggle.systemTip(showsRail ? "Expand Sidebar" : "Collapse Sidebar", shortcut: .sidebar)
-                    : nil,
-                shown: !showsRail
-            )
+            .toolbar {
+                ToolbarItem(placement: .navigation) {
+                    // In the rail it stays, empty, keeping the title area's height.
+                    if showsRail {
+                        Color.clear.frame(width: 0, height: 1).accessibilityHidden(true)
+                    } else {
+                        SidebarBar(showsSessions: sessions == nil ? nil : $sessionsSide, fit: barFit) {
+                            HStack(spacing: 0) {
+                                if barFit.showsToggle {
+                                    sidebarToggle.systemTip("Collapse Sidebar", shortcut: .sidebar)
+                                }
+                                if barFit.showsSearch { searchButton }
+                                if barFit.showsNew { newButton }
+                            }
+                        }
+                    }
+                }
+                .sharedBackgroundVisibility(.hidden)
+            }
             .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
             // Room for the open panel too: without it, a narrow window's panel pushes the sidebar
             // and the chat off its sides.
@@ -842,8 +852,11 @@ struct ContactsSplitView<Footer: View>: View {
             // The list scrolls under the window buttons and the toolbar, on the chat header's glass,
             // and under the footer, which floats in glass like the chat's message box.
             .safeAreaBar(edge: .top, spacing: 0) {
-                if sessions != nil && (compact || !fitsModeSwitch) {
-                    SidebarModeSwitch(showsSessions: $sessionsSide, compact: compact)
+                // The wide list's is in the toolbar (`SidebarBar`).
+                if sessions != nil, compact {
+                    SidebarModeSwitch(showsSessions: $sessionsSide, compact: true)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 4)
                 }
             }
             .overlay(alignment: .top) { HeaderGlass(ground: Theme.window).frame(height: 0) }
@@ -987,7 +1000,8 @@ struct ContactsSplitView<Footer: View>: View {
         /// Unread filter on, only those it keeps. The rail folds nothing.
         private var shownChats: [Contact] {
             if showsSessions, let sessions {
-                return sessions.sessionRows.compactMap { row in
+                let listed = sessions.sessionSections()
+                return (listed.pinned + listed.recent).compactMap { row in
                     var contact = sessions.sessionContact(for: row.id)
                     contact?.name = row.name
                     return contact
@@ -1014,26 +1028,14 @@ struct ContactsSplitView<Footer: View>: View {
         /// A window too narrow for the list keeps the rail, so a button there would do nothing.
         private var canLeaveRail: Bool { windowRoom.fitsFullList }
 
-        /// The toolbar's row doesn't fit it in the narrowest list.
-        private var fitsModeSwitch: Bool { sidebarWidth >= 258 }
-        private var showsToggleInToolbar: Bool {
-            sidebarWidth >= (sessions != nil && fitsModeSwitch ? 292 : Self.toolbarGroupWidth)
+        private var barFit: SidebarBarFit {
+            SidebarBarFit(sidebar: sidebarWidth, hasSwitch: sessions != nil, showsSessions: showsSessions)
         }
-
-        /// What the window buttons and the toolbar's glass group take from the list's width, with
-        /// and without the sidebar toggle. Measured from screenshots.
-        private static var toolbarGroupWidth: Double { 229 }
-        private static var toolbarPairWidth: Double { 197 }
 
         /// The sidebar's edge: drag it to resize. Let go narrower than a list fits and it settles
         /// on the rail; pull the rail out far enough and it opens to the full list.
         private var resizeEdge: some View {
-            Rectangle()
-                .fill(Color.primary.opacity(0.001))
-                // Inside the list's edge: the list is drawn over the chat (for a side panel's
-                // slide), and the chat keeps its clicks. No wider: the list's scroll knob sits
-                // a few points in from that edge.
-                .zoomedFrame(width: 4)
+            SidebarDivider(isHeld: dragWidth != nil)
                 .pointerStyle(.frameResize(position: .trailing))
                 .gesture(
                     DragGesture(minimumDistance: 1, coordinateSpace: .global)
@@ -1063,13 +1065,13 @@ struct ContactsSplitView<Footer: View>: View {
         }
 
         /// The rail: the window's three buttons with their margins, and room around its avatars.
-        private static var railWidth: Double { SidebarFooter.railWidth }
+        private static var railWidth: Double { DesktopTokens.rail }
         /// Narrower than this, the list's names and previews don't fit.
-        private static var minListWidth: Double { 220 }
-        private static var fullWidth: Double { 280 }
-        private static var maxWidth: Double { 380 }
+        private static var minListWidth: Double { DesktopTokens.sidebarMin }
+        private static var fullWidth: Double { DesktopTokens.sidebar }
+        private static var maxWidth: Double { DesktopTokens.sidebarMax }
         /// The chat keeps at least this much; a narrower window folds the list to the rail.
-        private static var chatMinWidth: Double { 360 }
+        private static var chatMinWidth: Double { DesktopTokens.chatMin }
     #endif
 
     /// The chat, with word of a message search or a link is loading it for.
@@ -1113,8 +1115,12 @@ struct ContactsSplitView<Footer: View>: View {
                 requestedFile: requestedFile, openedRequestedFile: openedRequestedFile)
         } else if let contact = chatContact(selection) {
             #if os(macOS)
-                ProfileSide(profile: { profile(contact, $0) }) { showsProfile, toggle in
-                    chat(contact, toggleProfile: toggle, showsProfile: showsProfile)
+                if let sessions, contact.id == SessionRef.newID, let draft = thread(contact) {
+                    SessionLanding(model: sessions, contact: contact, thread: draft) { selection = $0 }
+                } else {
+                    ProfileSide(profile: { profile(contact, $0) }) { showsProfile, toggle in
+                        chat(contact, toggleProfile: toggle, showsProfile: showsProfile)
+                    }
                 }
             #else
                 let panel = profile(contact) { showsProfile = false }
@@ -1128,11 +1134,15 @@ struct ContactsSplitView<Footer: View>: View {
                     }
             #endif
         } else {
-            ContentUnavailableView(
-                "No chat selected", systemImage: "bubble.left.and.bubble.right",
-                description: Text("Pick one from the list.")
-            )
-            .paneChrome()
+            #if os(macOS)
+                NoChatSelected(isListEmpty: contacts.isEmpty).paneChrome()
+            #else
+                ContentUnavailableView(
+                    "No chat selected", systemImage: "bubble.left.and.bubble.right",
+                    description: Text("Pick one from the list.")
+                )
+                .paneChrome()
+            #endif
         }
     }
 
@@ -1153,16 +1163,12 @@ struct ContactsSplitView<Footer: View>: View {
             in: contact.id, otherPanel: showsProfile, requested: requestedFile,
             openedRequested: openedRequestedFile
         )
-        #if os(macOS)
-            .overlay(alignment: .topTrailing) {
-                if let sessions, contact.id == SessionRef.newID { SessionBotMenu(model: sessions) }
-            }
-        #endif
     }
 
     private func sessionTitle(_ id: Contact.ID) -> String? {
         guard let sessions, SessionRef.isSession(id) else { return nil }
-        return sessions.sessionRows.first { $0.id == id }?.name ?? String(localized: "New Session")
+        let title = sessions.sessionRows.first { $0.id == id }?.name ?? String(localized: "New Session")
+        return TextDirection.keepingNumberSigns(title)
     }
 
     private func show(_ hit: MessageHit) {
@@ -1278,8 +1284,9 @@ struct ContactsSplitView<Footer: View>: View {
     @ViewBuilder private var newButton: some View {
         #if os(macOS)
             if showsSessions {
-                Button("New Session", systemImage: "square.and.pencil") { selection = SessionRef.newID }
-                    .systemTip("New Session")
+                NewSessionButton(room: barFit.newSessionRoom, size: barFit.button) {
+                    selection = SessionRef.newID
+                }
             } else {
                 newBotButton
             }
@@ -1316,36 +1323,6 @@ struct ContactsSplitView<Footer: View>: View {
         return ContactList.members(of: contact, in: byID)
     }
 }
-
-#if os(macOS)
-    extension View {
-        /// Search and New at the list's right edge, level with the window buttons, in the toolbar's
-        /// own glass. A clear item as wide as the list leaves pushes them there; it has no glass of
-        /// its own. In the rail only that item stays, empty, keeping the title area's height.
-        fileprivate func sidebarToolbar(
-            leading: CGFloat, mode: Binding<Bool>?, search: some View, newRoom: some View, toggle: (some View)?, shown: Bool
-        ) -> some View {
-            toolbar {
-                ToolbarItem(placement: .navigation) {
-                    if shown, let mode {
-                        SidebarModeSwitch(showsSessions: mode, compact: false, toolbar: true)
-                            .frame(width: max(62, leading - 8), alignment: .leading)
-                    } else {
-                        Color.clear.frame(width: shown ? leading : 0, height: 1).accessibilityHidden(true)
-                    }
-                }
-                .sharedBackgroundVisibility(.hidden)
-                if shown {
-                    ToolbarItemGroup(placement: .navigation) {
-                        if let toggle { toggle }
-                        search
-                        newRoom
-                    }
-                }
-            }
-        }
-    }
-#endif
 
 #if os(macOS)
     /// A box, so writing it doesn't update the view.

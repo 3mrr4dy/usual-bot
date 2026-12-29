@@ -128,33 +128,29 @@ struct ConnectionNoticeBar: View {
     @Environment(\.linkRetry) private var retry
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        HStack(spacing: 8) {
             Image(systemName: status.hasNetwork ? "wifi.exclamationmark" : "wifi.slash")
                 .zoomedFont(size: 12)
                 .foregroundStyle(Theme.needsYouInk)
                 .accessibilityHidden(true)
             Text(text)
-                .scaledFont(size: 12.5)
+                .scaledFont(size: StatusLook.words)
                 .foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, 9)
             Spacer(minLength: 0)
             if status.hasNetwork, let retry {
                 Button("Retry", action: retry.retry)
-                    .buttonStyle(.clickable(.borderless))
-                    .scaledFont(size: 12.5, weight: .semibold)
+                    .statusAction()
                     .foregroundStyle(Theme.ink)
                     .accessibilityHint(Text("Tries your gateway again now"))
             }
         }
         .padding(.leading, 14)
-        .padding(.trailing, 12)
-        .padding(.vertical, 9)
+        .padding(.trailing, StatusLook.actionInset)
+        .zoomedFrame(minHeight: StatusLook.strip)
         .frame(maxWidth: .infinity, alignment: .leading)
-        #if os(macOS)
-            .composerOverBox()
-        #else
-            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        #endif
+        .statusSurface()
         .accessibilityElement(children: .combine)
     }
 

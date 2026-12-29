@@ -23,12 +23,13 @@ struct UpToWidth: Layout {
     }
 }
 
-/// Whether a reply is drawn in a bubble. The Mac chat is plain text; the ⌥Space panel and iPhone
-/// keep bubbles. iPhone's rule is laid out on the Mac in tests (`tablesMatchBubbles` off).
+/// Whether a reply is drawn in a bubble. On the Mac's pane only a conversation with Bots has them
+/// (`botConversation`), as on the web: a session is plain text. The ⌥Space panel and iPhone always
+/// do. iPhone's rule is laid out on the Mac in tests (`tablesMatchBubbles` off).
 enum ReplyLook {
-    static func drawsBubble(onGlass: Bool, matchesBubbles: Bool) -> Bool {
+    static func drawsBubble(onGlass: Bool, matchesBubbles: Bool, withBots: Bool = false) -> Bool {
         #if os(macOS)
-            onGlass || !matchesBubbles
+            onGlass || !matchesBubbles || withBots
         #else
             true
         #endif
@@ -42,7 +43,7 @@ enum ReplyLook {
 }
 
 /// An agent's message: as wide as its text. Messages in a row share a corner where they meet.
-/// On the Mac chat the words sit on the pane, the column's width.
+/// In a session on the Mac the words sit on the pane, the column's width.
 struct AgentBubble<Content: View>: View {
     var joinsAbove = false
     var joinsBelow = false
@@ -54,24 +55,18 @@ struct AgentBubble<Content: View>: View {
     @ViewBuilder let content: Content
     @Zoomed private var maximum = Theme.bubbleWidth
     @Environment(\.bubblesOnGlass) private var onGlass
-    @Environment(\.tablesMatchBubbles) private var matchesBubbles
+    @Environment(\.drawsReplyBubble) private var drawsBubble
+    @Environment(\.botConversation) private var withBots
 
     var body: some View {
-        if ReplyLook.drawsBubble(onGlass: onGlass, matchesBubbles: matchesBubbles) {
+        if drawsBubble {
             UpToWidth(maximum: maximum) {
                 content
-                    .padding(.horizontal, Theme.bubblePadding)
-                    .padding(.vertical, 9)
+                    .padding(.horizontal, withBots ? BotBubble.padding.width : Theme.bubblePadding)
+                    .padding(.vertical, withBots ? BotBubble.padding.height : 9)
                     // In a reply split around a table, as wide as its widest part.
                     .fillsReplyWidth()
-                    .background(
-                        // On the ⌥Space panel's glass the bubble's grey is the glass's own, so a reply
-                        // read as bare text: a fill there, as the panel's field has.
-                        onGlass ? AnyShapeStyle(.fill.tertiary) : AnyShapeStyle(Theme.bubble),
-                        in: UnevenRoundedRectangle(
-                            topLeadingRadius: joinsAbove ? 6 : 18, bottomLeadingRadius: joinsBelow ? 6 : 18,
-                            bottomTrailingRadius: 18, topTrailingRadius: 18)
-                    )
+                    .background { fill }
                     .background {
                         if let found { FoundHighlight(item: found, cornerRadius: 24, jumpsHere: jumpsHere) }
                     }
@@ -79,12 +74,77 @@ struct AgentBubble<Content: View>: View {
             .padding(.trailing, Theme.agentSideRoom)
         } else {
             content
+                .environment(\.replyFillsColumn, true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fillsReplyWidth()
                 .background {
                     if let found { FoundHighlight(item: found, cornerRadius: 8, jumpsHere: jumpsHere) }
                 }
         }
+    }
+
+    @ViewBuilder private var fill: some View {
+        if withBots {
+            BotBubble(shape: BotBubble.corners(isMine: false, joinsAbove: joinsAbove, joinsBelow: joinsBelow))
+        } else {
+            UnevenRoundedRectangle(
+                topLeadingRadius: joinsAbove ? 6 : 18, bottomLeadingRadius: joinsBelow ? 6 : 18,
+                bottomTrailingRadius: 18, topTrailingRadius: 18
+            )
+            // On the ⌥Space panel's glass the bubble's grey is the glass's own, so a reply
+            // read as bare text: a fill there, as the panel's field has.
+            .fill(onGlass ? AnyShapeStyle(.fill.tertiary) : AnyShapeStyle(Theme.bubble))
+        }
+    }
+}
+
+/// What a message is drawn on in a conversation with Bots on the Mac, as on the web: a fill a little
+/// darker at the foot, and a faint edge. With Increase Contrast, a flat fill and a clear edge.
+struct BotBubble<Shape: InsettableShape>: View {
+    let shape: Shape
+    /// Yours: the Bot's own colour, or the neutral one in a room. `nil` for a Bot's reply.
+    var yours: Color? = nil
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        let plain = contrast == .increased
+        if let yours {
+            shape.fill(yours).overlay {
+                if !plain {
+                    shape.fill(
+                        LinearGradient(
+                            colors: [.clear, .black.opacity(0.05)], startPoint: .top, endPoint: .bottom))
+                }
+            }
+        } else {
+            shape
+                .fill(
+                    LinearGradient(
+                        colors: plain ? [Theme.bubble, Theme.bubble] : [Theme.bubbleTop, Theme.bubbleBottom],
+                        startPoint: .top, endPoint: .bottom)
+                )
+                .overlay { shape.strokeBorder(plain ? Theme.secondaryInk : Theme.bubbleEdge, lineWidth: 1) }
+        }
+    }
+}
+
+extension BotBubble where Shape == UnevenRoundedRectangle {
+    static var padding: CGSize { CGSize(width: 14, height: 8) }
+
+    /// Messages in a row share a nearly square corner on their sender's side.
+    static func corners(isMine: Bool, joinsAbove: Bool, joinsBelow: Bool) -> UnevenRoundedRectangle {
+        #if os(macOS)
+            let full = isMine ? DesktopTokens.radiusBubbleMine : DesktopTokens.radiusBubble
+            let joint = DesktopTokens.radiusBubbleJoined
+        #else
+            let full: CGFloat = 19
+            let joint: CGFloat = 4
+        #endif
+        let top = joinsAbove ? joint : full
+        let bottom = joinsBelow ? joint : full
+        return UnevenRoundedRectangle(
+            topLeadingRadius: isMine ? full : top, bottomLeadingRadius: isMine ? full : bottom,
+            bottomTrailingRadius: isMine ? bottom : full, topTrailingRadius: isMine ? top : full)
     }
 }
 
@@ -96,16 +156,24 @@ extension View {
         modifier(CardSurface())
     }
 
-    /// A card's button: the system's bordered one, prominent for what the card expects you to
-    /// choose. Large on the Mac, where regular is a toolbar's size; on iPhone, large only when
-    /// stacked full width (`fill`), as an action sheet's are.
+    /// A card's button, prominent for what the card expects you to choose. The Mac's are the web's:
+    /// one filled in ink, the others words alone. iPhone's are the system's bordered ones, large
+    /// only when stacked full width (`fill`), as an action sheet's are.
     @ViewBuilder func cardButton(prominent: Bool = false, fill: Bool = false) -> some View {
-        let sized = controlSize(cardButtonSize(fill: fill))
-        if prominent {
-            sized.buttonStyle(.inkProminent)
-        } else {
-            sized.buttonStyle(.clickable(.bordered))
-        }
+        #if os(macOS)
+            if prominent {
+                defaultAnswerButton(fill: fill)
+            } else {
+                buttonStyle(DesktopPillStyle(fill: fill)).desktopFocusRing(in: Capsule())
+            }
+        #else
+            let sized = controlSize(fill ? .large : .regular)
+            if prominent {
+                sized.buttonStyle(.inkProminent)
+            } else {
+                sized.buttonStyle(.clickable(.bordered))
+            }
+        #endif
     }
 
     /// A faint fill under the pointer, on the Mac.
@@ -114,50 +182,35 @@ extension View {
     }
 }
 
-/// A card in a conversation. The Mac chat outlines it at the column's width; iPhone and the
-/// ⌥Space panel keep the filled card.
+/// A card in a conversation: on the Mac a Bot's bubble, as on the web, in Bots and Sessions alike.
+/// iPhone and the ⌥Space panel keep the system's fill.
 private struct CardSurface: ViewModifier {
     @Environment(\.bubblesOnGlass) private var onGlass
-    @Environment(\.tablesMatchBubbles) private var matchesBubbles
+    #if os(macOS)
+        private static let padding: CGFloat = 14
+        private static let radius = DesktopTokens.radiusBubble
+    #else
+        private static let padding: CGFloat = 16
+        private static let radius = Theme.cardRadius
+    #endif
 
     func body(content: Content) -> some View {
-        let outlined = !ReplyLook.drawsBubble(onGlass: onGlass, matchesBubbles: matchesBubbles)
+        let shape = RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
         content
-            .padding(16)
+            .padding(Self.padding)
             // Leading, or a card with short lines floats towards its middle.
-            .modifier(CardWidth(outlined: outlined))
+            .zoomedFrame(maxWidth: Theme.bubbleWidth, alignment: .leading)
             .background {
-                if outlined {
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .strokeBorder(Theme.border, lineWidth: 1)
-                } else {
-                    RoundedRectangle(cornerRadius: 20, style: .continuous).fill(.fill.quaternary)
-                }
+                #if os(macOS)
+                    if onGlass { shape.fill(.fill.quaternary) } else { BotBubble(shape: shape) }
+                #else
+                    shape.fill(.fill.quaternary)
+                #endif
             }
             .padding(.trailing, Theme.agentSideRoom)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .contain)
     }
-}
-
-private struct CardWidth: ViewModifier {
-    let outlined: Bool
-
-    func body(content: Content) -> some View {
-        if outlined {
-            content.frame(maxWidth: .infinity, alignment: .leading)
-        } else {
-            content.zoomedFrame(maxWidth: Theme.bubbleWidth, alignment: .leading)
-        }
-    }
-}
-
-private func cardButtonSize(fill: Bool) -> ControlSize {
-    #if os(iOS)
-        fill ? .large : .regular
-    #else
-        .large
-    #endif
 }
 
 private struct HoverHighlight<Highlight: Shape>: ViewModifier {
@@ -282,4 +335,16 @@ struct WorkingWords: View {
 extension EnvironmentValues {
     /// The conversation sits on glass (the ⌥Space panel) rather than on the chat's pane.
     @Entry var bubblesOnGlass = false
+    /// The reply is plain words on the pane: a right-to-left paragraph starts at the column's right
+    /// edge, however short. In a bubble it's the bubble that is as wide as its words.
+    @Entry var replyFillsColumn = false
+    /// Mac: a conversation with Bots, a chat or a room, whose messages are in bubbles. A session, and
+    /// a result shown on its own, are plain text.
+    @Entry var botConversation = false
+
+    /// Whether replies here are in bubbles (`ReplyLook`).
+    var drawsReplyBubble: Bool {
+        ReplyLook.drawsBubble(
+            onGlass: bubblesOnGlass, matchesBubbles: tablesMatchBubbles, withBots: botConversation)
+    }
 }

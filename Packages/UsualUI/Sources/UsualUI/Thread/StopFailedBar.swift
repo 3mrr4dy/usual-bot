@@ -8,32 +8,28 @@ struct StopFailedBar: View {
 
     var body: some View {
         if let failure = thread.stopFailure {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+            HStack(spacing: 8) {
                 Image(systemName: "exclamationmark.circle.fill")
                     .zoomedFont(size: 12)
-                    .foregroundStyle(Theme.secondaryInk)
+                    .foregroundStyle(Theme.danger)
                     .accessibilityHidden(true)
                 Text("Couldn't stop the reply: \(failure)")
-                    .scaledFont(size: 12.5)
+                    .scaledFont(size: StatusLook.words)
                     .foregroundStyle(Theme.ink)
                     .lineLimit(2)
+                    .padding(.vertical, 9)
                 Spacer(minLength: 0)
                 Button("Retry") { thread.stop() }
-                    .buttonStyle(.clickable(.borderless))
-                    .scaledFont(size: 12.5, weight: .semibold)
+                    .statusAction()
                     .disabled(!thread.canSend)
                     .accessibilityLabel(Text("Retry Stop"))
                     .accessibilityHint(Text("Tries to stop the reply again"))
             }
             .padding(.leading, 14)
-            .padding(.trailing, 10)
-            .padding(.vertical, 9)
+            .padding(.trailing, StatusLook.actionInset)
+            .zoomedFrame(minHeight: StatusLook.strip)
             .frame(maxWidth: .infinity, alignment: .leading)
-            #if os(macOS)
-                .composerOverBox()
-            #else
-                .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            #endif
+            .statusSurface()
             .accessibilityElement(children: .contain)
         }
     }

@@ -69,20 +69,13 @@ struct DateLabel: View {
     }
 }
 
-/// The NEW line above the first reply you hadn't read when you opened the chat or room.
+/// Above the first reply you hadn't read when you opened the chat or room: the NEW line on iPhone,
+/// and a quiet label like a date's on the Mac, as on the web.
 struct NewMessagesLine: View {
     @Environment(\.newLineReport) private var report
 
     var body: some View {
-        HStack(spacing: 12) {
-            rule
-            Text("New")
-                .textCase(.uppercase)
-                .scaledFont(size: 12, weight: .semibold)
-                .tracking(0.6)
-                .foregroundStyle(Theme.newLine)
-            rule
-        }
+        label
         .padding(.top, 8)
         .background {
             // Measured afresh for each load that leaves a line, even where it was before.
@@ -101,9 +94,31 @@ struct NewMessagesLine: View {
         .accessibilityAddTraits(.isHeader)
     }
 
-    private var rule: some View {
-        Rectangle().fill(Theme.newLine.opacity(0.6)).frame(height: 1)
-    }
+    #if os(macOS)
+        private var label: some View {
+            Text("New messages")
+                .scaledFont(size: 12)
+                .foregroundStyle(DesktopTokens.secondaryInk)
+                .frame(maxWidth: .infinity)
+                .padding(.bottom, 4)
+        }
+    #else
+        private var label: some View {
+            HStack(spacing: 12) {
+                rule
+                Text("New")
+                    .textCase(.uppercase)
+                    .scaledFont(size: 12, weight: .semibold)
+                    .tracking(0.6)
+                    .foregroundStyle(Theme.newLine)
+                rule
+            }
+        }
+
+        private var rule: some View {
+            Rectangle().fill(Theme.newLine.opacity(0.6)).frame(height: 1)
+        }
+    #endif
 }
 
 /// iPhone: where the NEW line says it was laid out, in the conversation's content

@@ -438,14 +438,14 @@ struct MarkdownView: View {
                 replyText(styled(text)).environment(\.layoutDirection, layoutDirection)
             }
             .padding(.leading, CGFloat(depth) * 18)
-            .mirrored(TextDirection.isRightToLeft(text))
+            .mirrored(TextDirection.startsRightToLeft(text))
         case .quote(let text):
             replyText(styled(text), ink: Theme.secondaryInk)
                 .environment(\.layoutDirection, layoutDirection)
                 .foregroundStyle(Theme.secondaryInk)
                 .padding(.leading, 12)
                 .overlay(alignment: .leading) { Capsule().fill(Theme.border).frame(width: 3) }
-                .mirrored(TextDirection.isRightToLeft(text))
+                .mirrored(TextDirection.startsRightToLeft(text))
         case .code(let language, let code):
             if language?.lowercased() == "mermaid" {
                 DiagramBlock(source: code)

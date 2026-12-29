@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The messages you wrote while the chat couldn't reach the gateway, at the end of the chat in the
 /// order they'll go. Each says whether it waits, is on its way, or wasn't sent. One that wasn't
-/// has Retry, Edit and Delete under it; one still waiting has Edit and Delete in its menu.
+/// has Retry, Edit and Delete under it, on the Mac on one line with the last two in ⋯; one still waiting has Edit and Delete in its menu.
 struct OutboxBubbles: View {
     let thread: ChatThread
     /// `thread.outbox`, read once by the transcript.
@@ -51,27 +51,31 @@ private struct OutboxBubble: View {
 
     @ViewBuilder private func statusLine(_ status: OutboxStatus?) -> some View {
         if case .notSent(let reason) = status {
-            VStack(alignment: .trailing, spacing: 3) {
-                HStack(spacing: 4) {
-                    Image(systemName: "exclamationmark.circle.fill")
-                        .foregroundStyle(Theme.danger)
-                        .accessibilityHidden(true)
-                    Text("Not sent")
-                        .foregroundStyle(Theme.danger)
-                        .fontWeight(.semibold)
-                    Text(reason)
-                        .foregroundStyle(Theme.secondaryInk)
-                        .lineLimit(2)
+            #if os(macOS)
+                notSentLine(reason)
+            #else
+                VStack(alignment: .trailing, spacing: 3) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "exclamationmark.circle.fill")
+                            .foregroundStyle(Theme.danger)
+                            .accessibilityHidden(true)
+                        Text("Not sent")
+                            .foregroundStyle(Theme.danger)
+                            .fontWeight(.semibold)
+                        Text(reason)
+                            .foregroundStyle(Theme.secondaryInk)
+                            .lineLimit(2)
+                    }
+                    .scaledFont(size: 12)
+                    .multilineTextAlignment(.trailing)
+                    .accessibilityElement(children: .combine)
+                    HStack(spacing: 14) {
+                        action("Retry", hint: "Sends it again, first") { thread.retry(message) }
+                        action("Edit", hint: "Moves it to the message box") { thread.editUnsent(message) }
+                        action("Delete", hint: "Deletes it without sending") { thread.deleteUnsent(message) }
+                    }
                 }
-                .scaledFont(size: 12)
-                .multilineTextAlignment(.trailing)
-                .accessibilityElement(children: .combine)
-                HStack(spacing: 14) {
-                    action("Retry", hint: "Sends it again, first") { thread.retry(message) }
-                    action("Edit", hint: "Moves it to the message box") { thread.editUnsent(message) }
-                    action("Delete", hint: "Deletes it without sending") { thread.deleteUnsent(message) }
-                }
-            }
+            #endif
         } else if status == .heldByStop {
             VStack(alignment: .trailing, spacing: 3) {
                 HStack(spacing: 4) {
@@ -99,6 +103,50 @@ private struct OutboxBubble: View {
             .accessibilityHidden(true)
         }
     }
+
+    #if os(macOS)
+        private func notSentLine(_ reason: String) -> some View {
+            HStack(spacing: 6) {
+                HStack(spacing: 4) {
+                    Image(systemName: "exclamationmark.circle")
+                        .foregroundStyle(Theme.danger)
+                        .accessibilityHidden(true)
+                    Text("Not sent").foregroundStyle(Theme.danger).fixedSize()
+                    Text(verbatim: reason)
+                        .foregroundStyle(Theme.secondaryInk)
+                        .truncationMode(.tail)
+                        .tip(reason, hint: false)
+                }
+                .scaledFont(size: 12)
+                .lineLimit(1)
+                .accessibilityElement(children: .combine)
+                action("Retry", hint: "Sends it again, first") { thread.retry(message) }
+                    .fixedSize()
+                    .padding(.leading, 2)
+                Menu {
+                    // Whole here, where the line cuts a long one.
+                    Section(reason) {
+                        Button("Edit", systemImage: "pencil") { thread.editUnsent(message) }
+                        Button("Delete", systemImage: "trash", role: .destructive) { thread.deleteUnsent(message) }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .scaledFont(size: 12, weight: .medium)
+                        .zoomedFrame(width: 24, height: 24)
+                }
+                .menuStyle(.button)
+                .buttonStyle(.bare)
+                .clickable()
+                .menuIndicator(.hidden)
+                .foregroundStyle(Theme.secondaryInk)
+                .fixedSize()
+                .tip("More")
+                .accessibilityLabel(Text("Unsent message actions"))
+                // The dots, not their frame, end under the bubble's edge.
+                .padding(.trailing, -5)
+            }
+        }
+    #endif
 
     private func isNotSent(_ status: OutboxStatus?) -> Bool {
         if case .notSent = status { return true }

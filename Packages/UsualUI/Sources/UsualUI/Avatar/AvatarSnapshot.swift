@@ -3,9 +3,10 @@ import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// A Bot's avatar as a PNG, drawn as the app draws it (`AgentAvatar`): its picture, its character
-/// or Hermes's mark. For what can't draw it itself: the widgets, which read it from the App Group
-/// folder (`GlanceStore.writePicture`), and the share sheet's suggestions (`SuggestionPictures`).
+/// A Bot's avatar as a PNG, drawn as the app draws it (`AgentAvatar`): its picture, or its glyph on
+/// the Mac and its character or Hermes's mark on iPhone. For what can't draw it itself: the widgets,
+/// which read it from the App Group folder (`GlanceStore.writePicture`), and the share sheet's
+/// suggestions (`SuggestionPictures`).
 public enum AvatarSnapshot {
     /// What the drawing comes from: the same look draws the same picture.
     public struct Look: Equatable, Sendable {
@@ -44,6 +45,9 @@ public enum AvatarSnapshot {
             .environment(\.colorScheme, dark ? .dark : .light)
             // At actual size, whatever the Mac's zoom or the text size.
             .environment(\.dynamicTypeSize, .large)
+        #if os(macOS)
+            .environment(\.drawsStillGlyphs, true)
+        #endif
         let renderer = ImageRenderer(content: view)
         renderer.scale = 3
         guard let image = renderer.cgImage else { return nil }

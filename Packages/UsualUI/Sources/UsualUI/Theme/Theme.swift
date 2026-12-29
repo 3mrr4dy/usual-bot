@@ -10,15 +10,35 @@ import SwiftUI
 /// one behind it.
 public enum Theme {
     /// Window background behind the sidebar and the chat pane.
-    public static let window = Color(light: 0xF5F5F5, dark: 0x101010)
+    #if os(macOS)
+        public static let window = DesktopTokens.window
+    #else
+        public static let window = Color(light: 0xF5F5F5, dark: 0x101010)
+    #endif
     /// The chat pane.
-    public static let pane = Color(light: 0xFFFFFF, dark: 0x141414)
+    #if os(macOS)
+        public static let pane = DesktopTokens.pane
+    #else
+        public static let pane = Color(light: 0xFFFFFF, dark: 0x141414)
+    #endif
     /// The agent's bubbles and the cards in a conversation.
-    static let bubble = Color(light: 0xF0F0F0, dark: 0x202020)
+    #if os(macOS)
+        static let bubble = DesktopTokens.bubble
+    #else
+        static let bubble = Color(light: 0xF0F0F0, dark: 0x202020)
+    #endif
     /// What floats over a conversation: the message box, the name pill and their kin.
-    static let surface = Color(light: 0xFFFFFF, dark: 0x1F1F1F)
+    #if os(macOS)
+        static let surface = DesktopTokens.surface
+    #else
+        static let surface = Color(light: 0xFFFFFF, dark: 0x1F1F1F)
+    #endif
     /// What floats over a message's own words and has to hide them: a step lighter than `bubble`.
-    static let floating = Color(light: 0xFFFFFF, dark: 0x2C2C2C)
+    #if os(macOS)
+        static let floating = DesktopTokens.floating
+    #else
+        static let floating = Color(light: 0xFFFFFF, dark: 0x2C2C2C)
+    #endif
     /// Between a conversation's rows, before what a row adds of its own.
     static let rowSpacing: CGFloat = 12
     /// Chat text: 15 pt on the Mac, and 18 pt with a 24 pt line on iPhone, as in Grok's phone app,
@@ -58,7 +78,13 @@ public enum Theme {
         static let messageBlockSpacing: CGFloat = 10
     #endif
     /// The widest a message or card grows, so lines stay readable in a wide window.
-    static let bubbleWidth: CGFloat = 560
+    #if os(macOS)
+        static let bubbleWidth = DesktopTokens.bubbleMax
+        static let cardRadius = DesktopTokens.radiusCard
+    #else
+        static let bubbleWidth: CGFloat = 560
+        static let cardRadius: CGFloat = 20
+    #endif
     /// On iPhone an agent's messages and cards stop short of the right edge, as in Grok's phone
     /// app, so they read as the agent's side even when long.
     #if os(iOS)
@@ -72,11 +98,15 @@ public enum Theme {
     /// the developer's call): at 960 your bubbles and the box sat far out from the Bot's replies,
     /// which keep `bubbleWidth`. iPad keeps 960, as it was.
     #if os(macOS)
-        static let columnWidth: CGFloat = 768
+        static let columnWidth = DesktopTokens.columnMax
     #else
         static let columnWidth: CGFloat = 960
     #endif
-    public static let border = Color(light: 0xE6E6E6, dark: 0x2E2E2E)
+    #if os(macOS)
+        public static let border = DesktopTokens.border
+    #else
+        public static let border = Color(light: 0xE6E6E6, dark: 0x2E2E2E)
+    #endif
     /// The buttons at the top of a Mac profile, under the pointer.
     static let barHover = Color(light: 0xE4E4E4, dark: 0x3A3A3A)
     /// The Mac message box's edge, a step stronger than `border` so the solid box reads on the pane.
@@ -102,8 +132,16 @@ public enum Theme {
     /// Off-white and a mid grey in dark mode, as measured in Grok's Mac app: pure white on these
     /// near-black surfaces made regular text look bold. The grey still reads at 4.5:1 or more on
     /// every surface here, the glass message box included.
-    public static let ink = Color(light: 0x111111, dark: 0xF0F0F0)
-    public static let secondaryInk = Color(light: 0x5C5C5C, dark: 0x9E9E9E)
+    #if os(macOS)
+        public static let ink = DesktopTokens.ink
+    #else
+        public static let ink = Color(light: 0x111111, dark: 0xF0F0F0)
+    #endif
+    #if os(macOS)
+        public static let secondaryInk = DesktopTokens.secondaryInk
+    #else
+        public static let secondaryInk = Color(light: 0x5C5C5C, dark: 0x9E9E9E)
+    #endif
     /// Quiet text in the call settings panel only. Dark `#B0B0B0` reads at 4.5:1 on the iPhone
     /// sheet's fills, where `secondaryInk`'s `#9E9E9E` does not. The rest of the app keeps
     /// `secondaryInk`.
@@ -127,36 +165,108 @@ public enum Theme {
     /// a button to press (5.0:1 dark, the mockup's; the idle buttons' fill gave 2.9:1).
     static let takeButton = Color(light: 0xCACAD0, dark: 0x666666)
     /// Inline code in a reply: quieter than the words around it, on a faint chip.
-    static let codeInk = Color(light: 0x4D4D4D, dark: 0xA8A8A8)
+    #if os(macOS)
+        static let codeInk = DesktopTokens.codeInk
+    #else
+        static let codeInk = Color(light: 0x4D4D4D, dark: 0xA8A8A8)
+    #endif
     static let codeChip = ink.opacity(0.05)
     /// The selected contact row in the sidebar.
-    public static let selection = Color(light: 0xEBEBEB, dark: 0x2A2A2A)
+    #if os(macOS)
+        public static let selection = DesktopTokens.selection
+    #else
+        public static let selection = Color(light: 0xEBEBEB, dark: 0x2A2A2A)
+    #endif
     /// Primary buttons and unread badges.
     public static let primary = Color(light: 0x111111, dark: 0xFFFFFF)
     public static let primaryInk = Color(light: 0xFFFFFF, dark: 0x111111)
-    /// Your bubbles, in chats and rooms alike. Not the Bot's colour: white on it only reaches 4.5:1,
-    /// and a long message became a bright block that made the dark text around it harder to read.
-    public static let userBubble = Color(light: 0x1C1C1C, dark: 0x3A3A3A)
-    public static let userBubbleInk = Color(light: 0xFFFFFF, dark: 0xFFFFFF)
-    public static let needsYouFill = Color(light: 0xFFF1D6, dark: 0x3A2A0A)
-    public static let needsYouInk = Color(light: 0x8A5300, dark: 0xF5C36B)
+    /// A Bot's bubble on the Mac's pane, top to bottom, and its edge (`BotBubble`).
+    #if os(macOS)
+        static let bubbleTop = DesktopTokens.bubbleTop
+    #else
+        static let bubbleTop = Color(light: 0xF3F3F3, dark: 0x232323)
+    #endif
+    #if os(macOS)
+        static let bubbleBottom = DesktopTokens.bubbleBottom
+    #else
+        static let bubbleBottom = Color(light: 0xEDEDED, dark: 0x1C1C1C)
+    #endif
+    #if os(macOS)
+        static let bubbleEdge = DesktopTokens.bubbleEdge
+    #else
+        static let bubbleEdge = Color(light: 0x000000, dark: 0xFFFFFF, lightOpacity: 0.06, darkOpacity: 0.05)
+    #endif
+    /// Your bubbles in sessions and rooms, which have no one Bot's colour, and on iPhone. In a chat
+    /// with a Bot on the Mac they're in its colour (`Contact.accent`), as on the web.
+    #if os(macOS)
+        public static let userBubble = DesktopTokens.userBubble
+    #else
+        public static let userBubble = Color(light: 0x1C1C1C, dark: 0x3A3A3A)
+    #endif
+    #if os(macOS)
+        public static let userBubbleInk = DesktopTokens.userBubbleInk
+    #else
+        public static let userBubbleInk = Color(light: 0xFFFFFF, dark: 0xFFFFFF)
+    #endif
+    #if os(macOS)
+        public static let needsYouFill = DesktopTokens.needsYouFill
+    #else
+        public static let needsYouFill = Color(light: 0xFFF1D6, dark: 0x3A2A0A)
+    #endif
+    #if os(macOS)
+        public static let needsYouInk = DesktopTokens.needsYouInk
+    #else
+        public static let needsYouInk = Color(light: 0x8A5300, dark: 0xF5C36B)
+    #endif
     /// The dot on the Mac sidebar's Plugins button when the gateway's plugin can be updated: yellow,
     /// as asked, and darker in light mode so it shows on the sidebar's glass.
-    static let updateDot = Color(light: 0xE09B00, dark: 0xF5C36B)
+    #if os(macOS)
+        static let updateDot = DesktopTokens.updateDot
+    #else
+        static let updateDot = Color(light: 0xE09B00, dark: 0xF5C36B)
+    #endif
     /// The NEW line above unread replies: blue, as in Grok, the one colour in a transcript of greys.
-    static let newLine = Color(light: 0x1F5FD6, dark: 0x5B95F5)
+    #if os(macOS)
+        static let newLine = DesktopTokens.newLine
+    #else
+        static let newLine = Color(light: 0x1F5FD6, dark: 0x5B95F5)
+    #endif
     /// The pill counting new messages below, in the NEW line's blue: deep enough in dark mode for
     /// white text at 4.5:1.
-    static let newPill = Color(light: 0x1F5FD6, dark: 0x2F6FE4)
-    public static let danger = Color(light: 0xB42318, dark: 0xF97066)
+    #if os(macOS)
+        static let newPill = DesktopTokens.newPill
+    #else
+        static let newPill = Color(light: 0x1F5FD6, dark: 0x2F6FE4)
+    #endif
+    #if os(macOS)
+        public static let danger = DesktopTokens.danger
+    #else
+        public static let danger = Color(light: 0xB42318, dark: 0xF97066)
+    #endif
     /// Code blocks, which sit on a bubble, and a result's report. A folded line's rows hang off a
     /// rail instead (`FoldedRow`).
-    public static let codeFill = Color(light: 0xFAFAFA, dark: 0x1A1A1A)
-    public static let online = Color(hex: 0x1FA971)
+    #if os(macOS)
+        public static let codeFill = DesktopTokens.codeFill
+    #else
+        public static let codeFill = Color(light: 0xFAFAFA, dark: 0x1A1A1A)
+    #endif
+    #if os(macOS)
+        public static let online = DesktopTokens.online
+    #else
+        public static let online = Color(hex: 0x1FA971)
+    #endif
     /// Behind a message search jumped to: a pale fill text reads on, ringed by `foundBorder`, which
     /// stands out from the pane at 3:1 or more in both appearances.
-    static let foundFill = Color(light: 0xFFF0C2, dark: 0x3D3212)
-    static let foundBorder = Color(light: 0xB87A00, dark: 0xE0B04A)
+    #if os(macOS)
+        static let foundFill = DesktopTokens.foundFill
+    #else
+        static let foundFill = Color(light: 0xFFF0C2, dark: 0x3D3212)
+    #endif
+    #if os(macOS)
+        static let foundBorder = DesktopTokens.foundBorder
+    #else
+        static let foundBorder = Color(light: 0xB87A00, dark: 0xE0B04A)
+    #endif
     /// Find's words in the message shown, as Safari and Notes mark them: a bright yellow, with
     /// `findCurrentInk` on it whatever the bubble's ink (11.6:1 in both appearances).
     static let findCurrent = Color(light: 0xFFC21A, dark: 0xF5C542)
@@ -166,7 +276,11 @@ public enum Theme {
     static let findMatch = Color(light: 0xFFC21A, dark: 0xF5C542, lightOpacity: 0.35, darkOpacity: 0.18)
 
     /// Avatar colours for agents whose profile doesn't set one.
-    static let agentColors: [RGB] = [0x6E7BFF, 0x1FA971, 0xF2A30F, 0xF0565E, 0x8B5CF6, 0x0EA5E9].map(RGB.init)
+    #if os(macOS)
+        static let agentColors: [RGB] = DesktopTokens.agentColors
+    #else
+        static let agentColors: [RGB] = [0x6E7BFF, 0x1FA971, 0xF2A30F, 0xF0565E, 0x8B5CF6, 0x0EA5E9].map(RGB.init)
+    #endif
     public static let agentPalette = agentColors.map(Color.init)
 }
 

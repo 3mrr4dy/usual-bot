@@ -9,6 +9,7 @@
     struct MessageText: View {
         let content: MessageTextContent
         @Environment(\.quoteSelection) private var quoteSelection
+        @Environment(\.replyFillsColumn) private var fillsColumn
         @State private var selection: SelectedWords?
         /// The button's size once it's laid out: its words and their size vary.
         @State private var buttonSize = CGSize(width: 90, height: AddToChatButton.height)
@@ -23,7 +24,7 @@
             let button: CGRect? = anchor.map { AddToChatButton.frame(over: $0, size: buttonSize) }
             MessageTextView(
                 content: content, highlight: foundWords.highlight, quote: quoteAction,
-                button: button, baseline: baseline, states: states
+                button: button, baseline: baseline, states: states, fills: fills
             ) { selection = $0 }
             .modifier(InlineLinkLookup(links: InlineLink.tracked(in: content), states: $states))
             // SwiftUI doesn't ask AppKit's view where its words sit: what lines up with the first
@@ -43,6 +44,11 @@
             }
             // Fades in and out; it doesn't trail the selection as that grows.
             .animation(.easeOut(duration: 0.16), value: selection == nil)
+        }
+
+        /// Only a reply's own words: a table's cells and code keep to theirs.
+        private var fills: Bool {
+            if case .reply = content { fillsColumn } else { false }
         }
 
         private var quoteAction: ((SelectedWords) -> Void)? {
@@ -133,6 +139,8 @@
         let button: CGRect?
         let baseline: FirstBaseline
         let states: [TrackedLink: TrackedLinkStatus]
+        /// With a right-to-left paragraph it's as wide as it can be (`replyFillsColumn`).
+        let fills: Bool
         let selected: (SelectedWords?) -> Void
 
         func makeNSView(context: Context) -> SelectableTextView {
@@ -150,7 +158,12 @@
 
         func sizeThatFits(_ proposal: ProposedViewSize, nsView view: SelectableTextView, context: Context) -> CGSize? {
             view.show(content)
-            let size = view.fittingSize(width: proposal.width)
+            var size = view.fittingSize(width: proposal.width)
+            // The paragraph starts at the view's right edge, which must be the column's: as wide as
+            // its words, a short answer sat at the far left. Asked for its own width, it's its words'.
+            if fills, let width = proposal.width, width.isFinite, view.hasRightToLeft {
+                size.width = max(size.width, width)
+            }
             baseline.offset = view.firstBaselineOffsetFromTop
             return size
         }
@@ -306,6 +319,7 @@
             let isMine = LinkCardPanel.shared.owner === self
             inlineMarks = InlineLinkMarks(tracking: inlineMarks.tracking)
             textStorage.setAttributedString(RichText.string(for: content))
+            hasRightToLeft = findRightToLeft(in: textStorage)
             let after = writtenLinks
             func kept(_ range: NSRange?) -> NSRange? {
                 guard let range, let was = before.first(where: { $0.range == range }),
@@ -404,6 +418,20 @@
                 }
             }
             return mirrored ? widest : used.width
+        }
+
+        /// Whether any of its paragraphs lines up with the right edge.
+        private(set) var hasRightToLeft = false
+
+        private func findRightToLeft(in text: NSAttributedString) -> Bool {
+            var found = false
+            text.enumerateAttribute(.paragraphStyle, in: NSRange(location: 0, length: text.length)) {
+                _, range, stop in
+                guard Self.startsAtRight(text, at: range.location) else { return }
+                found = true
+                stop.pointee = true
+            }
+            return found
         }
 
         /// Whether the paragraph at `index` lines up with the right edge.

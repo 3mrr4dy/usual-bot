@@ -18,8 +18,17 @@ extension AppModel {
                 guard let self else { return false }
                 return threads[id]?.sidebar.isRunning == true || drafts[id].nonBlank != nil
                     || !drafts[outbox: id].isEmpty
-            })
+            },
+            isMarked: { [weak self] in self?.sessionMarks.isMarked($0) == true })
         list.chosenProfile = defaults.string(forKey: Self.sessionProfileKey)
+        list.selected = { [weak self] id in
+            self?.sessionMarks.lastOpen = id == SessionRef.newID ? nil : id
+        }
+        list.canRestore = { [weak self] id in
+            guard let self, !sessionMarks.isArchived(id) else { return false }
+            return drafts[SessionRef.newID].isEmpty && drafts[quotes: SessionRef.newID].isEmpty
+                && threads[SessionRef.newID]?.phase != .loading
+        }
         return list
     }
 
@@ -33,6 +42,9 @@ extension AppModel {
     public var sessionRows: [SessionRow] {
         sessions.rows.map { row in
             var row = row
+            row.isPinned = sessionMarks.isPinned(row.id)
+            row.isArchived = sessionMarks.isArchived(row.id)
+            if let name = sessionMarks.name(row.id) { row.title = name }
             guard let thread = threads[row.id] else { return row }
             if thread.isAttached { row.isRunning = thread.sidebar.isRunning }
             if let line = thread.sidebar.line {
@@ -89,6 +101,7 @@ extension AppModel {
 
     public func chooseSessionBot(_ bot: Contact) {
         let profile = bot.details?.profile ?? bot.id
+        sessions.keepNewSessionOpen()
         sessions.chosenProfile = profile
         defaults.set(profile, forKey: Self.sessionProfileKey)
         threads[SessionRef.newID]?.profile = profile
@@ -115,7 +128,13 @@ extension AppModel {
             draft.state.addNotice(String(localized: "Couldn't start the session: \(Self.describe(error))"))
             return false
         }
-        if files.isEmpty, drafts[SessionRef.newID] == text { drafts[SessionRef.newID] = "" }
+        // What you added while it started goes on in the session's own box.
+        let waiting = drafts[SessionRef.newID]
+        if files.isEmpty, waiting.hasPrefix(text) {
+            drafts[SessionRef.newID] = ""
+            let added = waiting.dropFirst(text.count).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !added.isEmpty { drafts[thread.contactID] = added }
+        }
         draft.replaceTranscript(with: [])
         draft.showNewSession(starting: false)
         // Unless you've gone to another session meanwhile.

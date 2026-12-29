@@ -1,8 +1,9 @@
 import HermesKit
 import SwiftUI
 
-/// An agent's avatar: the picture it was given in the official app, or else its character on a soft
-/// circle in the agent's colour. The main Bot, Hermes, wears the app icon in place of a character.
+/// An agent's avatar: the picture it was given in the official app, or else its glyph on the
+/// Mac, as on the web (`BotGlyph`). iPhone draws its character on a soft circle in the agent's
+/// colour, and the app icon for the main Bot, Hermes.
 /// `size` is at actual size; the Mac's zoom grows it. A working Bot wears a green dot with a ring
 /// growing out of it, one that needs you an amber dot.
 struct AgentAvatar: View {
@@ -10,49 +11,82 @@ struct AgentAvatar: View {
     var size: CGFloat = 44
     /// Off where a badge has the corner, or the row around it already says the Bot is at work.
     var showsStatus = true
+    /// Parts it from the avatar under it, with an edge in the window's colour.
+    var cutOut = false
 
     @Environment(\.botPictures) private var pictures
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
+    private var picture: Image? {
+        pictures?.data(for: contact.botID).flatMap { AvatarArt.picture($0, for: contact.botID) }
+    }
+
     var body: some View {
-        let size = Theme.zoomed(size, for: dynamicTypeSize)
-        let style = AvatarStyle(seed: contact.botID, paletteCount: Theme.agentPalette.count)
-        let tint = contact.tintColor(style: style)
-        ZStack {
-            Circle().fill(Theme.pane)
-            if let picture = pictures?.data(for: contact.botID).flatMap({ AvatarArt.picture($0, for: contact.botID) }) {
+        let shown = Theme.zoomed(size, for: dynamicTypeSize)
+        face(shown)
+            .frame(width: shown, height: shown)
+            .overlay(alignment: .bottomTrailing) {
+                if showsStatus { StatusDot(activity: contact.activity, avatar: shown) }
+            }
+            .accessibilityHidden(true)
+    }
+
+    #if os(macOS)
+        /// Its picture in a circle, or its glyph, a free-standing shape.
+        @ViewBuilder private func face(_ shown: CGFloat) -> some View {
+            if let picture {
                 picture
                     .resizable()
                     .interpolation(.high)
                     .scaledToFill()
-            } else if contact.isMainBot {
-                // The icon's framing (`scripts/make-app-icon.swift`): the drawing 104% wide on
-                // white, 3% right of centre, its bust running 6% off the bottom. The rim, under the
-                // drawing, keeps the white disc round on a white list in light mode.
-                Circle().fill(.white)
-                Circle().strokeBorder(Theme.border)
-                HermesMark()
-                    .scaleEffect(1.04)
-                    .offset(x: 0.03 * size, y: 0.0626 * size)
+                    .frame(width: shown, height: shown)
+                    .background(Theme.pane)
+                    .clipShape(Circle())
+                    // Keeps a dark or pale one from melting into the page.
+                    .overlay(Circle().strokeBorder(Theme.ink.opacity(0.12), lineWidth: 1))
+                    .background { if cutOut { Circle().fill(Theme.window).padding(-2) } }
             } else {
-                Circle().fill(tint.opacity(0.28))
-                if let art = AvatarArt.image(style.character) {
-                    art
-                        .resizable()
-                        .interpolation(.high)
-                        .scaledToFit()
-                        // The art keeps a transparent margin; fill more of the circle with the character.
-                        .scaleEffect(1.15)
-                }
+                BotGlyph(
+                    style: BotGlyphStyle(id: contact.botID, tint: contact.tint, isMain: contact.isMainBot),
+                    size: size, isWorking: contact.activity == .working, cutOut: cutOut)
             }
         }
-        .clipShape(Circle())
-        .frame(width: size, height: size)
-        .overlay(alignment: .bottomTrailing) {
-            if showsStatus { StatusDot(activity: contact.activity, avatar: size) }
+    #else
+        private func face(_ shown: CGFloat) -> some View {
+            let style = AvatarStyle(seed: contact.botID, paletteCount: Theme.agentPalette.count)
+            let tint = contact.tintColor(style: style)
+            return ZStack {
+                Circle().fill(Theme.pane)
+                if let picture {
+                    picture
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFill()
+                } else if contact.isMainBot {
+                    // The icon's framing (`scripts/make-app-icon.swift`): the drawing 104% wide on
+                    // white, 3% right of centre, its bust running 6% off the bottom. The rim, under the
+                    // drawing, keeps the white disc round on a white list in light mode.
+                    Circle().fill(.white)
+                    Circle().strokeBorder(Theme.border)
+                    HermesMark()
+                        .scaleEffect(1.04)
+                        .offset(x: 0.03 * shown, y: 0.0626 * shown)
+                } else {
+                    Circle().fill(tint.opacity(0.28))
+                    if let art = AvatarArt.image(style.character) {
+                        art
+                            .resizable()
+                            .interpolation(.high)
+                            .scaledToFit()
+                            // The art keeps a transparent margin; fill more of the circle with the character.
+                            .scaleEffect(1.15)
+                    }
+                }
+            }
+            .clipShape(Circle())
+            .background { if cutOut { Circle().fill(Theme.window).padding(-2) } }
         }
-        .accessibilityHidden(true)
-    }
+    #endif
 }
 
 /// Green while a Bot works, amber while it needs you, on its avatar's rim at the bottom right. One
@@ -109,8 +143,7 @@ struct RoomAvatar: View {
                     }
             }
             if members.count > 1 {
-                AgentAvatar(contact: members[1].settled, size: memberSize)
-                    .background(Circle().fill(Theme.window).padding(-2))
+                AgentAvatar(contact: members[1].settled, size: memberSize, cutOut: true)
                     .overlay(alignment: .bottomTrailing) { StatusDot(activity: activity, avatar: shown - offset) }
                     .offset(x: offset, y: offset)
             }
@@ -128,7 +161,7 @@ extension Contact.Activity {
 }
 
 extension EnvironmentValues {
-    /// Agents' own pictures from the gateway; without them every agent shows its character.
+    /// Agents' own pictures from the gateway; without them every agent shows its glyph or character.
     @Entry var botPictures: BotPictures?
     /// The agent this conversation is with; `nil` in rooms, which have no one colour or face.
     @Entry var chatContact: Contact?

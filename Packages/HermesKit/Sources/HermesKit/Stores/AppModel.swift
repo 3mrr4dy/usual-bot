@@ -377,6 +377,8 @@ public final class AppModel {
     @ObservationIgnored public let sections: SidebarSections
     /// Chats snoozed on this device.
     @ObservationIgnored public let snoozes: ChatSnoozes
+    /// Sessions pinned, renamed and archived on this device.
+    @ObservationIgnored public let sessionMarks: SessionMarks
     /// What's typed and not sent in each chat and room, on this device only.
     @ObservationIgnored public let drafts: Drafts
     /// What you shared from other apps, waiting for you to choose a chat for it.
@@ -449,6 +451,7 @@ public final class AppModel {
         self.makeSocket = makeSocket
         sections = SidebarSections(defaults: defaults)
         snoozes = ChatSnoozes(defaults: defaults)
+        sessionMarks = SessionMarks(defaults: defaults)
         // An older build kept which routines a Bot pause held, under `botPauses-<gateway>`.
         // Pausing a Bot is gone: drop those keys so a store from that build still loads.
         // Messaging apps are gone too: Deny hid requests under `messaging.denied.<gateway>`.
@@ -633,6 +636,8 @@ public final class AppModel {
         sections.load(for: auth.gateway)
         sections.reconcile(contacts)
         snoozes.load(for: auth.gateway)
+        sessionMarks.load(for: auth.gateway)
+        sessions.restore(sessionMarks.lastOpen)
         phone.load(for: auth.gateway)
         drafts.load(for: auth.gateway)
         // Before the gateway answers, so the muted marks show offline too.

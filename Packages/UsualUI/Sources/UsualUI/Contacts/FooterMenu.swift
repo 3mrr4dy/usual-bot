@@ -2,18 +2,21 @@
     import HermesKit
     import SwiftUI
 
-    /// The capsule's menu, after Grok's account menu: the gateway and its state, Gateways…, then
-    /// Routines and Settings with their shortcuts. Glass, as everything floating is. Switching
-    /// gateways, Add Gateway and Sign Out moved to Settings › Gateway, which Gateways… opens.
+    /// The account's menu, after Grok's: the gateway and its state, Gateways…, then Needs You, the
+    /// Inbox and Routines, then Settings. The rail has no other buttons, so all of it is here.
+    /// Glass, as everything floating is. Switching gateways, Add Gateway and Sign Out moved to
+    /// Settings › Gateway, which Gateways… opens.
     struct FooterMenu: View {
         enum Row: Hashable, Identifiable {
-            case copyCode(String), report, gateways, routines, settings
+            case copyCode(String), report, gateways, needsYou, inbox, routines, settings
 
             var id: String {
                 switch self {
                 case .copyCode: "copy-code"
                 case .report: "report"
                 case .gateways: "gateways"
+                case .needsYou: "needs-you"
+                case .inbox: "inbox"
                 case .routines: "routines"
                 case .settings: "settings"
                 }
@@ -33,20 +36,23 @@
             PopUpPanel {
                 status
                 // Offline: Copy Error Code and Report a Problem, under the state.
-                ForEach(rows.filter { ![.gateways, .routines, .settings].contains($0) }) { button($0) }
+                ForEach(rows.filter { !Self.always.contains($0) }) { button($0) }
                 button(.gateways)
                 PopUpSeparator()
-                button(.routines)
+                ForEach([Row.needsYou, .inbox, .routines]) { button($0) }
                 PopUpSeparator()
                 button(.settings)
             }
         }
 
+        /// The rows it has whatever the connection's state.
+        static let always: [Row] = [.gateways, .needsYou, .inbox, .routines, .settings]
+
         private var name: String { model.activeGateway?.displayName ?? gateway.displayName }
 
         @ViewBuilder private var status: some View {
             // The state beside the name only when both fit whole; otherwise under it, so the name
-            // is never cut while the capsule below shows it whole. Measured, not counted: a
+            // is never cut while the account below shows it whole. Measured, not counted: a
             // character count cut "100.101.102.103:9119" 3 pt short (December 2026).
             ViewThatFits(in: .horizontal) {
                 statusRow(beside: true)
@@ -94,18 +100,27 @@
                 PopUpRowLayout(height: Self.rowHeight) {
                     Image(systemName: symbol)
                 } label: {
-                    HStack(spacing: 6) {
-                        Text(title).foregroundStyle(Theme.ink)
-                        if row == .routines { InboxBadge(count: model.inbox.unreadCount, inline: true) }
-                    }
+                    Text(title).foregroundStyle(Theme.ink)
                 } detail: {
                     if let detail { Text(detail).accessibilityHidden(true) }
                 }
             }
             .accessibilityLabel(Text(title))
-            .accessibilityValue(
-                row == .routines && model.inbox.unreadCount > 0
-                    ? Text("\(model.inbox.unreadCount) unread in the Inbox") : Text(verbatim: ""))
+            .accessibilityValue(Text(verbatim: spokenCount(row)))
+        }
+
+        private func spokenCount(_ row: Row) -> String {
+            switch row {
+            case .needsYou: Self.shown(NeedsYou.count(in: model)) ?? ""
+            case .inbox where model.inbox.unreadCount > 0:
+                String(localized: "\(model.inbox.unreadCount) unread in the Inbox")
+            default: ""
+            }
+        }
+
+        /// A count in the row's quiet grey, or nothing for none.
+        private static func shown(_ count: Int) -> String? {
+            count > 0 ? (count > 99 ? "99+" : "\(count)") : nil
         }
 
         private func words(_ row: Row) -> (String, String, String?) {
@@ -113,6 +128,8 @@
             case .copyCode: (String(localized: "Copy Error Code"), "doc.on.doc", nil)
             case .report: (String(localized: "Report a Problem"), "exclamationmark.bubble", nil)
             case .gateways: (String(localized: "Gateways"), "server.rack", nil)
+            case .needsYou: (String(localized: "Needs You"), "checklist", Self.shown(NeedsYou.count(in: model)))
+            case .inbox: (String(localized: "Inbox"), "tray", Self.shown(model.inbox.unreadCount))
             case .routines: (String(localized: "Routines"), "clock", "⇧⌘R")
             case .settings: (String(localized: "Settings"), "gearshape", "⌘,")
             }

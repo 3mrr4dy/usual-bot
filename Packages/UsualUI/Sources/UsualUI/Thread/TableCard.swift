@@ -59,7 +59,7 @@ struct SplitReply: View {
     var found: Int? = nil
     @Environment(\.detectedText) private var detectedText
     @Environment(\.tablesMatchBubbles) private var matchesBubbles
-    @Environment(\.bubblesOnGlass) private var onGlass
+    @Environment(\.drawsReplyBubble) private var drawsBubble
     private var foundWords = FoundWords()
 
     init(text: String, joinsAbove: Bool = false, joinsBelow: Bool = false, found: Int? = nil) {
@@ -77,10 +77,8 @@ struct SplitReply: View {
         let blocks = MarkdownBlock.blocks(of: text)
         if ReplySegment.hasTable(blocks) {
             split(blocks)
-        } else if PictureRun.isBarePile(blocks),
-            ReplyLook.drawsBubble(onGlass: onGlass, matchesBubbles: matchesBubbles)
-        {
-            // A pile alone has no bubble; the Mac chat already draws none, so it keeps `AgentBubble`.
+        } else if PictureRun.isBarePile(blocks), drawsBubble {
+            // A pile alone has no bubble; a Mac session already draws none, so it keeps `AgentBubble`.
             MarkdownView(text)
         } else {
             AgentBubble(joinsAbove: joinsAbove, joinsBelow: joinsBelow, found: found) { MarkdownView(text) }
@@ -130,7 +128,7 @@ struct SplitReply: View {
     @ViewBuilder private func textPart(
         _ run: [MarkdownBlock], index: Int, last: Int, found: Int?, jumpsHere: Bool
     ) -> some View {
-        if PictureRun.isBarePile(run), ReplyLook.drawsBubble(onGlass: onGlass, matchesBubbles: matchesBubbles) {
+        if PictureRun.isBarePile(run), drawsBubble {
             MarkdownView(blocks: run)
         } else {
             AgentBubble(
@@ -232,6 +230,8 @@ struct TableCard: View {
     @Environment(\.tableViewing) private var viewing
     @Environment(\.bubblesOnGlass) private var onGlass
     @Environment(\.tablesMatchBubbles) private var matchesBubbles
+    @Environment(\.drawsReplyBubble) private var drawsBubble
+    @Environment(\.botConversation) private var withBots
     #if os(iOS)
         @Environment(\.tableHold) private var tableHold
         @State private var holdID = UUID()
@@ -267,9 +267,9 @@ struct TableCard: View {
 
     private var inset: CGFloat { framed ? Theme.bubblePadding : 0 }
 
-    /// Mac chat: a 1 pt outline at the column's width, no fill. Panel and iPhone keep the bubble fill.
+    /// A Mac session: a 1 pt outline at the column's width, no fill. Everywhere else keeps the bubble fill.
     private var outlined: Bool {
-        framed && !ReplyLook.drawsBubble(onGlass: onGlass, matchesBubbles: matchesBubbles)
+        framed && !drawsBubble
     }
     private var shown: MarkdownTable { table.shown(sortedBy: sort) }
     private var tableFit: TableFit {
@@ -317,6 +317,8 @@ struct TableCard: View {
             if outlined {
                 RoundedRectangle(cornerRadius: 18)
                     .strokeBorder(Theme.border, lineWidth: 1)
+            } else if framed, withBots {
+                BotBubble(shape: RoundedRectangle(cornerRadius: 19))
             } else if framed {
                 RoundedRectangle(cornerRadius: 18)
                     .fill(onGlass ? AnyShapeStyle(.fill.tertiary) : AnyShapeStyle(Theme.bubble))

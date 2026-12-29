@@ -79,9 +79,15 @@ struct ErrorCodeLine: View {
     let code: ErrorCode
     @Environment(\.reportProblem) private var reportProblem
     @State private var copied = false
+    #if os(macOS)
+        // The buttons bring their own room.
+        private static let spacing: CGFloat = 2
+    #else
+        private static let spacing: CGFloat = 12
+    #endif
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Self.spacing) {
             Text(verbatim: code.rawValue)
                 .scaledFont(size: 12, design: .monospaced)
                 .foregroundStyle(Theme.secondaryInk)
@@ -97,9 +103,13 @@ struct ErrorCodeLine: View {
                     .accessibilityHint(Text("Opens a report with this code to read before sending"))
             }
         }
-        .scaledFont(size: 12)
-        .buttonStyle(.clickable(.borderless))
-        .foregroundStyle(Theme.ink)
+        #if os(macOS)
+            .buttonStyle(DesktopPillStyle())
+        #else
+            .scaledFont(size: 12)
+            .buttonStyle(.clickable(.borderless))
+            .foregroundStyle(Theme.ink)
+        #endif
         .task(id: copied) {
             guard copied else { return }
             try? await Task.sleep(for: .seconds(2))

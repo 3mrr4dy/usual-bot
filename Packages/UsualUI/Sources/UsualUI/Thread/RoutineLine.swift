@@ -12,8 +12,7 @@ struct RoutineLine: View {
     let output: String
     let agentName: String
     @AppStorage(AppPreferences.showRoutineResultsKey) private var showsInFull = true
-    @Environment(\.bubblesOnGlass) private var onGlass
-    @Environment(\.tablesMatchBubbles) private var matchesBubbles
+    @Environment(\.drawsReplyBubble) private var drawsBubble
     #if DEBUG
         /// Tests: where the opened output's bubble lands. The app never sets it.
         @Environment(\.routineOutputFrame) private var recordOutput
@@ -30,7 +29,7 @@ struct RoutineLine: View {
                 AgentBubble {
                     ReportPeek(
                         text: output, style: .markdown, inset: 0,
-                        fillsWidth: !ReplyLook.drawsBubble(onGlass: onGlass, matchesBubbles: matchesBubbles))
+                        fillsWidth: !drawsBubble)
                 }
                 #if DEBUG
                     .onGeometryChange(for: CGRect.self) {

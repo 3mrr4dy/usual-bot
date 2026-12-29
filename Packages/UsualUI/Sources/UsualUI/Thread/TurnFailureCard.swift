@@ -16,28 +16,42 @@ struct TurnFailureCard: View {
 
     var body: some View {
         if failure.reason == .stopped {
-            VStack(spacing: 6) {
-                NoticeLine(text: String(localized: "Stopped"))
-                carryOnButton
-                    .buttonStyle(.clickable(.bordered))
-                    .controlSize(.small)
-            }
-            .frame(maxWidth: .infinity)
+            #if os(macOS)
+                HStack(spacing: 4) {
+                    Text("Stopped").scaledFont(size: 13).foregroundStyle(Theme.secondaryInk)
+                    carryOnButton.cardButton()
+                }
+                .frame(maxWidth: .infinity)
+            #else
+                VStack(spacing: 6) {
+                    NoticeLine(text: String(localized: "Stopped"))
+                    carryOnButton
+                        .buttonStyle(.clickable(.bordered))
+                        .controlSize(.small)
+                }
+                .frame(maxWidth: .infinity)
+            #endif
         } else {
             card
         }
     }
+
+    /// Amber is for what waits on you, on the Mac as on the web; a failure's icon is grey there.
+    #if os(macOS)
+        private static let symbolInk = Theme.secondaryInk
+    #else
+        private static let symbolInk = Theme.needsYouInk
+    #endif
 
     private var card: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Label {
                     Text(title)
-                        .scaledFont(size: 13.5, weight: .semibold)
-                        .foregroundStyle(Theme.ink)
+                        .cardTitle(phoneWeight: .semibold)
                         .fixedSize(horizontal: false, vertical: true)
                 } icon: {
-                    Image(systemName: symbol).foregroundStyle(Theme.needsYouInk)
+                    Image(systemName: symbol).foregroundStyle(Self.symbolInk)
                 }
                 .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
@@ -50,8 +64,7 @@ struct TurnFailureCard: View {
                         .contentShape(Rectangle())
                         .touchTarget(width: 22, height: 22)
                 }
-                .buttonStyle(.clickable(.borderless))
-                .foregroundStyle(.secondary)
+                .statusIcon(side: 28)
                 .macTip("Dismiss", hint: false)
                 .accessibilityLabel(Text("Dismiss"))
             }
@@ -212,8 +225,7 @@ struct LostTurnCard: View {
         VStack(alignment: .leading, spacing: 10) {
             Label {
                 Text("Lost in a gateway restart")
-                    .scaledFont(size: 13.5, weight: .semibold)
-                    .foregroundStyle(Theme.ink)
+                    .cardTitle(phoneWeight: .semibold)
             } icon: {
                 Image(systemName: "exclamationmark.arrow.circlepath").foregroundStyle(Theme.needsYouInk)
             }

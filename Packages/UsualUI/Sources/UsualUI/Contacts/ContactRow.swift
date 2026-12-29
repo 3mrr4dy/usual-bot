@@ -1,12 +1,13 @@
 import HermesKit
 import SwiftUI
 
-/// One sidebar row: avatar, name, preview and an unread count, with a dot on the avatar while the
-/// agent works or needs you. As in Grok, the phone's list says when each chat was last active and
-/// the Mac's sidebar doesn't. Compact, in the narrow window's rail, it's the avatar alone with the count as a
-/// badge too. A pinned chat is a row only in a search and the rail (`PinnedTiles` otherwise), and
-/// a search marks it with a pin. A Bot with a short role (`Contact.role`) shows it after its name
-/// where it fits, and a snoozed chat says until when in place of its preview.
+/// One sidebar row, as the web app has it: avatar, name, preview, and one mark at most. That's
+/// that it needs you, its unread count, that it's working, or that it's muted, in that order. As
+/// in Grok, the phone's list says when each chat was last active and the Mac's sidebar doesn't.
+/// Compact, in the narrow window's rail, it's the avatar alone with the count as a badge too. A
+/// pinned chat is a row only in a search and the rail (`PinnedTiles` otherwise), and
+/// a search marks it with a pin. A Bot's short role (`Contact.role`) is in the Mac's tooltip and what
+/// VoiceOver reads, and a snoozed chat says until when in place of its preview.
 struct ContactRow: View {
     let contact: Contact
     /// Resolved members when `contact` is a room; empty for agents.
@@ -40,7 +41,7 @@ struct ContactRow: View {
 
     private var row: some View {
         HStack(alignment: dynamicTypeSize.isAccessibilitySize ? .top : .center, spacing: Self.gap) {
-            avatar
+            avatar.opacity(contact.snoozedUntil == nil ? 1 : 0.6)
             VStack(alignment: .leading, spacing: Self.lineGap) {
                 // At accessibility text sizes the time moves under the name, so neither is cut short.
                 let nameLine =
@@ -48,15 +49,7 @@ struct ContactRow: View {
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: Self.lineGap))
                     : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
                 nameLine {
-                    // The role is dropped before the name is cut short.
-                    if let role = contact.role {
-                        ViewThatFits(in: .horizontal) {
-                            name(role: role)
-                            name(role: nil)
-                        }
-                    } else {
-                        name(role: nil)
-                    }
+                    name
                     #if os(iOS)
                         if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
                         if let lastActive = contact.lastActive {
@@ -71,9 +64,16 @@ struct ContactRow: View {
                         .scaledFont(size: Self.previewSize)
                         .foregroundStyle(Theme.secondaryInk)
                         .lineLimit(1, accessibility: 3)
-                    Spacer(minLength: 0)
-                    ContactIndicator(
-                        needsYou: false, unreadCount: contact.unreadCount, isMarkedUnread: contact.isMarkedUnread)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        // An Arabic preview starts from the right, beside the mark, and is cut at its left.
+                        .environment(\.layoutDirection, Self.direction(of: previewText))
+                    if isUnread, !needsYou {
+                        ContactIndicator(
+                            needsYou: false, unreadCount: contact.unreadCount,
+                            isMarkedUnread: contact.isMarkedUnread)
+                    } else if contact.activity == .idle {
+                        MutedMark(contact: contact, size: Self.previewSize - 2)
+                    }
                 }
                 // The text's own height: the taller unread badge overhangs it rather than moving
                 // the row when a count appears. At accessibility sizes the preview wraps instead.
@@ -82,6 +82,7 @@ struct ContactRow: View {
             if let number = shortcuts[contact.id] { ShortcutHint(number: number) }
         }
         .padding(.vertical, 4)
+        .macTip(contact.role ?? "", hint: false)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: SidebarSpeech.row(contact, preview: previewText, stamp: spokenStamp)))
         .accessibilityValue(Text(verbatim: spokenAlerts))
@@ -93,19 +94,25 @@ struct ContactRow: View {
         return push.alerts(for: contact.id).summary() ?? ""
     }
 
-    private func name(role: String?) -> some View {
+    private var needsYou: Bool { contact.activity == .needsYou }
+    private var isUnread: Bool { contact.unreadCount > 0 || contact.isMarkedUnread }
+
+    private static func direction(of words: String) -> LayoutDirection {
+        TextDirection.of(words) == .rightToLeft ? .rightToLeft : .leftToRight
+    }
+
+    private var name: some View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
             Text(contact.name)
-                .scaledFont(size: Self.nameSize, weight: Self.nameWeight)
+                .scaledFont(size: Self.nameSize, weight: isUnread ? .semibold : Self.nameWeight)
                 .foregroundStyle(Theme.ink)
                 .lineLimit(1, accessibility: 2)
+                .environment(\.layoutDirection, Self.direction(of: contact.name))
             if contact.isPinned {
                 Image(systemName: "pin.fill")
                     .scaledFont(size: Self.previewSize - 3)
                     .foregroundStyle(Theme.secondaryInk.opacity(0.75))
             }
-            MutedMark(contact: contact, size: Self.previewSize - 3)
-            if let role { RoleChip(role: role, size: Self.previewSize - 2) }
         }
     }
 
@@ -142,11 +149,14 @@ struct ContactRow: View {
 
     @ViewBuilder private var avatar: some View {
         switch contact.kind {
-        // The rail's badge has the corner, and shows the dot itself.
-        case .agent: AgentAvatar(contact: contact, size: avatarSize, showsStatus: !compact)
-        case .room: RoomAvatar(members: members, size: avatarSize, activity: compact ? .idle : contact.activity)
+        case .agent: AgentAvatar(contact: contact, size: avatarSize, showsStatus: showsStatus)
+        case .room: RoomAvatar(members: members, size: avatarSize, activity: showsStatus ? contact.activity : .idle)
         }
     }
+
+    /// The rail's badge has the corner, and shows the dot itself. In a row the unread count stands
+    /// in for "working", but not for "needs you".
+    private var showsStatus: Bool { !compact && (needsYou || !isUnread) }
 
     /// iPhone rows and the Mac's rail keep the larger avatar; the Mac's rows have the name to go by.
     /// On iPhone it grows with the text, but only so far: the name needs the room more.
@@ -165,24 +175,6 @@ struct ContactRow: View {
         if let until = contact.snoozedUntil { return SnoozeWording.line(until) }
         if contact.activity == .working, contact.preview == nil { return String(localized: "Working…") }
         return contact.preview ?? ""
-    }
-}
-
-/// What a Bot is for, in a few words, after its name. Quiet, so the name still leads.
-struct RoleChip: View {
-    let role: String
-    let size: CGFloat
-
-    var body: some View {
-        Text(verbatim: role)
-            .scaledFont(size: size)
-            .foregroundStyle(Theme.secondaryInk)
-            .lineLimit(1)
-            .fixedSize()
-            .padding(.horizontal, 6)
-            .padding(.vertical, 1)
-            .overlay(Capsule().strokeBorder(Theme.border))
-            .accessibilityHidden(true)
     }
 }
 

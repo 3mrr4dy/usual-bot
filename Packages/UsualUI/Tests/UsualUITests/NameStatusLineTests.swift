@@ -84,14 +84,18 @@
         /// The Mac's bar: the line's words start at one x in every state, so they don't move
         /// sideways as the state changes, and the name and its line share a leading edge.
         @Test func onTheMacTheWordsStartAtOnePlace() async throws {
-            let idle = try #require(try await frames(metrics: .mac)["statusWords"])
-            for (what, note, reply, since) in Self.states {
+            let first = try #require(
+                try await frames(metrics: .mac, reply: WorkingRow.Words(text: WorkingRow.typing))["statusWords"])
+            // At rest the Mac shows no line.
+            for (what, note, reply, since) in Self.states where what != "online" {
                 let shown = try await frames(metrics: .mac, note: note, reply: reply, workingSince: since)
                 let words = try #require(shown["statusWords"])
                 let line = try #require(shown["statusLine"])
                 let name = try #require(shown["nameWords"])
-                #expect(abs(words.minX - idle.minX) < 0.5, "\(what): words at \(words.minX), Online's at \(idle.minX)")
-                #expect(abs(words.midY - idle.midY) < 0.5, "\(what): words at y \(words.midY), Online's \(idle.midY)")
+                #expect(
+                    abs(words.minX - first.minX) < 0.5,
+                    "\(what): words at \(words.minX), Typing's at \(first.minX)")
+                #expect(abs(words.midY - first.midY) < 0.5, "\(what): words at y \(words.midY), Typing's \(first.midY)")
                 #expect(abs(line.minX - name.minX) < 0.5, "\(what): line at \(line.minX), name at \(name.minX)")
             }
         }
@@ -109,15 +113,14 @@
             }
         }
 
-        /// At rest a Bot's line says Online, on iPhone as on the Mac; a room's says how many Bots
-        /// it has on the Mac and nothing on iPhone, as before.
-        @Test func atRestABotIsOnline() async throws {
-            #expect(NamePill.idleWords(.agent, members: 0, onPhone: true) == "Online")
-            #expect(NamePill.idleWords(.agent, members: 0, onPhone: false) == "Online")
-            #expect(NamePill.idleWords(Self.room.kind, members: 2, onPhone: false) == "2 Bots")
-            #expect(NamePill.idleWords(Self.room.kind, members: 2, onPhone: true) == nil)
+        /// At rest a Bot's line says Online on iPhone, and a room has none. The Mac's name stands
+        /// alone, as on the web.
+        @Test func atRestABotIsOnlineOnIPhone() async throws {
+            #expect(NamePill.idleWords(.agent) == "Online")
+            #expect(NamePill.idleWords(Self.room.kind) == nil)
             _ = try await frames(Self.room, metrics: .phone, expect: .noLine)
-            _ = try await frames(Self.room, metrics: .mac)
+            _ = try await frames(Self.room, metrics: .mac, expect: .noLine)
+            _ = try await frames(metrics: .mac, expect: .noLine)
         }
 
         /// iPhone's pill has about 182 pt between the back button and three trailing buttons. A long
@@ -276,7 +279,9 @@
                 let phone = try await frames(
                     forge, metrics: .phone, reply: reply, workingSince: workingSince, room: 207)
                 #expect(phone["pillAvatar"] != nil && (phone["avatarStatus"] != nil) == badge, "\(what): iPhone's pill")
-                let mac = try await frames(forge, metrics: .mac, reply: reply, workingSince: workingSince)
+                let mac = try await frames(
+                    forge, metrics: .mac, reply: reply, workingSince: workingSince,
+                    expect: reply == nil && workingSince == nil ? .noLine : .line)
                 #expect(mac["pillAvatar"] != nil && (mac["avatarStatus"] != nil) == badge, "\(what): the Mac's bar")
             }
         }

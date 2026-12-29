@@ -63,6 +63,7 @@ struct SidebarDropRules {
         func updateNSView(_ view: SidebarDragSourceView, context: Context) {
             view.id = id
             let preview = preview().environment(\.colorScheme, colorScheme).environment(\.botPictures, pictures)
+                .environment(\.drawsStillGlyphs, true)
             view.makeImage = { scale in
                 let renderer = ImageRenderer(content: preview)
                 renderer.scale = scale

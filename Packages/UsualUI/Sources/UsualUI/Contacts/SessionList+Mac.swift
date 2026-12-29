@@ -2,254 +2,374 @@
     import HermesKit
     import SwiftUI
 
-    /// Bots or Sessions, at the top of the Mac's sidebar: two icons, stacked in the rail.
+    /// Bots or Sessions: two round icons in one capsule, as on the web (`ModeSwitch`), in the
+    /// sidebar's bar, or under the window buttons in the rail. A quiet circle slides to the one in use.
     struct SidebarModeSwitch: View {
         @Binding var showsSessions: Bool
         let compact: Bool
-        var toolbar = false
+        @FocusState private var focused: Bool?
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        nonisolated private static let gap: CGFloat = 2
+        nonisolated private static func inset(_ compact: Bool) -> CGFloat { compact ? 2 : 3 }
+        nonisolated private static func tab(_ compact: Bool) -> CGFloat { compact ? 28 : 30 }
+        nonisolated static func width(compact: Bool) -> CGFloat { 2 * (tab(compact) + inset(compact)) + gap }
 
         var body: some View {
-            let layout = compact ? AnyLayout(VStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 2))
-            layout {
-                side("Bots", tip: "Bots", systemImage: "person.2", sessions: false)
-                side("Sessions", tip: "Sessions", systemImage: "text.bubble", sessions: true)
+            HStack(spacing: Self.gap) {
+                side("Bots", tip: "Bots", icon: .bot, sessions: false)
+                side("Sessions", tip: "Sessions", icon: .messages, sessions: true)
             }
-            .padding(2)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.border))
-            .frame(maxWidth: .infinity, alignment: compact ? .center : .leading)
-            .padding(.horizontal, compact || toolbar ? 0 : 10)
-            .padding(.vertical, toolbar ? 0 : 4)
+            .background(alignment: showsSessions ? .trailing : .leading) {
+                Circle()
+                    .fill(Color(light: 0xFFFFFF, dark: 0xF0F0F0, darkOpacity: 0.12))
+                    .frame(width: Self.tab(compact), height: Self.tab(compact))
+            }
+            .padding(Self.inset(compact))
+            .background(DesktopTokens.ink.opacity(0.05), in: Capsule())
+            .fixedSize()
+            .animation(reduceMotion ? nil : .smooth(duration: 0.2), value: showsSessions)
             .accessibilityElement(children: .contain)
             .accessibilityLabel(Text("Sidebar"))
         }
 
         private func side(
-            _ title: LocalizedStringKey, tip: String.LocalizationValue, systemImage: String, sessions: Bool
+            _ title: LocalizedStringKey, tip: String.LocalizationValue, icon: SidebarIcon, sessions: Bool
         ) -> some View {
             let isOn = showsSessions == sessions
             return Button {
                 showsSessions = sessions
             } label: {
-                Label(title, systemImage: systemImage)
-                    .labelStyle(.iconOnly)
-                    .scaledFont(size: 13, weight: .medium)
-                    .foregroundStyle(isOn ? Theme.ink : Theme.secondaryInk)
-                    .frame(width: toolbar ? 28 : 34, height: 24)
-                    .background(isOn ? Theme.selection : .clear, in: RoundedRectangle(cornerRadius: 8))
-                    .contentShape(RoundedRectangle(cornerRadius: 8))
+                SidebarIconView(icon: icon, size: compact ? 15 : 17)
+                    .accessibilityLabel(Text(title))
             }
-            .buttonStyle(.clickable)
-            .tip(tip, hint: false)
+            .buttonStyle(SidebarTabButton(size: Self.tab(compact), isOn: isOn))
+            .focused($focused, equals: sessions)
+            .focusEffectDisabled()
+            .overlay {
+                if focused == sessions { Circle().strokeBorder(DesktopTokens.newLine.opacity(0.7), lineWidth: 2) }
+            }
+            .systemTip(tip)
             .accessibilityAddTraits(isOn ? .isSelected : [])
         }
     }
 
-    /// The sidebar in Sessions: every Bot's independent sessions, newest first, under New Session.
-    struct SessionListView: View {
-        let model: AppModel
-        let compact: Bool
-        @Binding var selection: Contact.ID?
+    private struct SidebarTabButton: ButtonStyle {
+        let size: CGFloat
+        let isOn: Bool
 
-        @State private var scrollPosition = ScrollPosition()
-        @Environment(\.gatewayOnline) private var isOnline
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
+                .modifier(RoundBarButton(size: size, isOn: isOn, isPressed: configuration.isPressed, fills: false))
+        }
+    }
 
-        private var list: SessionList { model.sessions }
+    /// A round icon in the sidebar's bar: grey until it's pointed at or `isOn`.
+    private struct RoundBarButton: ViewModifier {
+        let size: CGFloat
+        var isOn = false
+        let isPressed: Bool
+        /// A circle behind it under the pointer.
+        var fills = true
+        @State private var isHovering = false
+
+        func body(content: Content) -> some View {
+            content
+                .foregroundStyle(isOn || isHovering ? DesktopTokens.ink : DesktopTokens.secondaryInk)
+                .opacity(isPressed ? 0.6 : 1)
+                .frame(width: size, height: size)
+                .background(isHovering && fills ? DesktopTokens.selection : .clear, in: Circle())
+                .contentShape(Circle())
+                .onHover { isHovering = $0 }
+                .animation(.easeOut(duration: 0.12), value: isHovering)
+                .clickable()
+        }
+    }
+
+    /// The web's line icons (Lucide, a 24-unit box) that SF Symbols has no match for.
+    enum SidebarIcon {
+        case bot, messages, message
+    }
+
+    struct SidebarIconView: View {
+        let icon: SidebarIcon
+        let size: CGFloat
+        var weight: CGFloat = 1.75
 
         var body: some View {
-            let rows = model.sessionRows
-            ScrollView {
-                LazyVStack(spacing: 4) {
-                    newSession
-                    ForEach(rows) { row($0) }
-                    if !compact { notes(isEmpty: rows.isEmpty) }
-                }
-                .padding(.horizontal, compact ? 6 : 10)
-                .padding(.vertical, 6)
+            SidebarIconShape(icon: icon)
+                .stroke(style: StrokeStyle(lineWidth: weight * size / 24, lineCap: .round, lineJoin: .round))
+                .frame(width: size, height: size)
+        }
+    }
+
+    private struct SidebarIconShape: Shape {
+        let icon: SidebarIcon
+
+        var layoutDirectionBehavior: LayoutDirectionBehavior { .fixed }
+
+        func path(in rect: CGRect) -> Path {
+            var path = Path()
+            switch icon {
+            case .bot: Self.bot(&path)
+            case .messages: Self.messages(&path)
+            case .message: Self.message(&path)
             }
-            .scrollPosition($scrollPosition)
-            .scrollKnob($scrollPosition, hidden: compact)
-            .focusable()
-            .focusEffectDisabled()
-            .onKeyPress(.downArrow) { moveSelection(by: 1, in: rows) }
-            .onKeyPress(.upArrow) { moveSelection(by: -1, in: rows) }
-            .background(Theme.window)
-            .onAppear { list.isShown = true }
-            .onDisappear { list.isShown = false }
-            // Again once the gateway is back, or its Bots change. Not the view's own task: going to
-            // Bots would cancel the read halfway.
-            .onChange(of: readable, initial: true) { _, bots in
-                if !bots.isEmpty { Task { await list.refresh() } }
-            }
+            return path.applying(
+                CGAffineTransform(translationX: rect.minX, y: rect.minY)
+                    .scaledBy(x: rect.width / 24, y: rect.height / 24))
         }
 
-        /// The Bots whose sessions can be read now.
-        private var readable: Set<Contact.ID> {
-            isOnline ? Set(model.contacts.filter { $0.kind == .agent }.map(\.id)) : []
+        private static func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: y) }
+
+        private static func bot(_ path: inout Path) {
+            path.addLines([at(12, 8), at(12, 4), at(8, 4)])
+            path.addRoundedRect(
+                in: CGRect(x: 4, y: 8, width: 16, height: 12), cornerSize: CGSize(width: 2, height: 2),
+                style: .circular)
+            path.addLines([at(2, 14), at(4, 14)])
+            path.addLines([at(20, 14), at(22, 14)])
+            path.addLines([at(15, 13), at(15, 15)])
+            path.addLines([at(9, 13), at(9, 15)])
         }
 
-        private var newSession: some View {
-            item(SessionRef.newID) {
-                if compact {
-                    Image(systemName: "square.and.pencil")
-                        .scaledFont(size: 17)
-                        .zoomedFrame(width: 44, height: 36)
-                } else {
-                    Label("New Session", systemImage: "square.and.pencil")
-                        .scaledFont(size: 14, weight: .medium)
-                        .padding(.vertical, 6)
-                }
+        /// Two overlapping messages.
+        private static func messages(_ path: inout Path) {
+            path.move(to: at(16, 10))
+            path.addArc(tangent1End: at(16, 12), tangent2End: at(6, 12), radius: 2)
+            path.addArc(tangent1End: at(6, 12), tangent2End: at(2, 16), radius: 2)
+            path.addArc(tangent1End: at(2, 16), tangent2End: at(2, 2), radius: 0.71)
+            path.addArc(tangent1End: at(2, 2), tangent2End: at(16, 2), radius: 2)
+            path.addArc(tangent1End: at(16, 2), tangent2End: at(16, 12), radius: 2)
+            path.closeSubpath()
+            path.move(to: at(20, 9))
+            path.addArc(tangent1End: at(22, 9), tangent2End: at(22, 23), radius: 2)
+            path.addArc(tangent1End: at(22, 23), tangent2End: at(18, 19), radius: 0.71)
+            path.addArc(tangent1End: at(18, 19), tangent2End: at(8, 19), radius: 2)
+            path.addArc(tangent1End: at(8, 19), tangent2End: at(8, 16), radius: 2)
+            path.addLine(to: at(8, 16))
+        }
+
+        /// One round message, its tail at the bottom left.
+        private static func message(_ path: inout Path) {
+            path.move(to: at(7.77, 21.06))
+            path.addArc(
+                center: at(12, 12), radius: 10, startAngle: .degrees(115), endAngle: .degrees(154.3),
+                clockwise: true)
+            path.addQuadCurve(to: at(3.09, 17.51), control: at(3.26, 16.92))
+            path.addLine(to: at(2.02, 20.8))
+            path.addQuadCurve(to: at(3.26, 21.97), control: at(1.75, 22.3))
+            path.addLine(to: at(6.67, 20.97))
+            path.addQuadCurve(to: at(7.77, 21.06), control: at(7.24, 20.83))
+            path.closeSubpath()
+        }
+    }
+
+    /// What fits in the sidebar's bar beside the window buttons, which leave the narrowest list
+    /// little more than 110 pt. The switch and New stay longest: ⌘K, the View menu and the list's
+    /// edge do what Search and Collapse do.
+    struct SidebarBarFit: Equatable {
+        let width: CGFloat
+        let hasSwitch: Bool
+        let showsSessions: Bool
+
+        /// Where the toolbar starts its first item, past the window's buttons, which don't zoom
+        /// (measured from a screenshot), and the edge the list keeps.
+        private static let lead: CGFloat = 97
+        private static let edge: CGFloat = 10
+
+        init(sidebar: CGFloat, hasSwitch: Bool, showsSessions: Bool) {
+            width = max(0, sidebar - Self.lead - Self.edge)
+            self.hasSwitch = hasSwitch
+            self.showsSessions = showsSessions
+        }
+
+        /// The rail's smaller switch, and closer buttons.
+        var isTight: Bool { width < 134 }
+        var button: CGFloat { isTight ? 24 : 32 }
+        private var switchWidth: CGFloat { hasSwitch ? SidebarModeSwitch.width(compact: isTight) : 0 }
+        private func fits(_ buttons: Int) -> Bool { width >= switchWidth + CGFloat(buttons) * button }
+
+        var showsNew: Bool { fits(1) }
+        /// The Sessions list has a search of its own.
+        var showsSearch: Bool { !showsSessions && fits(2) }
+        var showsToggle: Bool { fits(showsSessions ? 2 : 3) }
+        /// What New Session has to itself, less a gap after the switch.
+        var newSessionRoom: CGFloat { width - switchWidth - (showsToggle ? button : 0) - 6 }
+    }
+
+    /// The sidebar's whole bar, beside the window buttons: which list at the left, what you can do
+    /// at the right. One toolbar item of a set width: separate items each bring the system's own
+    /// margins, which pushed the last button over the chat.
+    struct SidebarBar<Actions: View>: View {
+        let showsSessions: Binding<Bool>?
+        let fit: SidebarBarFit
+        @ViewBuilder let actions: Actions
+
+        var body: some View {
+            HStack(spacing: 0) {
+                if let showsSessions { SidebarModeSwitch(showsSessions: showsSessions, compact: fit.isTight) }
+                Spacer(minLength: 0)
+                actions
+                    .labelStyle(.iconOnly)
+                    .menuStyle(.button)
+                    .buttonStyle(SidebarBarButton(size: fit.button))
+                    .fixedSize()
             }
+            .frame(width: fit.width, height: 36)
+        }
+    }
+
+    private struct SidebarBarButton: ButtonStyle {
+        let size: CGFloat
+
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
+                .font(.system(size: 15))
+                .modifier(RoundBarButton(size: size, isPressed: configuration.isPressed))
+        }
+    }
+
+    /// The line between the sidebar and the chat, up to the window's top. It thickens under the
+    /// pointer and while you drag it.
+    struct SidebarDivider: View {
+        let isHeld: Bool
+        @State private var isHovering = false
+
+        var body: some View {
+            Rectangle()
+                .fill(Color.primary.opacity(0.001))
+                // Inside the list's edge: the list is drawn over the chat (for a side panel's
+                // slide), and the chat keeps its clicks. No wider: the list's scroll knob sits
+                // a few points in from that edge.
+                .zoomedFrame(width: 4)
+                .overlay(alignment: .trailing) {
+                    ZStack(alignment: .trailing) {
+                        Rectangle().fill(DesktopTokens.border).frame(width: 1)
+                        Rectangle().fill(DesktopTokens.ink.opacity(0.25)).frame(width: 2)
+                            .opacity(isHeld || isHovering ? 1 : 0)
+                    }
+                    .ignoresSafeArea(edges: .vertical)
+                    .allowsHitTesting(false)
+                }
+                .onHover { isHovering = $0 }
+                .animation(.easeOut(duration: 0.15), value: isHeld || isHovering)
+        }
+    }
+
+    /// The chat's side with no chat open, as on the web (`NoChat`).
+    struct NoChatSelected: View {
+        /// The list has nothing to pick from.
+        let isListEmpty: Bool
+
+        var body: some View {
+            VStack(spacing: 8) {
+                SidebarIconView(icon: .message, size: 32, weight: 1.5)
+                    .opacity(0.5)
+                    .accessibilityHidden(true)
+                Text("No chat selected")
+                    .scaledFont(size: 15, weight: .medium)
+                    .foregroundStyle(DesktopTokens.ink)
+                Text(
+                    isListEmpty
+                        ? "Your Bots show in the list once the gateway lists them."
+                        : "Pick a Bot or a room from the list."
+                )
+                .scaledFont(size: 13)
+            }
+            .foregroundStyle(DesktopTokens.secondaryInk)
+            .multilineTextAlignment(.center)
+            .padding(20)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    /// New Session in the sidebar's bar: in words where they fit, and always the same button.
+    struct NewSessionButton: View {
+        let room: CGFloat
+        /// The bar's other buttons' size (`SidebarBarFit`).
+        let size: CGFloat
+        let action: () -> Void
+
+        var body: some View {
+            Button(action: action) {
+                HStack(spacing: 5) {
+                    Image(systemName: "plus").font(.system(size: 11, weight: .semibold))
+                    if room >= 110 {
+                        Text("New Session")
+                    } else if room >= 62 {
+                        Text("New")
+                    }
+                }
+                .font(.system(size: 12, weight: .medium))
+                .lineLimit(1)
+                .fixedSize()
+                .foregroundStyle(Theme.ink)
+                .padding(.horizontal, room >= 62 ? 10 : 0)
+                .frame(minWidth: size, minHeight: size)
+                .background(DesktopTokens.ink.opacity(0.05), in: Capsule())
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.clickable)
+            .systemTip("New Session")
             .accessibilityLabel(Text("New Session"))
         }
-
-        private func row(_ row: SessionRow) -> some View {
-            let contact = model.sessionContact(for: row.id)
-            let activity: Contact.Activity =
-                contact?.activity == .needsYou ? .needsYou : row.isRunning ? .working : contact?.activity ?? .idle
-            let unread = contact?.unreadCount ?? 0
-            return item(row.id) {
-                if compact, let contact {
-                    AgentAvatar(contact: contact.showing(activity), size: 36)
-                } else {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: row.name)
-                            .scaledFont(size: 14, weight: .medium)
-                            .foregroundStyle(Theme.ink)
-                            .lineLimit(1)
-                        HStack(spacing: 6) {
-                            if activity != .idle {
-                                Circle()
-                                    .fill(activity == .needsYou ? Theme.needsYouInk : Theme.online)
-                                    .zoomedFrame(width: 7, height: 7)
-                            }
-                            Text(verbatim: line(row, bot: contact?.name))
-                                .scaledFont(size: 13)
-                                .foregroundStyle(Theme.secondaryInk)
-                                .lineLimit(1)
-                            Spacer(minLength: 0)
-                            ContactIndicator(needsYou: false, unreadCount: unread)
-                        }
-                    }
-                    .padding(.vertical, 5)
-                }
-            }
-            .tip(compact ? line(named: row.name, bot: contact?.name) : String(), hint: false)
-            .accessibilityLabel(Text(verbatim: "\(row.name), \(line(row, bot: contact?.name))"))
-            .accessibilityValue(spoken(activity, unread: unread))
-        }
-
-        /// Whose session it is, then its newest message.
-        private func line(_ row: SessionRow, bot: String?) -> String {
-            [bot, row.preview].compactMap(\.self).joined(separator: " · ")
-        }
-
-        private func line(named name: String, bot: String?) -> String {
-            [bot, name].compactMap(\.self).joined(separator: ": ")
-        }
-
-        private func spoken(_ activity: Contact.Activity, unread: Int) -> Text {
-            switch activity {
-            case .needsYou: Text("Needs you")
-            case .working: Text("Working…")
-            case .idle: unread > 0 ? Text("\(unread) unread") : Text(verbatim: "")
-            }
-        }
-
-        private func item(_ id: Contact.ID, @ViewBuilder label: () -> some View) -> some View {
-            let isSelected = selection == id
-            return Button {
-                selection = id
-            } label: {
-                label()
-                    .frame(maxWidth: .infinity, alignment: compact ? .center : .leading)
-                    .padding(.horizontal, compact ? 6 : 10)
-                    .padding(.vertical, 4)
-                    .background(isSelected ? Theme.selection : .clear, in: RoundedRectangle(cornerRadius: 12))
-                    .hoverHighlight(in: RoundedRectangle(cornerRadius: 12))
-                    .contentShape(RoundedRectangle(cornerRadius: 12))
-            }
-            .buttonStyle(OpensOnPress { selection = id })
-            .accessibilityAddTraits(isSelected ? .isSelected : [])
-        }
-
-        /// Under the list: more to load, what couldn't be read, or why it's empty.
-        @ViewBuilder private func notes(isEmpty: Bool) -> some View {
-            if let problem = list.problem {
-                VStack(alignment: .leading, spacing: 8) {
-                    note(Text(verbatim: problem))
-                    Button("Try Again") { Task { await list.refresh() } }
-                        .buttonStyle(.clickable(.bordered))
-                        .padding(.horizontal, 10)
-                }
-            } else if list.isLoading, isEmpty {
-                ProgressView().controlSize(.small).padding(.vertical, 12)
-            } else if isEmpty {
-                note(
-                    list.hasLoaded
-                        ? Text("No sessions yet. Your first message in New Session starts one.")
-                        : Text("Sessions show here once you're connected."))
-            }
-            if list.hasMore {
-                Button("Show Earlier Sessions") { Task { await list.showMore() } }
-                    .buttonStyle(.clickable(.bordered))
-                    .disabled(list.isLoading)
-                    .padding(.vertical, 6)
-            }
-        }
-
-        private func note(_ text: Text) -> some View {
-            text
-                .scaledFont(size: 13)
-                .foregroundStyle(Theme.secondaryInk)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
-        }
-
-        private func moveSelection(by offset: Int, in rows: [SessionRow]) -> KeyPress.Result {
-            let ids = [SessionRef.newID] + rows.map(\.id)
-            let current = ids.firstIndex { $0 == selection } ?? 0
-            selection = ids[min(max(current + offset, 0), ids.count - 1)]
-            return .handled
-        }
     }
 
-    /// Which Bot a new session is with, at the right of New Session's header.
-    struct SessionBotMenu: View {
-        let model: AppModel
+    /// A session's title or preview: one line that reads from, lines up with and is cut short at its
+    /// own words' sides, right to left for Arabic, whatever the line above it does.
+    struct OneLine: View {
+        let words: String
+
+        init(_ words: String) {
+            self.words = words.split(whereSeparator: \.isNewline).joined(separator: " ")
+        }
 
         var body: some View {
-            let bots = model.contacts.filter { $0.kind == .agent }.sorted(by: Contact.rosterOrder)
-            let chosen = model.newSessionProfile
-            if bots.count > 1 {
-                Menu {
-                    ForEach(bots) { bot in
-                        Toggle(
-                            bot.name,
-                            isOn: Binding(
-                                get: { (bot.details?.profile ?? bot.id) == chosen },
-                                set: { if $0 { model.chooseSessionBot(bot) } }))
-                    }
-                } label: {
-                    Text("Bot: \(bots.first { ($0.details?.profile ?? $0.id) == chosen }?.name ?? chosen)")
-                        .scaledFont(size: 13)
-                }
-                .fixedSize()
-                .clickable()
-                .tip("Which Bot this session is with")
-                .zoomedFrame(height: ThreadPane.headerHeight)
-                .padding(.trailing, ThreadPane.contentMargin)
-            }
+            Text(verbatim: TextDirection.keepingNumberSigns(words))
+                .lineLimit(1)
+                .naturalTextDirection()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .environment(
+                    \.layoutDirection, TextDirection.of(words) == .rightToLeft ? .rightToLeft : .leftToRight)
         }
     }
 
-    extension Contact {
-        fileprivate func showing(_ activity: Activity) -> Contact {
-            var contact = self
-            contact.activity = activity
-            return contact
+    /// The headings sessions are listed under, newest first.
+    enum SessionAge: Int, CaseIterable {
+        case today, yesterday, week, month, older
+
+        var title: LocalizedStringKey {
+            switch self {
+            case .today: "Today"
+            case .yesterday: "Yesterday"
+            case .week: "Previous 7 Days"
+            case .month: "Previous 30 Days"
+            case .older: "Older"
+            }
+        }
+
+        init(_ date: Date?, now: Date = .now, calendar: Calendar = .current) {
+            guard let date else {
+                self = .older
+                return
+            }
+            let days = calendar.dateComponents(
+                [.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)
+            ).day ?? 0
+            self = days <= 0 ? .today : days == 1 ? .yesterday : days <= 7 ? .week : days <= 30 ? .month : .older
+        }
+
+        struct Group: Identifiable {
+            let age: SessionAge
+            let rows: [SessionRow]
+            var id: SessionAge { age }
+        }
+
+        static func groups(_ rows: [SessionRow], now: Date = .now) -> [Group] {
+            let byAge = Dictionary(grouping: rows) { SessionAge($0.lastActive, now: now) }
+            return allCases.compactMap { age in byAge[age].map { Group(age: age, rows: $0) } }
         }
     }
 #endif

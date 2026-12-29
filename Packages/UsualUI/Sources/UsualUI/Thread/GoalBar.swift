@@ -17,10 +17,10 @@ struct GoalBar: View {
     @AppStorage(AppPreferences.advancedViewKey) private var advanced = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 0) {
                 Button(action: toggle) { line.accessibilityHidden(true) }
-                    .buttonStyle(.clickable)
+                    .statusWordsButton()
                     // One button, not the spinner inside it: the spinner would give it its own role.
                     .accessibilityElement(children: .ignore)
                     .accessibilityAddTraits(.isButton)
@@ -28,20 +28,14 @@ struct GoalBar: View {
                     .accessibilityLabel(Text(GoalWording.spoken(goal, phase, offline: !thread.isAttached)))
                     .accessibilityValue(Text(isOpen ? "Details shown" : "Details hidden"))
                     .accessibilityHint(Text("Shows or hides the details"))
-                if !isOpen { action(GoalWording.mainAction(for: phase)) }
+                if !isOpen {
+                    action(GoalWording.mainAction(for: phase)).padding(.trailing, StatusLook.actionInset)
+                }
             }
-            .zoomedFrame(minHeight: 34)
             if isOpen { details }
         }
-        .padding(.leading, 14)
-        .padding(.trailing, 8)
-        .padding(.bottom, isOpen ? 10 : 0)
         .frame(maxWidth: .infinity, alignment: .leading)
-        #if os(macOS)
-            .composerOverBox()
-        #else
-            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
-        #endif
+        .statusSurface()
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Goal"))
     }
@@ -53,42 +47,29 @@ struct GoalBar: View {
     private var line: some View {
         HStack(spacing: 8) {
             mark.zoomedFrame(width: 16)
-            Text(GoalWording.title(for: phase))
-                .scaledFont(size: 12.5, weight: .semibold)
-                .foregroundStyle(Theme.ink)
-                .fixedSize()
-            // Open, the details below say both in full.
-            if !isOpen {
-                Text(goal.text)
-                    .scaledFont(size: 12.5)
-                    .foregroundStyle(Theme.secondaryInk)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-            }
+            // Open, the details below say it in full.
+            StatusWords(lead: GoalWording.title(for: phase), detail: isOpen ? nil : goal.text)
             Spacer(minLength: 0)
             // The count gives way first: it's in the details, and the goal's words matter more.
             if !isOpen, !dynamicTypeSize.isAccessibilitySize, let note = sideNote {
                 Text(note)
-                    .scaledFont(size: 12)
+                    .scaledFont(size: StatusLook.note)
                     .foregroundStyle(Theme.secondaryInk)
                     .monospacedDigit()
                     .fixedSize()
             }
-            Image(systemName: "chevron.up")
-                .zoomedFont(size: 9, weight: .bold)
-                .foregroundStyle(.tertiary)
-                .rotationEffect(.degrees(isOpen ? 180 : 0))
+            StatusChevron(isOpen: isOpen)
         }
-        .contentShape(Rectangle())
+        .statusWords()
     }
 
     @ViewBuilder private var mark: some View {
         switch phase {
         case .working: ProgressView().controlSize(.small)
-        case .waiting: Image(systemName: "hourglass").foregroundStyle(Theme.secondaryInk)
-        case .notRunning: Image(systemName: "pause.circle").foregroundStyle(Theme.secondaryInk)
-        case .stopped: Image(systemName: "stop.circle").foregroundStyle(Theme.secondaryInk)
-        case .done: Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.online)
+        case .waiting: StripMark(systemImage: "hourglass")
+        case .notRunning: StripMark(systemImage: "pause.circle", color: Theme.needsYouInk)
+        case .stopped: StripMark(systemImage: "stop.circle")
+        case .done: StripMark(systemImage: "checkmark.circle", color: Theme.online)
         }
     }
 
@@ -112,11 +93,14 @@ struct GoalBar: View {
                     .foregroundStyle(Theme.secondaryInk)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            HStack(spacing: 14) {
+            HStack(spacing: 6) {
                 ForEach(GoalWording.actions(for: phase), id: \.self) { action($0) }
             }
+            // The Mac's buttons have room round their words, which start where the text does.
+            .padding(.leading, ComposerBar.onPhone ? 0 : -10)
         }
-        .padding(.trailing, 6)
+        .padding(.horizontal, 14)
+        .padding(.bottom, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -128,8 +112,7 @@ struct GoalBar: View {
             case .clear: thread.clearGoal()
             }
         }
-        .buttonStyle(.clickable(.borderless))
-        .scaledFont(size: 12, weight: .semibold)
+        .statusAction()
         .fixedSize()
         .disabled(!isReady(action))
         .tip(thread.isAttached ? "" : String(localized: "Reconnect to change the goal"), hint: false)

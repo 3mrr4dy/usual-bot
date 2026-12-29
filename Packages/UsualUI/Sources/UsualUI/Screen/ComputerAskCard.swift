@@ -26,8 +26,7 @@ struct ComputerAskCard: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Label {
                         Text("\(contact.name) needs you at its computer")
-                            .scaledFont(size: 13.5, weight: .medium)
-                            .foregroundStyle(Theme.ink)
+                            .cardTitle()
                     } icon: {
                         Image(systemName: "display").foregroundStyle(Theme.needsYouInk)
                     }
@@ -52,7 +51,7 @@ struct ComputerAskCard: View {
         }
         .padding(12)
         #if os(macOS)
-            .composerOverBox()
+            .statusSurface()
         #else
             .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         #endif

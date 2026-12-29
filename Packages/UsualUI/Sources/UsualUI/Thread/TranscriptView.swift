@@ -32,6 +32,7 @@ struct TranscriptView: View, @MainActor Equatable {
     #if os(macOS)
         @Environment(\.conversationSight) private var sight
     #endif
+    @Environment(\.botConversation) private var withBots
     @AppStorage(AppPreferences.advancedViewKey) private var showsTools = false
     @State private var replyTools = ReplyToolsCache()
 
@@ -432,11 +433,12 @@ struct TranscriptView: View, @MainActor Equatable {
             SessionWorkLine(work: work).equatable().transition(item.arrival)
         } else {
             let work = tools.works[item.id]
-            if let work { SessionWorkLine(work: work).equatable().transition(.settle) }
+            // The running turn's line was there already (`SessionProgressLine`).
+            if let work { SessionWorkLine(work: work).equatable().transition(streamsAnswer ? .identity : .settle) }
             let shown = Self.shown(items, at: index)
             let joins = Self.joins(
                 items, at: index, dates: dates, showingTools: showsTools, keeping: kept,
-                beside: tools.told, partedAt: tools.lines)
+                beside: tools.told, partedAt: tools.lines, yoursToo: withBots)
             ItemView(
                 item: shown, agentName: agentName, joinsAbove: joins.above || Self.followsLine(work),
                 joinsBelow: joins.below,
@@ -446,7 +448,7 @@ struct TranscriptView: View, @MainActor Equatable {
                 used: tools.marks[item.id]
             )
             .equatable()
-            .transition(item.arrival)
+            .transition(arrival(of: item))
             .accessibilityElement(children: .contain)
             .testFrame("item \(item.id)")
         }
@@ -463,31 +465,65 @@ struct TranscriptView: View, @MainActor Equatable {
     }
 
     /// Whether a reply joins the replies shown either side of it: a date between them parts them, as
-    /// does a line above one `partedAt`, and a hidden tool line doesn't.
+    /// does a line above one `partedAt`, and a hidden tool line doesn't. `yoursToo`: your messages
+    /// join each other the same way, never a reply.
     nonisolated static func joins(
         _ items: [TranscriptItem], at index: Int, dates: [Int: String], showingTools: Bool,
-        keeping kept: Set<Int> = [], beside told: Set<Int> = [], partedAt lines: Set<Int> = []
+        keeping kept: Set<Int> = [], beside told: Set<Int> = [], partedAt lines: Set<Int> = [],
+        yoursToo: Bool = false
     ) -> (above: Bool, below: Bool) {
-        guard items[index].isReply else { return (false, false) }
+        let isMine = yoursToo && items[index].isYours
+        guard isMine || items[index].isReply else { return (false, false) }
+        func sameSide(_ item: TranscriptItem) -> Bool { isMine ? item.isYours : item.isReply }
         func shown(_ item: TranscriptItem) -> Bool {
             !item.isHidden(showingTools: showingTools, keeping: kept, beside: told)
         }
         let above = items[..<index].last(where: shown)
         let below = items[(index + 1)...].first(where: shown)
         return (
-            above?.isReply == true && dates[items[index].id] == nil && !lines.contains(items[index].id),
-            below.map { $0.isReply && dates[$0.id] == nil && !lines.contains($0.id) } ?? false
+            above.map(sameSide) == true && dates[items[index].id] == nil && !lines.contains(items[index].id),
+            below.map { sameSide($0) && dates[$0.id] == nil && !lines.contains($0.id) } ?? false
         )
     }
 
-    /// What the turn is doing, after the newest message. A reply shows whole when it's done.
+    /// On the Mac a session's answer shows as it's written. A Bot's reply shows whole when it's done.
+    private var streamsAnswer: Bool {
+        #if os(macOS)
+            thread.isWorkspaceSession
+        #else
+            false
+        #endif
+    }
+
+    /// An answer you watched being written is there already: fading it in would blink.
+    private func arrival(of item: TranscriptItem) -> AnyTransition {
+        streamsAnswer && item.isReply && thread.streaming.wroteThisTurn ? .identity : item.arrival
+    }
+
+    /// What the turn is doing, after the newest message.
     @ViewBuilder private var live: some View {
         // A turn for another Bot shows in the exchange's line.
         if !runsForABot {
+            #if os(macOS)
+                if thread.state.isRunning {
+                    let kept = keptFailures
+                    let told = tools.told
+                    let above = items.last { !$0.isHidden(showingTools: showsTools, keeping: kept, beside: told) }
+                    if streamsAnswer {
+                        let listsSteps = showsTools && above?.isActivity == true
+                        StreamedAnswer(
+                            thread: thread, agentName: agentName, joinsAbove: above?.isReply == true,
+                            showsTools: showsTools, showsProgress: working != nil && !listsSteps)
+                    } else if working != nil {
+                        // Not while a card waits for you: the Bot isn't doing anything then.
+                        BotLiveRow(thread: thread, joinsAbove: above?.isReply == true)
+                    }
+                }
+            #endif
             if showsTools { LiveCards(live: thread.state.live, thread: thread) }
-            // No working row: the line under the Bot's name says Working or Typing, and VoiceOver
-            // hears it there with the name. A row kept only for VoiceOver still took the stack's
-            // spacing, so the chat's end moved as a reply started.
+            // iPhone has no working row: the line under the Bot's name says Working or Typing, and
+            // VoiceOver hears it there with the name. A row kept only for VoiceOver still took the
+            // stack's spacing, so the chat's end moved as a reply started.
         }
     }
 
@@ -642,6 +678,11 @@ extension TranscriptItem {
         if case .assistant = content { true } else { false }
     }
 
+    /// A run of steps, which the Advanced view lists.
+    fileprivate var isActivity: Bool {
+        if case .activity = content { true } else { false }
+    }
+
     /// A message you wrote.
     var isYours: Bool {
         if case .user = content { true } else { false }
@@ -675,8 +716,8 @@ extension TranscriptItem {
 }
 
 extension View {
-    /// Closes most of the gap to the bubble above, when it's from the same agent. Not for the Mac
-    /// chat's plain replies, where the gap is all that tells two messages from two paragraphs.
+    /// Closes most of the gap to the bubble above, when it's from the same side. Not for a Mac
+    /// session's plain replies, where the gap is all that tells two messages from two paragraphs.
     fileprivate func joined(_ isJoined: Bool) -> some View {
         padding(.top, isJoined ? -8 : 0)
     }
@@ -708,8 +749,7 @@ struct ItemView: View, Equatable {
     @Environment(\.highlightedItem) private var highlighted
     @Environment(\.editingFrom) private var editingFrom
     @Environment(\.waitingAsks) private var waitingAsks
-    @Environment(\.bubblesOnGlass) private var onGlass
-    @Environment(\.tablesMatchBubbles) private var matchesBubbles
+    @Environment(\.drawsReplyBubble) private var drawsBubble
     #if os(macOS)
         @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     #endif
@@ -728,7 +768,7 @@ struct ItemView: View, Equatable {
             .animation(.easeOut(duration: 0.15), value: editingFrom)
             #if os(macOS)
                 // 24 pt between turns: the stack's 12, and this 12 when a reply doesn't join the one
-                // above. After a reply it's 32, with the room it leaves for its hover bar.
+                // above. After a session's reply it's 32, with the room it leaves for its hover bar.
                 .padding(.top, joinsAbove ? 0 : Theme.zoomed(Theme.turnSpacing, for: dynamicTypeSize))
             #endif
             // Behind the row, not over it. A message is outlined round its bubble instead: a box
@@ -747,10 +787,9 @@ struct ItemView: View, Equatable {
         switch item.content {
         case .user: true
         case .assistant(let text), .member(_, let text):
-            // A bare pile skips the bubble only where one would be drawn. The Mac chat still
+            // A bare pile skips the bubble only where one would be drawn. A Mac session still
             // wraps it in `AgentBubble`, which holds Find's outline.
-            !(PictureRun.isBarePile(of: text)
-                && ReplyLook.drawsBubble(onGlass: onGlass, matchesBubbles: matchesBubbles))
+            !(PictureRun.isBarePile(of: text) && drawsBubble)
         default: false
         }
     }
@@ -764,11 +803,12 @@ struct ItemView: View, Equatable {
                 item: item, text: QuotedMessage.split(AttachmentRef.split(text).text).text,
                 author: String(localized: "You"), agentName: agentName, isMine: true, detectsText: !isWriting
             ) {
-                UserBubbleContent(text: text, itemID: item.id)
+                UserBubbleContent(text: text, itemID: item.id, joinsAbove: joinsAbove, joinsBelow: joinsBelow)
                     .background {
                         if highlighted == item.id { FoundHighlight(item: item.id, cornerRadius: 24) }
                     }
             }
+            .joined(joinsAbove)
         case .assistant(let text):
             MessageRow(
                 item: item, text: text, author: agentName, agentName: agentName, isMine: false, readsAloud: true,
@@ -778,10 +818,11 @@ struct ItemView: View, Equatable {
                 parts {
                     SplitReply(text: text, joinsAbove: joinsAbove, joinsBelow: joinsBelow, found: found)
                         .environment(\.spokenTexts, spokenTexts)
+                        .marksMessageFoot()
                     LinkPreviewRow(text: text)
                 }
             }
-            .joined(joinsAbove && ReplyLook.drawsBubble(onGlass: onGlass, matchesBubbles: matchesBubbles))
+            .joined(joinsAbove && drawsBubble)
         case .member(let id, let text):
             MessageRow(
                 item: item, text: text, author: author?.name ?? id, agentName: agentName, isMine: false,
@@ -799,6 +840,7 @@ struct ItemView: View, Equatable {
                         let parts = MessageParts.stack(spacing: 4, endsWithCard: SplitReply.endsWithCard(text))
                         parts {
                             SplitReply(text: text, found: found)
+                                .marksMessageFoot()
                                 // Files a member names live in its own profile.
                                 .environment(
                                     \.mediaProfile, author.map { $0.contact.details?.profile ?? $0.contact.id })
@@ -877,8 +919,14 @@ struct UserBubbleContent: View {
     let text: String
     /// The message it is, for a quote in it to come back to; `nil` while it's being sent.
     var itemID: Int? = nil
+    /// Your message just above or below it, which its bubble joins (`BotBubble.corners`).
+    var joinsAbove = false
+    var joinsBelow = false
+    @Environment(\.botConversation) private var withBots
+    @Environment(\.chatContact) private var chatContact
     @Environment(\.chatFinder) private var finder
     @Environment(\.sentImages) private var sentImages
+    @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.messageTextSize) private var messageSize
     /// Your message's dates, places, numbers and paths (`MessageRow`).
     @Environment(\.detectedText) private var detectedText
@@ -917,7 +965,7 @@ struct UserBubbleContent: View {
                 }
             }
             if !parts.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: startsAtRight(parts) ? .trailing : .leading, spacing: 6) {
                     ForEach(Array(parts.enumerated()), id: \.offset) { index, part in
                         switch part {
                         case .quote(let quote):
@@ -947,24 +995,54 @@ struct UserBubbleContent: View {
                 }
                 .foregroundStyle(Theme.userBubbleInk)
                 .messageTextSelection()
-                .padding(.horizontal, Theme.bubblePadding)
-                .padding(.vertical, 9)
-                .background(Theme.userBubble, in: RoundedRectangle(cornerRadius: 18))
+                .padding(.horizontal, withBots ? BotBubble.padding.width : Theme.bubblePadding)
+                .padding(.vertical, withBots ? BotBubble.padding.height : 9)
+                .background { fill }
             }
         }
     }
 
+    /// In a chat with a Bot on the Mac, the Bot's own colour. A room has no one Bot's.
+    @ViewBuilder private var fill: some View {
+        if withBots {
+            BotBubble(
+                shape: BotBubble.corners(isMine: true, joinsAbove: joinsAbove, joinsBelow: joinsBelow),
+                yours: chatContact?.accent ?? Theme.userBubble)
+        } else {
+            RoundedRectangle(cornerRadius: 18).fill(Theme.userBubble)
+        }
+    }
+
+    /// A quote's words, quieter than yours on the neutral bubble. White on a Bot's colour may only
+    /// just reach 4.5:1, so there its size and bar set it apart.
+    private var quoteInk: Color {
+        withBots && chatContact != nil ? Theme.userBubbleInk : Theme.userBubbleInk.opacity(0.7)
+    }
+
     private var found: [DetectedItem] { detectedText?.items ?? [] }
+
+    /// A quote and an answer of different widths line up on the side your words read from.
+    private func startsAtRight(_ parts: [QuotedMessage.Part]) -> Bool {
+        guard parts.count > 1, layoutDirection == .leftToRight else { return false }
+        for case .text(let words) in parts { return TextDirection.of(words) == .rightToLeft }
+        return parts.contains { part in
+            if case .quote(let quote) = part { TextDirection.of(quote) == .rightToLeft } else { false }
+        }
+    }
 
     /// What you replied to. In a chat or room it shows the message it came from, with a way back.
     @ViewBuilder private func quoteLine(_ quote: String) -> some View {
         let line = Text(quote)
             .scaledFont(size: 13)
-            .foregroundStyle(Theme.userBubbleInk.opacity(0.7))
+            .foregroundStyle(quoteInk)
             .lineLimit(2)
             .padding(.leading, 9)
             .overlay(alignment: .leading) {
                 Capsule().fill(Theme.userBubbleInk.opacity(0.35)).frame(width: 2)
+            }
+            // Its bar and its first line on the side it reads from.
+            .transformEnvironment(\.layoutDirection) {
+                if TextDirection.of(quote) == .rightToLeft { $0 = .rightToLeft }
             }
         if let finder {
             Button {

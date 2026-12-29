@@ -11,6 +11,10 @@ struct QueuedMessages: View {
     /// About four one-line rows before the list scrolls. It grows with the text, short of taking
     /// the chat's place.
     @ScaledSize(relativeTo: .body) private var listHeight: CGFloat = 136
+    #if os(macOS)
+        /// Past four, the Mac shows the next three until you ask for the rest.
+        @State private var showsAll = false
+    #endif
 
     var body: some View {
         // What you wrote offline shows in the chat instead (`OutboxBubbles`).
@@ -46,11 +50,7 @@ struct QueuedMessages: View {
         .padding(.trailing, 6)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        #if os(macOS)
-            .composerOverBox()
-        #else
-            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        #endif
+        .statusSurface()
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Queued messages"))
     }
@@ -67,17 +67,16 @@ struct QueuedMessages: View {
 
     private var resume: some View {
         Button("Resume") { thread.resumeQueue() }
-            .buttonStyle(.clickable(.borderless))
-            .scaledFont(size: 12, weight: .semibold)
+            .statusAction()
             .disabled(!thread.canSend)
             .accessibilityLabel(Text("Resume the queued messages"))
             .accessibilityHint(Text("Sends them in this order"))
-            .padding(.trailing, 8)
+            .padding(.trailing, ComposerBar.onPhone ? 8 : 0)
     }
 
     private func heading(_ text: LocalizedStringKey) -> some View {
         Text(text)
-            .scaledFont(size: 12, weight: .semibold)
+            .scaledFont(size: StatusLook.note)
             .foregroundStyle(Theme.secondaryInk)
             // Wraps at large text sizes, where one line would cut the sentence short.
             .fixedSize(horizontal: false, vertical: true)
@@ -85,24 +84,46 @@ struct QueuedMessages: View {
     }
 
     /// Past four they scroll, as quotes do, so a long queue doesn't push the chat off an iPhone.
+    /// The Mac's card scrolls as a whole (`StatusStack`), and a list scrolling inside it would catch
+    /// the wheel: there the first few show, with a button for the rest.
     private func rows(_ messages: [QueuedMessage]) -> some View {
-        ScrollView {
-            VStack(spacing: 2) {
-                ForEach(messages) { message in
+        #if os(macOS)
+            let folds = messages.count > 4
+            return VStack(alignment: .leading, spacing: 2) {
+                ForEach(folds && !showsAll ? Array(messages.prefix(3)) : messages) { message in
                     QueuedMessageRow(message: message, thread: thread)
                 }
+                if folds {
+                    Button(showsAll ? "Show Fewer" : "Show \(messages.count - 3) More") {
+                        withAnimation(.smooth(duration: 0.2)) { showsAll.toggle() }
+                    }
+                    .statusAction()
+                    // Its words start where the messages do.
+                    .padding(.leading, -10)
+                    .accessibilityHint(Text("Queued messages"))
+                }
             }
-        }
-        .thinScroller()
-        .scrollBounceBehavior(.basedOnSize)
-        .frame(maxHeight: min(listHeight, 260))
-        .fixedSize(horizontal: false, vertical: true)
+        #else
+            ScrollView {
+                VStack(spacing: 2) {
+                    ForEach(messages) { message in
+                        QueuedMessageRow(message: message, thread: thread)
+                    }
+                }
+            }
+            .thinScroller()
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(maxHeight: min(listHeight, 260))
+            .fixedSize(horizontal: false, vertical: true)
+        #endif
     }
 }
 
 private struct QueuedMessageRow: View {
     let message: QueuedMessage
     let thread: ChatThread
+    /// The Mac's pointer is on the row, whose buttons are fainter until then.
+    @State private var isHovered = false
 
     var body: some View {
         // A held message stays yours offline; one on the gateway needs the gateway.
@@ -158,6 +179,10 @@ private struct QueuedMessageRow: View {
             button("xmark", "Remove", hint: "Takes it out of the queue") { thread.remove(message) }
                 .disabled(!ready)
         }
+        #if os(macOS)
+            .contentShape(Rectangle())
+            .onHover { isHovered = $0 }
+        #endif
     }
 
     private var files: String { message.files.map(\.name).formatted(.list(type: .and)) }
@@ -177,7 +202,8 @@ private struct QueuedMessageRow: View {
         Button(action: action) {
             QueuedActionGlyph(systemImage: systemImage)
         }
-        .buttonStyle(.clickable(.borderless))
+        .statusIcon(side: 26)
+        .opacity(ComposerBar.onPhone || isHovered ? 1 : 0.65)
         // Its own hint for VoiceOver. A disabled control keeps its tooltip: it's an AppKit view
         // behind the button, which SwiftUI's `disabled` doesn't reach.
         .tip(Self.platformTip(label, tip), hint: false)
@@ -196,8 +222,8 @@ private struct QueuedMessageRow: View {
     }
 }
 
-/// A queued message's action. The Mac's borderless buttons don't dim a label given its own
-/// colour, so an action that's off looked the same as one that works.
+/// A queued message's action. iPhone's borderless buttons don't dim a label given its own colour,
+/// so an action that's off looked the same as one that works; the Mac's style dims it itself.
 private struct QueuedActionGlyph: View {
     let systemImage: String
     @Environment(\.isEnabled) private var isEnabled
@@ -205,8 +231,10 @@ private struct QueuedActionGlyph: View {
     var body: some View {
         Image(systemName: systemImage)
             .zoomedFont(size: 11, weight: .semibold)
-            .foregroundStyle(.secondary)
-            .opacity(isEnabled ? 1 : 0.4)
+            #if os(iOS)
+                .foregroundStyle(.secondary)
+                .opacity(isEnabled ? 1 : 0.4)
+            #endif
             .zoomedFrame(width: 26, height: 26)
             .contentShape(Rectangle())
             .touchTarget(width: 26, height: 26)

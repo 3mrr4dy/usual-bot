@@ -137,21 +137,21 @@
 
         private static let actions = ["more", "voiceCall", "findInChat", "computer", "browser", "terminal"]
 
-        /// The solid bar: 60 pt with the name block on its left, 20 pt in, or past the window's
-        /// buttons in a chat's own window; nothing else in it.
-        private func expectTheBar(nameAt leading: CGFloat) throws {
+        /// The bar: `headerHeight` tall with the name in its exact middle, in the main window as in a
+        /// chat's own. The Bot's tools wait there unseen, so they're not the profile's buttons.
+        private func expectTheBar() throws {
             let header = try #require(frames.each["header"], "no header in \(frames.each.keys.sorted())")
             let name = try #require(frames.each["name"], "no name in \(frames.each.keys.sorted())")
             #expect(header.minY == 0 && header.height == ThreadPane.headerHeight, "\(header)")
             #expect(header.width == 900, "\(header)")
-            #expect(abs(name.minX - leading) <= 0.5, "\(name)")
+            #expect(abs(name.midX - header.midX) <= 0.5, "\(name)")
             #expect(abs(name.midY - header.midY) <= 0.5, "name \(name) header \(header)")
-            // The name block is as wide as what it says: the rest of the bar is the window's.
-            #expect(name.maxX < 300, "\(name)")
+            // The name is as wide as what it says: the rest of the bar is the window's.
+            #expect(name.width < 200, "\(name)")
             #expect(Self.actions.filter { frames.each[$0] != nil } == [])
         }
 
-        @Test(arguments: [true, false]) func theBarHoldsOnlyTheNameAtTheLeft(hasProfile: Bool) async throws {
+        @Test(arguments: [true, false]) func theBarHoldsTheNameInTheMiddle(hasProfile: Bool) async throws {
             show(try chatPane(hasProfile: hasProfile).environment(\.isOwnChatWindow, !hasProfile))
             let contact = try atlas()
             // The pane asks what the Bot has; the buttons would show once it knows.
@@ -159,13 +159,13 @@
                 frames.each["attach"] != nil && model.screen(for: contact).hasScreen
                     && model.browser(for: contact).isAvailable
             }
-            try expectTheBar(nameAt: hasProfile ? ThreadPane.contentMargin : ThreadPane.ownWindowLeading)
+            try expectTheBar()
         }
 
         @Test func aRoomHasTheSameBar() async throws {
             show(try roomPane())
             try await wait("the room to lay out") { frames.each["attach"] != nil }
-            try expectTheBar(nameAt: ThreadPane.contentMargin)
+            try expectTheBar()
         }
 
         /// A click on the name opens the profile; one in the bar's empty part does nothing, as that
@@ -174,7 +174,7 @@
             show(try chatPane())
             try await wait("the chat to lay out") { frames.each["attach"] != nil && frames.each["header"] != nil }
             let header = try #require(frames.each["header"])
-            frames.each["empty"] = CGRect(x: header.maxX - 200, y: header.minY + 10, width: 40, height: 40)
+            frames.each["empty"] = CGRect(x: header.minX + 150, y: header.minY + 10, width: 40, height: 40)
             // What the click set off is queued before the block queued after it: the name's action
             // waits one turn of the main queue (`macAction`).
             let done = Presses()

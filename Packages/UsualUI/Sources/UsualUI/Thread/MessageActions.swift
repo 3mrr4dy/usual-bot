@@ -125,6 +125,8 @@ struct MessageRow<Content: View>: View {
     @Environment(\.chatContact) private var chatContact
     @Environment(\.playbackScope) private var playbackScope
     @Environment(\.conversationSight) private var sight
+    @Environment(\.drawsReplyBubble) private var drawsBubble
+    @Environment(\.botConversation) private var withBots
     /// The pointer is over the message, or left it a moment ago (on its way to the bar).
     @State private var overMessage = false
     @State private var overBar = false
@@ -158,22 +160,23 @@ struct MessageRow<Content: View>: View {
 
     @ViewBuilder private var row: some View {
         #if os(macOS)
-            // The bar sits left of your bubble, in a slot beside it, and under a reply, which has
-            // the column's full width: in the gap to what comes next, which the reply makes sure
-            // is tall enough. Never over words. The room is always there, so nothing moves when
+            // The bar sits beside a bubble, in a slot on its inner side: yours, and a Bot's in its
+            // chat or a room. It sits under a session's reply, which has the column's full width: in
+            // the gap to what comes next, which the reply makes sure is tall enough. Never over words.
+            // The room is always there, so nothing moves when
             // the bar appears. Padding and an overlay rather than a stack with a spacer: a stack
             // measures each message several ways to share out the room, which made opening a long
             // chat slow.
             // The room grows with the zoom, as the bar does: at a fixed width a zoomed-in bar
             // spilled over the bubble.
-            let slot: CGFloat = actions == nil || !isMine ? 0 : barWidth + 6
+            let slot: CGFloat = actions == nil || !isBeside ? 0 : barWidth + 6 + (isMine ? 0 : markRoom)
             // The whole rectangle answers a right-click, from a background: a content shape on the
             // message itself would also stop clicks on what reaches past it, as Reply over a
             // selection's first line does.
             message
                 .background { Color.clear.contentShape(Rectangle()) }
                 .contextMenu { if let actions { menu(actions) } }
-                .padding(.leading, slot)
+                .padding(isMine ? .leading : .trailing, slot)
                 .overlay(alignment: barAlignment) { placedBar }
                 // Near the message shows the bar: where the bar goes, hidden bar and all, and a
                 // margin on the outer side. No further above or below, where it would reach the
@@ -181,10 +184,10 @@ struct MessageRow<Content: View>: View {
                 .background {
                     Color.clear
                         .padding(isMine ? .trailing : .leading, -Self.nearMargin)
-                        .padding(.bottom, isMine ? 0 : -(barGap + barHeight))
+                        .padding(.bottom, isBeside ? 0 : -(barGap + barHeight))
                         .onPointer(hoverMessage)
                 }
-                .padding(.bottom, actions == nil || isMine ? 0 : Theme.replyBarRoom(for: zoom))
+                .padding(.bottom, actions == nil || isBeside ? 0 : Theme.replyBarRoom(for: zoom))
                 .padding(isMine ? .leading : .trailing, isMine ? 70 : 0)
                 // A two-finger swipe to the left shows every message's time (`TimeSwipe`).
                 .modifier(RevealSlide(moves: isMine))
@@ -232,9 +235,15 @@ struct MessageRow<Content: View>: View {
         #endif
     }
 
+    /// A plain reply that reads from the right: its actions and reactions start there too. In a
+    /// bubble they keep the bubble's side.
+    private var startsAtRight: Bool {
+        !isMine && readsAloud && !drawsBubble && TextDirection.ofReply(text) == .rightToLeft
+    }
+
     private var message: some View {
         let found = foundText
-        return VStack(alignment: isMine ? .trailing : .leading, spacing: 4) {
+        return VStack(alignment: isMine || startsAtRight ? .trailing : .leading, spacing: 4) {
             content
                 .environment(\.quoteSelection, actions.map { QuoteSelection(actions: $0, item: item) })
                 .environment(\.detectedText, found)
@@ -248,6 +257,7 @@ struct MessageRow<Content: View>: View {
                 #endif
                 // A reply split around a table marks its first text bubble's middle (`SplitReply`).
                 .alignmentGuide(.messageMiddle) { $0[explicit: .messageMiddle] ?? $0[VerticalAlignment.center] }
+                .alignmentGuide(.messageFoot) { $0[explicit: .messageFoot] ?? $0[VerticalAlignment.bottom] }
             if isReading { stopReadingPill.padding(.leading, bubbleInset) }
             if !item.reactions.isEmpty { reactionPills }
             if let used, !marksInBar { toolsLine(used) }
@@ -411,33 +421,64 @@ struct MessageRow<Content: View>: View {
         private static var replyBarWidth: CGFloat { 220 }
         @Zoomed private var barWidth: CGFloat = Self.defaultBarWidth
         /// Under a reply, from its words to the bar (`Theme.replyBarGap`).
-        private var barGap: CGFloat { isMine ? 0 : Theme.zoomed(Theme.replyBarGap, for: zoom) }
-        /// Under a reply, the gap's height; beside your bubble there's room for more.
-        private var defaultBarHeight: CGFloat { isMine ? 28 : Theme.replyBarHeight }
+        private var barGap: CGFloat { isBeside ? 0 : Theme.zoomed(Theme.replyBarGap, for: zoom) }
+        /// Beside the message, as with every bubble on the pane, rather than under it.
+        private var isBeside: Bool { isMine || withBots }
+        /// Beside a Bot's bubble, the room its tools take before the bar.
+        private var markRoom: CGFloat {
+            used.map { Theme.zoomed(ReplyToolsMark.width(of: $0) + 2, for: zoom) } ?? 0
+        }
+        /// Under a reply, the gap's height; beside a bubble there's room for more.
+        private var defaultBarHeight: CGFloat { isBeside ? 28 : Theme.replyBarHeight }
         private var barHeight: CGFloat { Theme.zoomed(defaultBarHeight, for: zoom) }
         /// From a bar button's edge to its icon.
         @Zoomed private var barIconInset: CGFloat = 7
-        /// Yours is level with the message's middle, not with its reactions' too.
+        /// Yours is level with the message's middle, not with its reactions' too. A Bot's is at its
+        /// bubble's foot, where a long reply ends.
         private var barAlignment: Alignment {
-            isMine ? Alignment(horizontal: .leading, vertical: .messageMiddle) : .bottomLeading
+            isMine
+                ? Alignment(horizontal: .leading, vertical: .messageMiddle)
+                : withBots
+                    ? Alignment(horizontal: .trailing, vertical: .messageFoot)
+                    : startsAtRight ? .bottomTrailing : .bottomLeading
         }
 
         /// A reply's starts where the message ends, its first icon on the words' edge.
-        private var placedBar: some View {
+        @ViewBuilder private var placedBar: some View {
+            if withBots, !isMine { barBesideReply } else { barAtEdge }
+        }
+
+        /// A Bot's tools, always there, then the bar. Raised so it's level with a single line.
+        private var barBesideReply: some View {
             HStack(spacing: 0) {
+                if let used, actions != nil {
+                    ReplyToolsMark(tools: used).frame(width: markRoom, alignment: .leading)
+                }
+                barSlot(at: .leading)
+            }
+            .padding(.leading, actions == nil ? 0 : 6)
+            .padding(.bottom, Theme.zoomed(4, for: zoom))
+        }
+
+        private var barAtEdge: some View {
+            let atRight = startsAtRight
+            return HStack(spacing: 0) {
+                if atRight { barSlot(at: .trailing) }
                 // There whether or not the pointer is, so the bar comes after it.
-                if let used, actions != nil { ReplyToolsMark(tools: used).padding(.leading, barIconInset) }
-                barSlot
+                if let used, actions != nil {
+                    ReplyToolsMark(tools: used).padding(atRight ? .trailing : .leading, barIconInset)
+                }
+                if !atRight { barSlot(at: .leading) }
             }
             .padding(.top, barGap)
-            .padding(.leading, isMine ? 0 : bubbleInset - barIconInset)
+            .padding(atRight ? .trailing : .leading, isMine ? 0 : (atRight ? 0 : bubbleInset) - barIconInset)
             .alignmentGuide(.bottom) { $0[isMine ? .bottom : .top] }
         }
 
         /// How far beside the message, away from the bar, the pointer still counts as on it.
         private static var nearMargin: CGFloat { 24 }
 
-        @ViewBuilder private var barSlot: some View {
+        @ViewBuilder private func barSlot(at edge: Alignment) -> some View {
             if let actions {
                 let hovered = picking || overMessage || overBar
                 ZStack {
@@ -461,8 +502,8 @@ struct MessageRow<Content: View>: View {
                 // Room for all three buttons and the time. A fixed size, so the bar coming and
                 // going as the pointer passes doesn't lay the conversation out again.
                 .zoomedFrame(
-                    width: isMine ? Self.defaultBarWidth : Self.replyBarWidth, height: defaultBarHeight,
-                    alignment: .leading)
+                    width: isBeside ? Self.defaultBarWidth : Self.replyBarWidth, height: defaultBarHeight,
+                    alignment: edge)
             }
         }
 
@@ -484,11 +525,13 @@ struct MessageRow<Content: View>: View {
         private func bar(_ actions: MessageActions) -> some View {
             HStack(spacing: 2) {
                 // Grok shows when a message was sent only while you point at it.
-                if isMine, let date = item.date { sentTime(date) }
-                ForEach(MessageBarItems.icons(item, actions, isMine: isMine, canRead: canRead), id: \.self) {
+                // The icons start at the words' side, so under a right-to-left reply it's before them too.
+                let timeFirst = isMine || startsAtRight
+                if timeFirst, let date = item.date { sentTime(date) }
+                ForEach(MessageBarItems.icons(item, actions, isMine: isBeside, canRead: canRead), id: \.self) {
                     barIcon($0, actions)
                 }
-                if !isMine, let date = item.date { sentTime(date) }
+                if !timeFirst, let date = item.date { sentTime(date) }
             }
             .scaledFont(size: 13, weight: .medium)
             .foregroundStyle(Theme.secondaryInk)
@@ -509,7 +552,7 @@ struct MessageRow<Content: View>: View {
                 barButton(isReading ? "stop.circle" : "speaker.wave.2", readLabel, action: readAloud)
             case .more:
                 Menu {
-                    ForEach(MessageBarItems.menu(item, actions, isMine: isMine, canRead: canRead), id: \.self) {
+                    ForEach(MessageBarItems.menu(item, actions, isMine: isBeside, canRead: canRead), id: \.self) {
                         menuItem($0, actions)
                     }
                     rewindButtons(actions)
@@ -862,4 +905,18 @@ extension VerticalAlignment {
     /// The middle of a message itself, leaving out the reactions and Stop Reading under it: where
     /// the Mac's hover bar lines up.
     static let messageMiddle = VerticalAlignment(MessageMiddle.self)
+
+    private enum MessageFoot: AlignmentID {
+        static func defaultValue(in context: ViewDimensions) -> CGFloat { context[VerticalAlignment.bottom] }
+    }
+
+    /// The foot of a reply's words, leaving out what's under them: post cards, reactions and Stop
+    /// Reading. The Mac's hover bar beside a Bot's bubble stands on it.
+    static let messageFoot = VerticalAlignment(MessageFoot.self)
+}
+
+extension View {
+    func marksMessageFoot() -> some View {
+        alignmentGuide(.messageFoot) { $0[VerticalAlignment.bottom] }
+    }
 }

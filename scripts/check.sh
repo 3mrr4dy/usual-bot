@@ -38,6 +38,7 @@ checks() {
 # Shell, awk, git and Python only, so they run on Linux too: CI's `checks` job runs them for every
 # pull request, which skips the macOS job. Add a check here, not to the workflow.
 plain_checks() {
+    python3 scripts/desktop-tokens.py --check
     scripts/check-test-waits.sh
     scripts/check-text-tint.sh
     scripts/check-ellipsis.sh

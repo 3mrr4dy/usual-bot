@@ -27,8 +27,7 @@ struct ConnectCard: View {
         VStack(alignment: .leading, spacing: 12) {
             Label {
                 Text(title)
-                    .scaledFont(size: 13.5, weight: .medium)
-                    .foregroundStyle(Theme.ink)
+                    .cardTitle()
                     .fixedSize(horizontal: false, vertical: true)
             } icon: {
                 Image(systemName: "link")
@@ -46,8 +45,10 @@ struct ConnectCard: View {
                             connect: { connect(target) }, retry: { thread.retry(target) })
                     }
                 }
-                .padding(.horizontal, 12)
-                .background(.background, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                #if os(iOS)
+                    .padding(.horizontal, 12)
+                    .background(.background, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                #endif
                 Text(note)
                     .scaledFont(size: 12.5)
                     .foregroundStyle(Theme.secondaryInk)
@@ -117,6 +118,17 @@ struct ConnectCard: View {
     }
 }
 
+extension View {
+    /// An app's button. The Mac's are all soft, as several apps can wait at once.
+    @ViewBuilder fileprivate func connectButton(prominent: Bool) -> some View {
+        #if os(macOS)
+            softCardButton()
+        #else
+            cardButton(prominent: prominent)
+        #endif
+    }
+}
+
 /// One app on the card: its name, where it's at, and the one thing you can do about it.
 private struct ConnectRow: View {
     let target: ConnectionRequest.Target
@@ -160,19 +172,19 @@ private struct ConnectRow: View {
             switch target.offer {
             case .signIn:
                 Button(isOpened ? "Open Again" : "Connect", action: connect)
-                    .cardButton(prominent: !isOpened)
+                    .connectButton(prominent: !isOpened)
                     .accessibilityLabel(
                         Text(isOpened ? "Open \(target.title) sign-in again" : "Connect \(target.title)")
                     )
                     .disabled(!canAnswer)
             case .approve:
                 Button("Connect", action: connect)
-                    .cardButton(prominent: true)
+                    .connectButton(prominent: true)
                     .accessibilityLabel(Text("Connect \(target.title)"))
                     .disabled(!canAnswer)
             case .retry:
                 Button("Try Again", action: retry)
-                    .cardButton()
+                    .connectButton(prominent: false)
                     .accessibilityLabel(Text("Try connecting \(target.title) again"))
                     .disabled(!canAnswer)
             case .preparing:

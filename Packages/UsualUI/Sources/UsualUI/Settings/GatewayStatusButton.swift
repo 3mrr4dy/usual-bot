@@ -1,73 +1,112 @@
 import HermesKit
 import SwiftUI
 
-/// Which gateway and whether it's reachable, in the Mac sidebar footer's capsule: a press opens
-/// its menu (`FooterMenu`). The Inbox's unread count sits at its right end, so it shows without the
-/// menu open.
-///
-/// The pill is the button's label, so all of it shows the hand and takes the click.
-struct GatewayStatusButton: View {
-    let model: AppModel
-    let gateway: GatewayAddress
-    let isOpen: Bool
-    let action: () -> Void
-    @State private var labelIsCut = false
+#if os(macOS)
+    /// Which gateway this is and whether it's reachable, at the start of the Mac sidebar's footer, as
+    /// the web app has it: the gateway's initial with its state as a dot, its name, and a line under
+    /// it only when there's something to say. A press opens its menu (`FooterMenu`). In the rail it's
+    /// the initial alone.
+    ///
+    /// The row is the button's label, so all of it shows the hand and takes the click.
+    struct GatewayStatusButton: View {
+        let model: AppModel
+        let gateway: GatewayAddress
+        var compact = false
+        let isOpen: Bool
+        let action: () -> Void
+        @State private var labelIsCut = false
 
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                Circle().fill(dotColor).zoomedFrame(width: 8, height: 8)
-                Text(label)
-                    .foregroundStyle(Theme.secondaryInk)
-                    .lineLimit(1)
-                    .readsCutShort($labelIsCut)
-                if hasNews { NewsDot() }
-                Spacer(minLength: 0)
-                InboxBadge(count: unread, inline: true)
+        /// The row's height, and the rail button's width.
+        static let height: CGFloat = 44
+
+        var body: some View {
+            Button(action: action) {
+                label
             }
-            .scaledFont(size: 12.5)
-            #if os(macOS)
-                // The footer's capsule, all of it inside the label.
-                .padding(.horizontal, 14)
-                .zoomedFrame(height: ThreadPane.barItemHeight)
-            #endif
-            .contentShape(Capsule())
+            .buttonStyle(DesktopRowButtonStyle(shape: shape, isOpen: isOpen))
+            .desktopFocusRing(in: shape)
+            // A long address is cut short, and the rail has no name: then the tooltip has all of it.
+            // None while the menu is open: the menu shows the same.
+            .tip((labelIsCut || compact) && !isOpen ? String("\(name) · \(statusText)") : "", hint: false)
+            .accessibilityLabel(Text("Gateway \(name), \(statusText)"))
+            .accessibilityValue(value)
+            .accessibilityAddTraits(isOpen ? .isSelected : [])
+            .accessibilityHint(Text("Shows the gateway, Needs You, the Inbox, Routines and Settings"))
         }
-        .buttonStyle(.clickable)
-        .glassEffect(.regular.interactive(), in: Capsule())
-        // The label cuts a long address short; then the tooltip has all of it. None while the menu
-        // is open: the menu shows the same.
-        .tip(labelIsCut && !isOpen ? String("\(name) · \(statusText)") : "", hint: false)
-        .accessibilityLabel(Text("Gateway \(name), \(statusText)"))
-        .accessibilityValue(value)
-        .accessibilityAddTraits(isOpen ? .isSelected : [])
-        .accessibilityHint(Text("Shows the gateway, Routines and Settings"))
-    }
 
-    private var link: AppModel.Link { model.link }
-    private var name: String { model.activeGateway?.displayName ?? gateway.displayName }
-    private var hasNews: Bool { !model.gatewaysWithNews.isEmpty }
-    private var unread: Int { model.inbox.unreadCount }
+        /// Far past half the rail button's height, so it's a circle at any zoom.
+        private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: compact ? 200 : 13) }
 
-    private var value: Text {
-        var parts: [String] = []
-        if unread > 0 { parts.append(String(localized: "\(unread) unread in the Inbox")) }
-        if hasNews { parts.append(String(localized: "New notifications on your other gateway")) }
-        return Text(verbatim: parts.joined(separator: ", "))
-    }
-
-    private var label: String {
-        switch link {
-        case .online: return name
-        case .connecting: return String(localized: "Connecting…")
-        case .offline: return String(localized: "Offline, retrying…")
+        @ViewBuilder private var label: some View {
+            if compact {
+                disc(size: 35).zoomedFrame(width: Self.height, height: Self.height)
+            } else {
+                HStack(spacing: 10) {
+                    disc(size: 30)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(verbatim: name)
+                            .desktopText(.name)
+                            .lineLimit(1)
+                            .readsCutShort($labelIsCut)
+                            .environment(
+                                \.layoutDirection,
+                                TextDirection.of(name) == .rightToLeft ? .rightToLeft : .leftToRight)
+                        if let subline {
+                            Text(verbatim: subline)
+                                .desktopText(.subline, color: link.isOnline ? Theme.ink : nil)
+                                .lineLimit(1)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.leading, 6)
+                .padding(.trailing, 8)
+                .zoomedFrame(height: Self.height)
+            }
         }
+
+        private func disc(size: CGFloat) -> some View {
+            Text(verbatim: initial)
+                .scaledFont(size: size * 0.42, weight: .semibold)
+                .foregroundStyle(Theme.ink)
+                .zoomedFrame(width: size, height: size)
+                .background(Theme.ink.opacity(0.1), in: Circle())
+                .overlay(alignment: .bottomTrailing) {
+                    DesktopDot(color: link.dotColor, size: 10, edge: Theme.window)
+                }
+        }
+
+        private var initial: String {
+            let first: Character? = name.first(where: \.isLetter) ?? name.first
+            return first.map { String($0).uppercased() } ?? ""
+        }
+
+        /// Nothing while all is well. Another gateway's news shows here, so it's seen without the menu.
+        private var subline: String? {
+            switch link {
+            case .connecting: return String(localized: "Connecting…")
+            case .offline: return String(localized: "Offline, retrying…")
+            case .online:
+                let other = model.gateways.first { model.gatewaysWithNews.contains($0.id) }
+                return other.map { String(localized: "New on \($0.displayName)") }
+            }
+        }
+
+        private var link: AppModel.Link { model.link }
+        private var name: String { model.activeGateway?.displayName ?? gateway.displayName }
+        private var hasNews: Bool { !model.gatewaysWithNews.isEmpty }
+        private var unread: Int { model.inbox.unreadCount }
+
+        private var value: Text {
+            var parts: [String] = []
+            if unread > 0 { parts.append(String(localized: "\(unread) unread in the Inbox")) }
+            if hasNews { parts.append(String(localized: "New notifications on your other gateway")) }
+            return Text(verbatim: parts.joined(separator: ", "))
+        }
+
+        private var statusText: String { link.statusText }
     }
-
-    private var statusText: String { link.statusText }
-
-    private var dotColor: Color { link.dotColor }
-}
+#endif
 
 extension View {
     /// Asks before signing out: it can't be undone, and the chats come back only from the gateway.

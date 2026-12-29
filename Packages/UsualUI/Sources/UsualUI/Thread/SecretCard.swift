@@ -27,15 +27,13 @@ struct SecretCard: View {
         VStack(alignment: .leading, spacing: 10) {
             Label {
                 Text(verbatim: Self.title(prompt, agentName: agentName))
-                    .scaledFont(size: 13.5, weight: .medium)
-                    .foregroundStyle(Theme.ink)
+                    .cardTitle()
             } icon: {
                 Image(systemName: icon)
                     .foregroundStyle(Theme.needsYouInk)
             }
             details
             SecureField(placeholder, text: $value)
-                .textFieldStyle(.roundedBorder)
                 .textInputTint()
                 .scaledFont(size: 14)
                 .autocorrectionDisabled()
@@ -44,6 +42,7 @@ struct SecretCard: View {
                     .textInputAutocapitalization(.never)
                 #endif
                 .onSubmit(send)
+                .cardField()
             if isUnencrypted {
                 Label(
                     "Not encrypted: others on your network could read this.",

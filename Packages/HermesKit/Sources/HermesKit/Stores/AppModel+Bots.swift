@@ -266,6 +266,7 @@ extension AppModel {
         pictures.move(old, to: new)
         sections.renameAgent(from: old, to: new)
         snoozes.renameAgent(from: old, to: new)
+        sessionMarks.renameProfile(from: old, to: new)
         phone.renameAgent(from: old, to: new)
         if let index = contacts.firstIndex(where: { $0.id == old }) {
             contacts[index] = contacts[index].renamed(to: new)

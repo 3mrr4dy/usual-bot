@@ -67,7 +67,7 @@
             // The strip the window's title bar takes, under the window's top edge.
             let strip = (window.frame.height - window.contentLayoutRect.maxY) / 2
             #expect(strip > 0)
-            for x: CGFloat in [name.maxX + 40, 450, 860] {
+            for x: CGFloat in [name.maxX + 30, name.minX - 40, 120] {
                 let at = point(x: x, fromTop: strip, in: window)
                 #expect(
                     TitleBarDoubleClick.isEmptyTitleBar(at, in: window),
@@ -79,6 +79,23 @@
             let onName = point(x: name.midX, fromTop: strip, in: window)
             #expect(name.minY < strip && strip < name.maxY, "name \(name), strip at \(strip)")
             #expect(!TitleBarDoubleClick.isEmptyTitleBar(onName, in: window))
+        }
+    }
+#endif
+
+#if os(macOS)
+    /// The Mac header's room (`CenteredHeader`): the name gives way to the sides, equally.
+    @Suite struct CenteredHeaderTests {
+        @Test func theNameShortensBeforeItReachesTheWiderSide() {
+            #expect(CenteredHeader.nameRoom(width: 1_200, sides: 190, zoom: 1) == 420)
+            #expect(CenteredHeader.nameRoom(width: 500, sides: 114, zoom: 1) == 256)
+            #expect(CenteredHeader.nameRoom(width: 100, sides: 114, zoom: 1) == 0)
+        }
+
+        @Test func aNarrowChatHasRoomForMoreAndShareOnly() {
+            // Three 36 pt tools and Share take 192 pt; ••• and Share, 114.
+            #expect(CenteredHeader.side(width: 700, zoom: 1) >= 192)
+            #expect((114..<192).contains(CenteredHeader.side(width: 500, zoom: 1)))
         }
     }
 #endif

@@ -7,7 +7,7 @@ extension View {
     /// beside it, so the default didn't read as one.
     @ViewBuilder func defaultAnswerButton(fill: Bool = false) -> some View {
         #if os(macOS)
-            buttonStyle(DefaultAnswerButtonStyle(fill: fill))
+            buttonStyle(DefaultAnswerButtonStyle(fill: fill)).desktopFocusRing(in: Capsule())
         #else
             cardButton(prominent: true, fill: fill)
         #endif
@@ -15,7 +15,7 @@ extension View {
 }
 
 #if os(macOS)
-    /// A large capsule, the size of the Mac's large bordered buttons beside it.
+    /// The size of a card's other buttons beside it (`DesktopPillStyle`).
     private struct DefaultAnswerButtonStyle: ButtonStyle {
         let fill: Bool
         @Environment(\.isEnabled) private var isEnabled
@@ -27,7 +27,7 @@ extension View {
                 .lineLimit(1)
                 .foregroundStyle(Theme.primaryInk)
                 .padding(.horizontal, 14)
-                .zoomedFrame(minHeight: 28)
+                .zoomedFrame(minHeight: DesktopControls.cardButton)
                 .frame(maxWidth: fill ? .infinity : nil)
                 .background(Theme.primary.opacity(fillOpacity(pressed: configuration.isPressed)), in: Capsule())
                 .contentShape(Capsule())

@@ -7,7 +7,8 @@
     /// menu of the name over its chat. They were buttons over the chat until December 2026: the
     /// developer wanted only the name there.
     struct ChatActions: View {
-        enum Look { case buttons, items }
+        /// `header`: the Bot's tools alone, as the chat's header shows them.
+        enum Look { case buttons, items, header }
 
         let contact: Contact
         let thread: ChatThread?
@@ -42,6 +43,10 @@
             case .buttons:
                 HStack(spacing: 8) {
                     ForEach(actions) { ActionButton(action: $0) }
+                }
+            case .header:
+                HStack(spacing: 2) {
+                    ForEach([browser, computer, terminal].compactMap { $0 }) { HeaderActionButton(action: $0) }
                 }
             case .items:
                 ForEach(actions) { action in
@@ -112,6 +117,27 @@
                 working: thread?.state.isRunningCommand == true ? Text("\(contact.name) is running a command") : nil,
                 isOn: showsTerminal
             ) { showsTerminal.toggle() }
+        }
+    }
+
+    /// A tool in the chat's header: its icon in a disc, with a dot while the Bot is using it.
+    private struct HeaderActionButton: View {
+        let action: ChatActions.Action
+
+        var body: some View {
+            Button(action: action.run) {
+                HeaderIcon(systemName: action.systemImage, isOn: action.isOn)
+                    .overlay(alignment: .bottomTrailing) {
+                        if action.working != nil { Circle().fill(Theme.online).zoomedFrame(width: 8, height: 8) }
+                    }
+            }
+            .buttonStyle(.clickable)
+            .keepsWindowStill()
+            .tip(action.tip, shortcut: action.shortcut, hint: false)
+            .accessibilityLabel(action.name)
+            .accessibilityValue(action.working == nil ? Text("") : Text("In use"))
+            .accessibilityHint(action.working ?? Text(""))
+            .accessibilityAddTraits(action.isOn ? .isSelected : [])
         }
     }
 

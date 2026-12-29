@@ -54,6 +54,9 @@ struct RoomPane: View {
     var body: some View {
         content
             .environment(\.messageActions, actions)
+            #if os(macOS)
+                .environment(\.botConversation, true)
+            #endif
             .environment(\.showConversationDetails) { showsInfo = true }
             // Rooms read their whole log, so Find reaches all of it.
             .chatFinding(
@@ -83,6 +86,7 @@ struct RoomPane: View {
                                     warning: limit.warning,
                                     text: limit.warning.roomText(members: limit.members.map(\.name))
                                 )
+                                .frame(maxWidth: .infinity, alignment: .leading)
                                 .showsOverComposer()
                             }
                             MessageBox(

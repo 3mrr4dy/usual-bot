@@ -2,23 +2,58 @@ import HermesKit
 import SwiftUI
 
 /// The git branches a chat and its helpers work in, above the message box once there's more than
-/// one (Hermes 1.0). A tap lists each branch, its repo and who works there. The folders are on the
+/// one (Hermes 1.0). A tap lists each branch, its repo and who works there. It asks nothing of you,
+/// so on the Mac it's a chip, whose list opens over the chat. The folders are on the
 /// Hermes machine, so a branch's name can be copied but its folder can't be opened.
 struct BranchesBar: View {
     let branches: [ChatBranch]
     @State private var isOpen = false
 
-    var body: some View {
+    #if os(macOS)
+        var body: some View {
+            Button {
+                isOpen.toggle()
+            } label: {
+                StatusChipLabel(
+                    systemImage: "arrow.triangle.branch", title: branches.count == 1 ? "Branch" : "Branches",
+                    count: branches.count)
+            }
+            .buttonStyle(DesktopChipStyle(isOpen: isOpen))
+            .desktopFocusRing(in: Capsule())
+            .popover(isPresented: $isOpen, arrowEdge: .top) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(branches) { branch in
+                            if branch.id != branches.first?.id { Divider() }
+                            BranchRow(branch: branch)
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 4)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(maxHeight: 320)
+                .fixedSize(horizontal: false, vertical: true)
+                .zoomedFrame(width: 340)
+            }
+            .tip(isOpen ? "" : branches.compactMap(\.branch).joined(separator: "\n"), hint: false)
+            .accessibilityLabel(Text(Self.summary(branches.count)))
+            .accessibilityHint(Text("Shows each branch and who works on it"))
+        }
+    #else
+        var body: some View { bar }
+    #endif
+
+    private var bar: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button(action: toggle) { line }
-                .buttonStyle(.plain)
+                .statusWordsButton()
                 .accessibilityElement(children: .ignore)
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction(.default, toggle)
                 .accessibilityLabel(Text(Self.summary(branches.count)))
                 .accessibilityValue(Text(isOpen ? "Details shown" : "Details hidden"))
                 .accessibilityHint(Text("Shows each branch and who works on it"))
-                .zoomedFrame(minHeight: 34)
             if isOpen {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(branches) { branch in
@@ -26,17 +61,13 @@ struct BranchesBar: View {
                         BranchRow(branch: branch)
                     }
                 }
+                .padding(.leading, 14)
+                .padding(.trailing, 8)
                 .padding(.bottom, 8)
             }
         }
-        .padding(.leading, 14)
-        .padding(.trailing, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        #if os(macOS)
-            .composerOverBox()
-        #else
-            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
-        #endif
+        .statusSurface()
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Branches"))
     }
@@ -59,22 +90,12 @@ struct BranchesBar: View {
 
     private var line: some View {
         HStack(spacing: 8) {
-            Image(systemName: "arrow.triangle.branch")
-                .zoomedFont(size: 12)
-                .foregroundStyle(Theme.secondaryInk)
-                .zoomedFrame(width: 16)
-                .accessibilityHidden(true)
-            Text(Self.summary(branches.count))
-                .scaledFont(size: 12.5)
-                .foregroundStyle(Theme.ink)
-                .lineLimit(1)
+            StripMark(systemImage: "arrow.triangle.branch")
+            StatusWords(lead: Self.summary(branches.count))
             Spacer(minLength: 0)
-            Image(systemName: "chevron.up")
-                .zoomedFont(size: 9, weight: .bold)
-                .foregroundStyle(.tertiary)
-                .rotationEffect(.degrees(isOpen ? 180 : 0))
+            StatusChevron(isOpen: isOpen)
         }
-        .contentShape(Rectangle())
+        .statusWords()
     }
 }
 
@@ -103,8 +124,7 @@ private struct BranchRow: View {
                     Clipboard.copy(name)
                     copied = true
                 }
-                .buttonStyle(.clickable(.borderless))
-                .scaledFont(size: 12, weight: .semibold)
+                .statusAction()
                 .fixedSize()
                 .accessibilityHint(Text("Copies the branch name, to check it out on another computer."))
                 .accessibilityLabel(Text("Copy \(name)"))

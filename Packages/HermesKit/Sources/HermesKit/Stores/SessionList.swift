@@ -8,6 +8,9 @@ public struct SessionRow: Identifiable, Hashable, Sendable {
     public var preview: String?
     public var lastActive: Date?
     public var isRunning = false
+    /// Marked on this device (`SessionMarks`).
+    public var isPinned = false
+    public var isArchived = false
     /// Made here, and not listed by the gateway yet.
     var isNew = false
 
@@ -37,7 +40,20 @@ public final class SessionList {
     /// Why the last read left something out. What was listed stays.
     public private(set) var problem: String?
     /// The session open in Sessions, kept apart from the Bot open in Bots.
-    public var selectedID: Contact.ID = SessionRef.newID
+    public var selectedID: Contact.ID = SessionRef.newID {
+        didSet {
+            // Any choice, New Session again included, is over the one to go back to.
+            restoring = nil
+            if !isResetting { selected?(selectedID) }
+        }
+    }
+    /// Told of each session chosen, to remember it (`SessionMarks.lastOpen`).
+    @ObservationIgnored var selected: ((Contact.ID) -> Void)?
+    /// Whether New Session is untouched, so going back to this session takes nothing away.
+    @ObservationIgnored var canRestore: ((Contact.ID) -> Bool)?
+    /// The session open last time, until the gateway lists it.
+    @ObservationIgnored private var restoring: Contact.ID?
+    @ObservationIgnored private var isResetting = false
     /// The Bot you last chose for new sessions, by profile.
     public internal(set) var chosenProfile: String?
     /// A Bot has more sessions than were read.
@@ -51,6 +67,8 @@ public final class SessionList {
     private let channel: @MainActor () -> JSONRPCChannel?
     /// A session kept though the gateway doesn't list it: it's replying, or holds something unsent.
     private let keeps: @MainActor (Contact.ID) -> Bool
+    /// A session marked here under this ID, which it keeps once Hermes compresses it.
+    private let isMarked: @MainActor (Contact.ID) -> Bool
     /// How many pages of each Bot's sessions are read.
     @ObservationIgnored private var pages = 1
     /// Bots whose whole list came back empty once, and not yet twice.
@@ -64,11 +82,12 @@ public final class SessionList {
 
     init(
         sources: @escaping @MainActor () -> [Source], channel: @escaping @MainActor () -> JSONRPCChannel?,
-        keeps: @escaping @MainActor (Contact.ID) -> Bool
+        keeps: @escaping @MainActor (Contact.ID) -> Bool, isMarked: @escaping @MainActor (Contact.ID) -> Bool
     ) {
         self.sources = sources
         self.channel = channel
         self.keeps = keeps
+        self.isMarked = isMarked
     }
 
     // MARK: - Reading
@@ -102,9 +121,30 @@ public final class SessionList {
                 // Bots that are gone take their sessions with them.
                 let listed = Set(sources.map(\.profile))
                 rows.removeAll { !listed.contains($0.ref.profile) && $0.id != selectedID && !keeps($0.id) }
+                goBack()
             }
         }
         await runQueued()
+    }
+
+    /// Goes back to `id` once this gateway lists it. One that's gone, or isn't among the sessions
+    /// first read, leaves New Session.
+    func restore(_ id: Contact.ID?) {
+        guard selectedID == SessionRef.newID, let id, SessionRef(id: id) != nil else { return }
+        restoring = id
+    }
+
+    /// Once the user starts a drop or chooses a Bot, a late roster read mustn't take the draft away.
+    public func keepNewSessionOpen() {
+        guard restoring != nil, selectedID == SessionRef.newID else { return }
+        restoring = nil
+        selected?(SessionRef.newID)
+    }
+
+    private func goBack() {
+        guard let id = restoring else { return }
+        restoring = nil
+        if rows.contains(where: { $0.id == id }), canRestore?(id) == true { selectedID = id }
     }
 
     /// Reads once more in a moment, as changes come several at a time.
@@ -170,7 +210,7 @@ public final class SessionList {
     }
 
     private func isKnown(_ id: Contact.ID) -> Bool {
-        id == selectedID || keeps(id) || rows.contains { $0.id == id }
+        id == selectedID || id == restoring || keeps(id) || isMarked(id) || rows.contains { $0.id == id }
     }
 
     /// Where a chat you have with a Bot comes from. Messaging apps, routines and helpers stay out.
@@ -244,7 +284,9 @@ public final class SessionList {
         isLoading = false
         hasLoaded = false
         problem = nil
+        isResetting = true
         selectedID = SessionRef.newID
+        isResetting = false
     }
 
     #if DEBUG

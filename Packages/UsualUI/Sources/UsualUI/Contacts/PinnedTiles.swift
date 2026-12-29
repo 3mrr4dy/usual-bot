@@ -110,7 +110,11 @@ struct PinnedTile: View {
     @State private var neededWidth: CGFloat = 0
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 12)
+        #if os(macOS)
+            let shape = RoundedRectangle(cornerRadius: DesktopTokens.radius)
+        #else
+            let shape = RoundedRectangle(cornerRadius: 12)
+        #endif
         let number = shortcuts[contact.id]
         Button(action: open) {
             VStack(spacing: metrics.gap) {
@@ -252,7 +256,7 @@ struct PinnedTile: View {
             avatarSize: 88, nameSize: 16, gap: 8, minWidth: 104, maxWidth: 140, spacing: 8, countBesideName: true,
             nameGivesWayToCount: true)
         static let mac = Metrics(
-            avatarSize: 56, nameSize: 12, gap: 6, minWidth: 76, maxWidth: 94, spacing: 4, countBesideName: true,
+            avatarSize: 54, nameSize: 12, gap: 6, minWidth: 76, maxWidth: 94, spacing: 4, countBesideName: true,
             nameGivesWayToCount: false)
         #if os(iOS)
             static let current = phone

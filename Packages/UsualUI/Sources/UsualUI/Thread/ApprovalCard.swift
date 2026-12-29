@@ -21,8 +21,7 @@ struct ApprovalCard: View {
         VStack(alignment: .leading, spacing: 10) {
             Label {
                 Text(verbatim: heading)
-                    .scaledFont(size: 13.5, weight: .medium)
-                    .foregroundStyle(Theme.ink)
+                    .cardTitle()
             } icon: {
                 Image(systemName: symbol)
                     .foregroundStyle(Theme.needsYouInk)
@@ -78,7 +77,7 @@ struct ApprovalCard: View {
                 withAnimation(.smooth(duration: 0.2)) { showsCommand.toggle() }
             }
             .buttonStyle(.clickable(.borderless))
-            .scaledFont(size: 12.5)
+            .scaledFont(size: StatusLook.note)
             .foregroundStyle(Theme.secondaryInk)
         }
         plainChoices
@@ -125,18 +124,9 @@ struct ApprovalCard: View {
             Text("More")
         }
         .menuStyle(.button)
-        .buttonStyle(.clickable(.bordered))
-        .controlSize(cardButtonSize)
+        .quietAnswerButton()
         .fixedSize()
         .accessibilityHint(Text("Allows more than this once"))
-    }
-
-    private var cardButtonSize: ControlSize {
-        #if os(iOS)
-            .regular
-        #else
-            .large
-        #endif
     }
 
     @ViewBuilder private var choices: some View {
@@ -182,7 +172,7 @@ struct ApprovalCard: View {
                 if choice == .once {
                     button.defaultAnswerButton(fill: fill)
                 } else {
-                    button.cardButton(fill: fill)
+                    button.quietAnswerButton(fill: fill)
                 }
             }
             .tip(tip, hint: false)

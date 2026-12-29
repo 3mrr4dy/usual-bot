@@ -2,7 +2,7 @@ import HermesKit
 import SwiftUI
 
 /// The message box under a chat with one agent. The chat's model, thinking and context are in the
-/// agent's profile (ChatModelSection), on iPhone and Mac alike. Return
+/// agent's profile (ChatModelSection), and on the Mac a Bot's model is in the box too. Return
 /// sends. While the agent works, a message steers it, or waits in the queue above the box for the
 /// reply to end, and the empty box's button stops it. Files go with a message between turns, or wait
 /// with it in the queue.
@@ -28,6 +28,10 @@ struct Composer: View {
     /// iPhone: the Bot's ask to come to its computer, shown first in the strip of bars. The Mac
     /// shows it over the box itself (`ThreadPane`).
     var computerAsk: ComputerAskCard? = nil
+    #if os(macOS)
+        /// New Session: which Bot it's with, in the box.
+        var sessionBot: SessionBotButton? = nil
+    #endif
     @Environment(\.drafts) private var drafts
     @Environment(\.linkStatus) private var linkStatus
     @AppStorage(PlanLimitNotice.dismissedKey) private var dismissedPlanLimits = ""
@@ -49,7 +53,11 @@ struct Composer: View {
             #if os(iOS)
                 BarStrip(bars: bars, isOpen: $showsAllBars) { bar($0) }
             #else
-                ForEach(bars, id: \.self) { bar($0).padding(.bottom, 8).showsOverComposer() }
+                if !bars.isEmpty {
+                    StatusStack(bars: bars, isChip: isChip) { bar($0) }
+                        .padding(.bottom, 6)
+                        .showsOverComposer()
+                }
             #endif
             // Long pastes alone go as their text, which can wait (`MessageBox.pastesGoAsText`).
             if thread.canHold || !thread.outbox.isEmpty, !attachments.isEmpty,
@@ -122,14 +130,27 @@ struct Composer: View {
         }
         // Branches and allow rules are the Advanced view's: the rules stay in the Bot's Allowed page.
         if advanced, thread.showsBranches { bars.append(.branches) }
-        for question in thread.sideQuestions {
-            bars.append(.sideQuestion(question.id, answered: question.answer != .waiting))
-        }
+        #if os(iOS)
+            for question in thread.sideQuestions {
+                bars.append(.sideQuestion(question.id, answered: question.answer != .waiting))
+            }
+        #endif
         if !thread.queuedOnGateway.isEmpty { bars.append(.queue) }
         if thread.stopFailure != nil { bars.append(.stopFailed) }
         if advanced, !thread.allowedInChat.isEmpty, !thread.hidesAllowedLine { bars.append(.allowed) }
         return ComposerBar.ordered(bars, onPhone: ComposerBar.onPhone)
     }
+
+    #if os(macOS)
+        /// Asks nothing of you and does no work. A limit that's used up keeps its line.
+        private func isChip(_ bar: ComposerBar) -> Bool {
+            switch bar {
+            case .branches, .allowed: true
+            case .planLimit: thread.planLimitWarning?.limit.isUsedUp == false
+            default: false
+            }
+        }
+    #endif
 
     /// Each bar's own view, as it shows alone.
     @ViewBuilder private func bar(_ bar: ComposerBar) -> some View {
@@ -154,18 +175,21 @@ struct Composer: View {
                 GoalBar(thread: thread, goal: goal, phase: phase, agentName: agentName).id(chatID)
             }
         case .backgroundTasks:
-            BackgroundTasksBar(tasks: thread.backgroundTasks)
+            BackgroundTasksBar(tasks: thread.backgroundTasks).id(chatID)
         case .processes:
             // Opened in one chat, it stays closed in the next.
             ProcessesBar(thread: thread).id(chatID)
         case .branches:
             BranchesBar(branches: thread.branches).id(chatID)
         case .sideQuestion(let id, _):
-            if let question = thread.sideQuestions.first(where: { $0.id == id }) {
-                SideQuestionCard(question: question) { thread.dismiss(question) }
-            }
+            // The Mac's are behind a button in the box (`SideQuestionsButton`).
+            #if os(iOS)
+                if let question = thread.sideQuestions.first(where: { $0.id == id }) {
+                    SideQuestionCard(question: question) { thread.dismiss(question) }
+                }
+            #endif
         case .queue:
-            QueuedMessages(thread: thread)
+            QueuedMessages(thread: thread).id(chatID)
         case .stopFailed:
             StopFailedBar(thread: thread)
         case .allowed:
@@ -174,7 +198,7 @@ struct Composer: View {
     }
 
     private var box: some View {
-        MessageBox(
+        let box = MessageBox(
             conversation: chatID,
             text: editing != nil ? $edit : draft,
             // Offline or reconnecting, a message waits in the chat and goes once it's back.
@@ -200,6 +224,21 @@ struct Composer: View {
             opensForTyping: true,
             queue: queue, approvalKeys: approvalKeys, send: send, stop: thread.stop,
             stopsInCorner: true)
+        #if os(macOS)
+            var macBox = box
+            macBox.sessionBot = sessionBot
+            if !thread.sideQuestions.isEmpty {
+                macBox.sideQuestions = SideQuestionsButton(thread: thread, chatID: chatID)
+            }
+            // An edit replaces a message, and keeps the chat's model. A session's is in its header
+            // (`SessionModelButton`), once there's a session.
+            guard editing == nil, thread.isNewSession || !thread.isWorkspaceSession, let model = thread.model
+            else { return macBox }
+            macBox.model = ComposerModelButton(thread: thread, model: model, agentName: agentName)
+            return macBox
+        #else
+            return box
+        #endif
     }
 
     /// Your draft as the field shows it, with the quotes among its words.

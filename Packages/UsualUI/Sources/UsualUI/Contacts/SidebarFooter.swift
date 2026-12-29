@@ -3,10 +3,10 @@
     import HermesKit
     import SwiftUI
 
-    /// The Mac sidebar's footer: the connection in a capsule, which opens a menu (the gateway,
-    /// Routines, Settings), and a round button listing what needs you, with its count. The rail keeps
-    /// only the round button. Library, Plugins, Routines and Settings left the row in December 2026
-    /// (the developer's call, after Grok's app); the menu bar has each of them.
+    /// The Mac sidebar's footer, as the web app has it: the account, which opens a menu (the gateway,
+    /// Needs You, the Inbox, Routines, Settings), then the Inbox and Settings as plain icons. The
+    /// rail keeps only the account. It sits on the sidebar with no glass of its own; only what it
+    /// opens floats.
     struct SidebarFooter: View {
         let model: AppModel
         let gateway: GatewayAddress
@@ -25,13 +25,13 @@
         @State private var closedByClick = false
         /// Needs You's Restart asks first, as every Restart does.
         @State private var confirmsRestart = false
-        @Zoomed private var itemHeight = ThreadPane.barItemHeight
-        /// From the capsule to the menu, and from the circle to the list (the count rises 2 pt
-        /// above the circle, and the list sits 8 pt above the count).
-        @Zoomed private var menuGap: CGFloat = 8
-        @Zoomed private var listGap: CGFloat = 10
-        /// The footer's own spacing between the capsule and the circle.
-        private static let spacing: CGFloat = 8
+        @Zoomed private var itemHeight = GatewayStatusButton.height
+        /// From the footer to what it opens.
+        @Zoomed private var gap: CGFloat = 8
+        /// Between the footer's buttons.
+        private static let spacing: CGFloat = 4
+        /// From the rail's edge to what its account opens.
+        private static let railGap: CGFloat = 8
         /// The rail: the window's three buttons with their margins, and room around its avatars.
         /// `ContactsSplitView` folds the list to this, and the rail's list opens just past it.
         static let railWidth: Double = 88
@@ -44,36 +44,36 @@
         ]
 
         var body: some View {
-            GlassEffectContainer(spacing: Self.spacing) {
-                HStack(spacing: Self.spacing) {
-                    if !compact {
-                        GatewayStatusButton(model: model, gateway: gateway, isOpen: open == .menu) { toggle(.menu) }
+            HStack(spacing: Self.spacing) {
+                GatewayStatusButton(model: model, gateway: gateway, compact: compact, isOpen: open == .menu) {
+                    toggle(.menu)
+                }
+                if !compact {
+                    FooterIconButton(title: "Inbox", systemImage: "tray", hasNews: model.inbox.unreadCount > 0) {
+                        run(.inbox)
                     }
-                    NeedsYouButton(count: count, isOpen: open == .needsYou) { toggle(.needsYou) }
+                    .tip("Inbox")
+                    .accessibilityValue(
+                        model.inbox.unreadCount > 0
+                            ? Text("\(model.inbox.unreadCount) unread in the Inbox") : Text(verbatim: ""))
+                    FooterIconButton(title: "Settings", systemImage: "gearshape") { run(.settings) }
+                        .tip("Settings", shortcut: .settings)
                 }
             }
             .fixedSize(horizontal: compact, vertical: false)
-            // Drawn over the footer, out of the glass container: inside it the interactive
-            // circle's press sampled the count, which smeared for a few frames on every click
-            // (December 2026). Identity glass keeps the count whole and draws no line, as before.
-            .overlay(alignment: .topTrailing) {
-                NeedsYouCount(count: count, drawn: true).glassEffect(.identity, in: Capsule())
-            }
             .background(ViewProbe(box: footerView))
-            // Above the footer, out of its glass container so the two don't melt together, and as
-            // wide as what opened it at any sidebar width: the menu the capsule, the list the whole
-            // footer. In the rail the footer is the circle alone, so the list keeps its 260 pt and
-            // opens 8 pt past the rail's edge, all of it over the chat: over the rail's own list,
-            // the chat list's scroll area took hits meant for it (checked with the accessibility
-            // hit test, December 2026).
+            // Above the footer and as wide as it. In the rail the footer is the account's circle
+            // alone, so what it opens keeps its 260 pt and starts 8 pt past the rail's edge, all of
+            // it over the chat: over the rail's own list, the chat list's scroll area took hits meant
+            // for it (checked with the accessibility hit test, December 2026).
             .overlay(alignment: .bottomLeading) {
                 if let open {
                     popUp(open)
                         .fixedSize(horizontal: false, vertical: true)
                         .background(ViewProbe(box: popUpView))
-                        // After the probe, so a click on the moved list counts as inside it.
+                        // After the probe, so a click on the moved pop-up counts as inside it.
                         .offset(x: compact ? railListShift : 0)
-                        .padding(.bottom, itemHeight + (open == .menu ? menuGap : listGap))
+                        .padding(.bottom, itemHeight + gap)
                         .transition(.opacity)
                 }
             }
@@ -95,32 +95,29 @@
             #endif
         }
 
-        private var count: Int { NeedsYou.count(in: model) }
-
         /// From the circle's left edge to 8 pt past the rail's, which the circle is centred in: half
         /// the rail and half the circle, then the gap. The rail and the circle grow with the zoom, so
         /// it's 8 at every zoom (the list at x 96 beside an 88 pt rail, measured December 2026).
-        private var railListShift: CGFloat { max(Self.railWidth, zoomedRail) / 2 + itemHeight / 2 + Self.spacing }
+        private var railListShift: CGFloat { max(Self.railWidth, zoomedRail) / 2 + itemHeight / 2 + Self.railGap }
 
         @ViewBuilder private func popUp(_ which: FooterPopUp) -> some View {
+            if compact {
+                contents(of: which).zoomedFrame(width: 260)
+            } else {
+                contents(of: which).frame(maxWidth: .infinity)
+            }
+        }
+
+        @ViewBuilder private func contents(of which: FooterPopUp) -> some View {
             switch which {
             case .menu:
                 FooterMenu(
                     model: model, gateway: gateway, rows: menuRows, highlighted: highlighted,
-                    hover: hover, run: run
-                )
-                .frame(maxWidth: .infinity)
-                .padding(.trailing, itemHeight + Self.spacing)
+                    hover: hover, run: run)
             case .needsYou:
-                let list = NeedsYouList(
+                NeedsYouList(
                     model: model, items: NeedsYou.items(in: model), highlighted: highlighted,
-                    hover: hover, press: press
-                )
-                if compact {
-                    list.zoomedFrame(width: 260)
-                } else {
-                    list.frame(maxWidth: .infinity)
-                }
+                    hover: hover, press: press)
             }
         }
 
@@ -151,7 +148,7 @@
                 rows.append(.copyCode(code.rawValue))
                 if reportProblem != nil { rows.append(.report) }
             }
-            return rows + [.gateways, .routines, .settings]
+            return rows + FooterMenu.always
         }
 
         private func run(_ row: FooterMenu.Row) {
@@ -163,6 +160,10 @@
                 // Settings › Gateway: every gateway, Add Gateway, Sign Out.
                 model.requestedCheckup = true
                 showSettings()
+            // In the menu's place, above the same account.
+            case .needsYou: toggle(.needsYou)
+            // `RootView` opens the Routines window on its Inbox.
+            case .inbox: model.requestedInbox = true
             case .routines: openWindow(id: RoutinesWindow.id)
             case .settings: showSettings()
             }
@@ -248,75 +249,31 @@
         #endif
     }
 
-    /// The round button: a checklist, with its yellow count at the top right. One button, one
-    /// tooltip, one place the hand shows: its label is the glass circle and, beside it, the
-    /// count's shape (`NeedsYouCount` undrawn, its own `contentShape`), so a click on the count is
-    /// the button's whatever the glass does. The count that shows is drawn by `SidebarFooter`,
-    /// over the glass container, and takes no clicks.
-    struct NeedsYouButton: View {
-        let count: Int
-        let isOpen: Bool
+    /// A plain icon in the footer's row, with a small dot while there's something new behind it.
+    /// The whole circle takes the click.
+    struct FooterIconButton: View {
+        let title: LocalizedStringKey
+        let systemImage: String
+        var hasNews = false
         let action: () -> Void
-        /// How far the count overhangs the circle, up and to the right.
-        @Zoomed private var overhang: CGFloat = 2
+
+        static let side = DesktopControls.icon
 
         var body: some View {
             Button(action: action) {
-                Image(systemName: "checklist")
-                    .scaledFont(size: 14)
-                    .foregroundStyle(Theme.secondaryInk)
-                    .zoomedFrame(width: ThreadPane.barItemHeight, height: ThreadPane.barItemHeight)
-                    .contentShape(Circle())
-                    // On the circle alone, inside the label, as `CallView`'s round buttons have it:
-                    // glass set on the whole button cut its clicks to the circle on CI's macOS
-                    // 27.0.1, so the count's shape, beside it, took none (December 2026).
-                    .glassEffect(.regular.interactive(), in: Circle())
-                    .overlay(alignment: .topTrailing) { NeedsYouCount(count: count, drawn: false) }
-                    // The button's frame takes in the count's overhang: a button takes no click
-                    // outside its frame.
-                    .padding(.top, overhang)
-                    .padding(.trailing, overhang)
+                Label(title, systemImage: systemImage)
             }
-            .buttonStyle(.clickable)
-            // On the button, not in its label: there VoiceOver read its help twice. None over its
-            // own list, which it would cover; after the list closes, only once the pointer has left
-            // and come back (`TooltipMachine`).
-            .tip(isOpen ? "" : String(localized: "Needs You"))
-            .accessibilityLabel(Text("Needs you"))
-            .accessibilityValue(Text(count, format: .number))
-            .accessibilityAddTraits(isOpen ? .isSelected : [])
-            // The footer lays out the circle alone.
-            .padding(.top, -overhang)
-            .padding(.trailing, -overhang)
+            .buttonStyle(DesktopIconButtonStyle(side: Self.side))
+            // Over the button, so the dot keeps its colour and place; the click goes through it.
+            .overlay(alignment: .topTrailing) {
+                if hasNews { DesktopDot(color: Theme.newPill, size: 7).padding(7).allowsHitTesting(false) }
+            }
+            .desktopFocusRing(in: Circle())
         }
     }
 
-    /// The yellow count: 2 pt above the circle, its right edge 2 pt past it, as the mockup has it.
-    /// Undrawn, it's only its shape, for the round button to take clicks on.
-    struct NeedsYouCount: View {
-        let count: Int
-        let drawn: Bool
-        @Zoomed private var badgeShift: CGFloat = 2
-
-        var body: some View {
-            if count > 0 {
-                Text(count > 99 ? "99+" : "\(count)")
-                    .scaledFont(size: 10, weight: .semibold)
-                    .monospacedDigit()
-                    .foregroundStyle(drawn ? Theme.findCurrentInk : .clear)
-                    .padding(.horizontal, 3)
-                    .zoomedFrame(minWidth: 15, minHeight: 15)
-                    .background(drawn ? Theme.updateDot : .clear, in: Capsule())
-                    .contentShape(Capsule())
-                    .offset(x: badgeShift, y: -badgeShift)
-                    .allowsHitTesting(!drawn)
-                    .accessibilityHidden(true)
-            }
-        }
-    }
-
-    /// A round glass button in the footer's row: the rail's Expand Sidebar. The circle is the
-    /// button's label, so all of it shows the hand and takes the click, not only the glyph.
+    /// A round button above the rail's account: Expand Sidebar. All of the circle shows the
+    /// hand and takes the click, not only the glyph.
     struct FooterCircleButton: View {
         let title: LocalizedStringKey
         let systemImage: String
@@ -325,13 +282,9 @@
         var body: some View {
             Button(action: action) {
                 Label(title, systemImage: systemImage)
-                    .labelStyle(.iconOnly)
-                    .foregroundStyle(Theme.secondaryInk)
-                    .zoomedFrame(width: ThreadPane.barItemHeight, height: ThreadPane.barItemHeight)
-                    .contentShape(Circle())
             }
-            .buttonStyle(.clickable)
-            .glassEffect(.regular.interactive(), in: Circle())
+            .buttonStyle(DesktopIconButtonStyle(side: ThreadPane.barItemHeight))
+            .desktopFocusRing(in: Circle())
         }
     }
 

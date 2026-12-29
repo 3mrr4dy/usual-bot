@@ -116,6 +116,8 @@ extension AppModel {
         sections.load(for: gateway)
         sections.reconcile(contacts)
         snoozes.load(for: gateway)
+        sessionMarks.load(for: gateway)
+        sessions.restore(sessionMarks.lastOpen)
         drafts.load(for: gateway)
         restoreOutboxes()
         let store = tokenStore
@@ -211,11 +213,13 @@ extension AppModel {
         if forgetting {
             sections.clear()
             snoozes.clear()
+            sessionMarks.clear()
             drafts.clear()
             shared.clear()
         } else {
             sections.unload()
             snoozes.unload()
+            sessionMarks.unload()
             drafts.unload()
             // The share sheet opens the app until the next gateway's Bots are listed.
             shared.publish(nil)

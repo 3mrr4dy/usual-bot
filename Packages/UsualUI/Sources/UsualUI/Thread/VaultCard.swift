@@ -36,8 +36,7 @@ struct VaultCard: View {
         VStack(alignment: .leading, spacing: 10) {
             Label {
                 Text(title)
-                    .scaledFont(size: 13.5, weight: .medium)
-                    .foregroundStyle(Theme.ink)
+                    .cardTitle()
             } icon: {
                 Image(systemName: "lock")
                     .foregroundStyle(Theme.needsYouInk)
@@ -56,7 +55,11 @@ struct VaultCard: View {
                 .scaledFont(size: 13)
                 .foregroundStyle(Theme.secondaryInk)
                 .fixedSize(horizontal: false, vertical: true)
-            fields.textFieldStyle(.roundedBorder)
+            fields
+                #if os(macOS)
+                    // Return sends, as Send does and only when it could.
+                    .onSubmit(send)
+                #endif
             if isUnencrypted { UnencryptedConsent(isAllowed: $allowsUnencrypted) }
             HStack(spacing: 8) {
                 Spacer(minLength: 0)
@@ -76,12 +79,12 @@ struct VaultCard: View {
     @ViewBuilder private var fields: some View {
         switch prompt.kind {
         case .unlock:
-            VaultSecureField(title: "Master password", text: $secret)
+            VaultSecureField(title: "Master password", text: $secret).cardField()
         case .saveLogin:
-            VaultTextField(title: "Email or username", text: $identifier, isLiteral: true)
-            VaultSecureField(title: "Password", text: $secret)
+            VaultTextField(title: "Email or username", text: $identifier, isLiteral: true).cardField()
+            VaultSecureField(title: "Password", text: $secret).cardField()
         case .code:
-            VaultSecureField(title: "Code", text: $secret, isCode: true)
+            VaultSecureField(title: "Code", text: $secret, isCode: true).cardField()
         }
     }
 
@@ -95,7 +98,7 @@ struct VaultCard: View {
     }
 
     private func send() {
-        guard answer(secret, isLogin ? identifier : nil, allowsUnencrypted) else { return }
+        guard canSend, answer(secret, isLogin ? identifier : nil, allowsUnencrypted) else { return }
         clear()
     }
 

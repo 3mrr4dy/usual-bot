@@ -13,6 +13,11 @@ struct ReplyToolsMark: View {
     @Environment(\.bubblesOnGlass) private var onGlass
     @Zoomed private var overlap: CGFloat = 6
 
+    /// How wide the mark is at actual size, for the room kept beside a bubble.
+    static func width(of tools: ReplyTools) -> CGFloat {
+        CGFloat(tools.symbols.count) * 13 + 6 + (tools.failed > 0 ? 18 : 0)
+    }
+
     var body: some View {
         Button {
             isOpen = true

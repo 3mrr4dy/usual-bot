@@ -114,6 +114,108 @@ struct SessionListTests {
         #expect(creates(gateway)[1]["params"]?["request_id"] == failed["request_id"])
     }
 
+    @Test func marksStayOnThisDeviceForEachGateway() throws {
+        let defaults = UserDefaults(suiteName: UUID().uuidString)!
+        let home = try GatewayAddress(parsing: "http://100.101.102.103:9119")
+        let work = try GatewayAddress(parsing: "https://hermes.example.com")
+        let ref = try #require(SessionRef(profile: "scout", storedID: "plan"))
+        let marks = SessionMarks(defaults: defaults)
+        marks.load(for: home)
+        marks.setPinned(true, ref.id)
+        marks.rename(ref.id, to: "  Launch  ")
+
+        marks.unload()
+        marks.load(for: work)
+        #expect(!marks.isMarked(ref.id))
+
+        marks.unload()
+        marks.load(for: home)
+        #expect(marks.isPinned(ref.id))
+        #expect(marks.name(ref.id) == "Launch")
+
+        marks.rename(ref.id, to: " ")
+        #expect(marks.name(ref.id) == nil)
+    }
+
+    #if DEBUG
+        @Test func theListIsSearchedAndArchivedHere() throws {
+            let model = AppModel.demo()
+            let plan = try #require(model.sessionRows.first { $0.name == "Plan the 1.0 release" })
+            let compare = try #require(model.sessionRows.first { $0.name == "Compare vector databases" })
+
+            model.sessionMarks.setArchived(true, plan.id)
+            model.sessionMarks.setPinned(true, compare.id)
+            let all = model.sessionSections()
+            #expect(all.archived.map(\.id) == [plan.id])
+            #expect(all.pinned.map(\.id) == [compare.id])
+            #expect(all.recent.count == 1)
+
+            let found = model.sessionSections(matching: "RELEASE plan", open: compare.id)
+            #expect(found.archived.map(\.id) == [plan.id])
+            #expect(found.count == 1)
+            #expect(found.open?.id == compare.id)
+
+            model.sessionMarks.setArchived(false, plan.id)
+            #expect(model.sessionSections().archived.isEmpty)
+        }
+    #endif
+
+    /// Reads the one Bot's sessions, with `plan` stored on the gateway.
+    private func readSessions(_ model: AppModel, on gateway: ScriptedGateway) async throws {
+        let reading = Task { await model.sessions.refresh() }
+        _ = try await gateway.answer(
+            0, method: "session.list",
+            result: ["sessions": [["id": "plan", "title": "Plan", "source": "tui", "message_count": 2]]])
+        _ = try await gateway.answer(1, method: "session.list", result: ["sessions": []])
+        await reading.value
+    }
+
+    @Test func theLastSessionOpensAgainOnceItsGatewayListsIt() async throws {
+        let gateway = ScriptedGateway()
+        let model = await model(on: gateway)
+        let id = try #require(SessionRef(profile: "scout", storedID: "plan")).id
+
+        model.sessions.restore(id)
+        #expect(model.sessions.selectedID == SessionRef.newID)
+        try await readSessions(model, on: gateway)
+
+        #expect(model.sessions.selectedID == id)
+    }
+
+    @Test func startingAFileDropKeepsNewSessionOpenDuringTheFirstRead() async throws {
+        let gateway = ScriptedGateway()
+        let model = await model(on: gateway)
+        model.sessions.restore(SessionRef(profile: "scout", storedID: "plan")?.id)
+        model.sessions.keepNewSessionOpen()
+        try await readSessions(model, on: gateway)
+        #expect(model.sessions.selectedID == SessionRef.newID)
+    }
+
+    @Test func aDraftInNewSessionStaysOpenOverTheLastSession() async throws {
+        let gateway = ScriptedGateway()
+        let model = await model(on: gateway)
+        model.sessions.restore(SessionRef(profile: "scout", storedID: "plan")?.id)
+        model.drafts[SessionRef.newID] = "Something new"
+
+        try await readSessions(model, on: gateway)
+
+        #expect(model.sessions.selectedID == SessionRef.newID)
+    }
+
+    @Test func theOpenSessionIsRememberedForItsOwnGateway() throws {
+        let marks = SessionMarks(defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        let home = try GatewayAddress(parsing: "http://100.101.102.103:9119")
+        marks.load(for: home)
+        marks.lastOpen = "session:scout:plan"
+        marks.load(for: try GatewayAddress(parsing: "https://hermes.example.com"))
+        #expect(marks.lastOpen == nil)
+        marks.load(for: home)
+        #expect(marks.lastOpen == "session:scout:plan")
+        marks.clear()
+        marks.load(for: home)
+        #expect(marks.lastOpen == nil)
+    }
+
     @Test func newSessionShowsTheApprovalsOfTheBotItsWith() async throws {
         let model = await model(on: ScriptedGateway())
         let other = Contact(id: "forge", name: "Forge", details: AgentDetails(profile: "forge"))

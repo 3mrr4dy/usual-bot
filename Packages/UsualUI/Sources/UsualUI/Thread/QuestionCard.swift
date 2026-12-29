@@ -38,8 +38,7 @@ struct QuestionCard: View {
                             .contentShape(Rectangle())
                             .touchTarget(width: 28, height: 28)
                     }
-                    .buttonStyle(.clickable(.borderless))
-                    .foregroundStyle(.secondary)
+                    .statusIcon(side: 28)
                     .accessibilityLabel(Text("Skip the question"))
                     .tip("Skip")
                 }
@@ -57,9 +56,15 @@ struct QuestionCard: View {
         }
     }
 
+    #if os(macOS)
+        private static let titleWeight = Font.Weight.medium
+    #else
+        private static let titleWeight = Font.Weight.semibold
+    #endif
+
     private func title(_ question: ClarifyPrompt.Question) -> some View {
         Text(question.text)
-            .font(.system(size: messageSize, weight: .semibold))
+            .font(.system(size: messageSize, weight: Self.titleWeight))
             .foregroundStyle(Theme.ink)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -67,7 +72,7 @@ struct QuestionCard: View {
     private func choiceButton(
         _ index: Int, _ choice: String, isPicked: Bool, action: @escaping () -> Void
     ) -> some View {
-        // A full-width bordered button per choice, its letter leading, as a list of options.
+        // A full-width row per choice, its letter leading, as a list of options.
         Button(action: action) {
             HStack(spacing: 10) {
                 letterChip(index, isPicked: isPicked)
@@ -78,7 +83,7 @@ struct QuestionCard: View {
             }
             .font(.system(size: messageSize))
         }
-        .buttonStyle(ChoiceButtonStyle())
+        .choiceButton(isPicked: isPicked)
         .accessibilityAddTraits(isPicked ? .isSelected : [])
     }
 
@@ -114,12 +119,18 @@ struct QuestionCard: View {
                     get: { typed[question.id, default: ""] },
                     set: { typed[question.id] = $0 }), axis: .vertical
             )
-            .textFieldStyle(.roundedBorder)
             .textInputTint()
             .scaledFont(size: 14)
             .lineLimit(1...4)
+            .cardField()
         }
     }
+
+    #if os(macOS)
+        private static let chipFill = AnyShapeStyle(Theme.ink.opacity(0.08))
+    #else
+        private static let chipFill = AnyShapeStyle(.background)
+    #endif
 
     /// Grows with the text beside it, but stays a badge.
     private var chipSize: CGFloat { min(scaledChip, 40) }
@@ -132,7 +143,7 @@ struct QuestionCard: View {
             .font(.system(size: chipSize / 2, weight: .semibold))
             .foregroundStyle(isPicked ? Theme.primaryInk : Theme.secondaryInk)
             .frame(width: chipSize, height: chipSize)
-            .background(isPicked ? AnyShapeStyle(Theme.primary) : AnyShapeStyle(.background), in: Circle())
+            .background(isPicked ? AnyShapeStyle(Theme.primary) : Self.chipFill, in: Circle())
             .accessibilityHidden(true)
     }
 
@@ -167,8 +178,18 @@ struct QuestionCard: View {
     }
 }
 
-/// A choice's row: a bordered button's fill, drawn here because the Mac's bordered button keeps
-/// its label on one line, so a long choice was cut off and its letter pulled out of line.
+extension View {
+    @ViewBuilder fileprivate func choiceButton(isPicked: Bool) -> some View {
+        #if os(macOS)
+            buttonStyle(DesktopChoiceStyle(isPicked: isPicked))
+                .desktopFocusRing(in: DesktopChoiceStyle.shape, inside: true)
+        #else
+            buttonStyle(ChoiceButtonStyle())
+        #endif
+    }
+}
+
+/// iPhone's choice: a bordered button's fill, drawn here so a long choice wraps beside its letter.
 private struct ChoiceButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label

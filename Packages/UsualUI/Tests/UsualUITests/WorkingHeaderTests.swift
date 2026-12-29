@@ -132,7 +132,7 @@
             return seen.last ?? 0
         }
 
-        @Test func aRunningReplyPutsWorkingUnderTheNameAndStopInTheCorner() async throws {
+        @Test func aRunningReplyShowsInTheChatAndStopInTheCorner() async throws {
             let contact = try #require(model.contacts.first { $0.id == "ops" })
             let thread = model.thread(for: contact)
             try #require(thread.state.isRunning)
@@ -141,23 +141,16 @@
             try #require(thread.state.live.thought != nil)
             try show("ops")
             try await wait("the header and the box") {
-                frames.each["replyStatus"] != nil && frames.each["boxStop"] != nil && frames.each["mic"] != nil
+                frames.each["botLive"] != nil && frames.each["boxStop"] != nil && frames.each["mic"] != nil
                     && frames.each["attach"] != nil
             }
 
             #expect(frames.each["replyLine"] == nil, "a line above the box: \(frames.each.keys.sorted())")
-            #expect(frames.each["working"] == nil, "the transcript drew a working row")
-            let name = try #require(frames.each["name"])
-            let status = try #require(frames.each["replyStatus"])
-            #expect(name.contains(status.insetBy(dx: 1, dy: 1)), "status \(status) outside the name \(name)")
-            // "Working", not the Bot's reasoning or the command.
-            #expect(
-                NameLine.choose(
-                    link: nil, reply: WorkingRow.words(for: thread.state), workingSince: nil,
-                    advanced: false) == .reply("Working", since: thread.state.replyBegan))
-            // VoiceOver reads it with the name, and not what the Bot said.
-            let heard = elements { $0.hasPrefix(contact.name) && $0.contains("Working") }
-            #expect(!heard.isEmpty, "VoiceOver doesn't hear Working with the name")
+            // Said once: in the chat, and not under the name as well.
+            #expect(frames.each["replyStatus"] == nil, "the name says it too")
+            // VoiceOver hears who and what, and not what the Bot said.
+            let heard = elements { $0.hasPrefix(contact.name) && $0.contains("Running a command") }
+            #expect(!heard.isEmpty, "VoiceOver doesn't hear what the Bot is doing")
             // The reasoning is nowhere: not on screen, not for VoiceOver.
             #expect(elements { $0.contains("splitting the plan") }.isEmpty, "VoiceOver hears the reasoning")
 
@@ -179,7 +172,7 @@
             _ = button.accessibilityPerformPress?()
             try await wait("the reply to end") { !thread.state.isRunning }
             try await wait("Stop and the status to go") {
-                frames.each["boxStop"] == nil && frames.each["replyStatus"] == nil
+                frames.each["boxStop"] == nil && frames.each["botLive"] == nil
             }
             #expect(frames.each["mic"] != nil, "the corner isn't the mic again")
             #expect(
@@ -201,7 +194,7 @@
 
             thread.state.sendLocally("Draft the plan for Forge.")
             thread.apply(event("reasoning.delta", ["text": .string(Self.thought)]))
-            try await wait("the reply's status") { frames.each["replyStatus"] != nil }
+            try await wait("the reply's row") { frames.each["botLive"] != nil }
             let during = try #require(frames.each["messageBox"])
             let workingName = try #require(frames.each["name"])
             let workingHeader = try #require(frames.each["header"])
@@ -209,46 +202,44 @@
             thread.apply(event("tool.start", ["tool_id": "t1", "name": "terminal", "context": "ls"]))
 
             thread.apply(event("message.complete", ["text": "The plan is in Forge's chat."]))
-            try await wait("the reply to end") { !thread.state.isRunning && frames.each["replyStatus"] == nil }
+            try await wait("the reply to end") { !thread.state.isRunning && frames.each["botLive"] == nil }
             let after = try #require(frames.each["messageBox"])
 
             #expect(before == during, "box before \(before) during \(during)")
             #expect(during == after, "box during \(during) after \(after)")
-            // The bar and the name's place in it stay put: only the line under the name changes.
+            // The bar and the name in it stay put.
             #expect(idleHeader == workingHeader, "header idle \(idleHeader) working \(workingHeader)")
-            #expect(idleName.minX == workingName.minX && idleName.minY == workingName.minY)
+            #expect(abs(idleName.midX - workingName.midX) <= 0.5 && idleName.minY == workingName.minY)
             #expect(idleName.height == workingName.height, "name idle \(idleName) working \(workingName)")
             #expect(frames.each["header"] == idleHeader)
         }
     }
 
-    /// The transcript has no working row, not even one kept for VoiceOver: one with no height
-    /// still took the stack's spacing, about 12 pt under your message while a reply ran. The
-    /// chat ends on your message as it does at rest; the name's line says Working.
+    /// While a reply runs, the chat ends on the Bot's own row, whole between your message and the box.
     @MainActor @Suite(.serialized, .hostedTimeLimit) struct ChatEndTests {
         @Test(arguments: [900, 402] as [CGFloat])
-        func theChatEndsOnYourMessageWhileAReplyStarts(width: CGFloat) async throws {
+        func theChatEndsOnTheBotsRowWhileAReplyStarts(width: CGFloat) async throws {
             let header = WorkingHeaderTests()
             let thread = try header.atlasEndingOnAnExchange()
             try header.show("atlas", width: width)
             // One more exchange on screen, so the chat follows its end as it will while you write.
             try await header.wait("the chat") { header.frames.each["messageBox"] != nil }
             header.exchange(in: thread)
-            let rest = try await header.gapUnderTheLastMessage(of: thread)
+            _ = try await header.gapUnderTheLastMessage(of: thread)
             let atRest = header.parts(also: thread.state.items.suffix(2).map { "item \($0.id)" })
             #expect(header.endIsOnAPixel(), "\(width) pt at rest: \(atRest)")
 
             thread.state.sendLocally("Draft the plan for Forge.")
             try #require(thread.state.isRunning && thread.state.draft.isEmpty)
-            try await header.wait("the reply's status") { header.frames.each["replyStatus"] != nil }
-            let running = try await header.gapUnderTheLastMessage(of: thread)
+            try await header.wait("the reply's row") { header.frames.each["botLive"] != nil }
+            _ = try await header.gapUnderTheLastMessage(of: thread)
             let whileRunning = header.parts(also: thread.state.items.suffix(2).map { "item \($0.id)" })
             #expect(header.endIsOnAPixel(), "\(width) pt running: \(whileRunning)")
-            #expect(
-                abs(running - rest) < 0.5,
-                "\(width) pt: \(running) pt under your message running, \(rest) at rest. At rest: \(atRest). Running: \(whileRunning)"
-            )
-            #expect(header.frames.each["working"] == nil, "the transcript drew a working row")
+            let last = try #require(thread.state.items.last).id
+            let mine = try #require(header.frames.each["item \(last)"])
+            let row = try #require(header.frames.each["botLive"])
+            let box = try #require(header.frames.each["messageBox"])
+            #expect(row.minY >= mine.maxY && row.maxY <= box.minY, "\(width) pt: \(row) \(whileRunning)")
         }
     }
 
