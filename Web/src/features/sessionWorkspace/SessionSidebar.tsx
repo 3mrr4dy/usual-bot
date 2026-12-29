@@ -1,4 +1,4 @@
-import { Archive, ArchiveRestore, Check, ChevronRight, Ellipsis, LoaderCircle, Pencil, Pin, PinOff, Plus, Search, X } from 'lucide-react'
+import { Archive, ArchiveRestore, ChevronRight, Ellipsis, LoaderCircle, PanelTop, Pencil, Pin, PinOff, Plus, Search, X } from 'lucide-react'
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { ContextMenuEntries, DropdownMenuEntries, type MenuEntry, separator } from '@/components/menu'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
@@ -7,13 +7,19 @@ import { Button } from '@/components/ui/button'
 import { useScrollEdges } from '@/features/sidebar/scrollEdges'
 import { cn } from '@/lib/utils'
 import '@/features/sidebar/sidebar.css'
+import { openHandlers } from './openSession'
+import { iconButton, textButton } from './sessionLook'
 import { SessionListSkeleton } from './SessionStates'
+import { SessionMessageResults } from './SessionMessageResults'
+import { SessionNameForm } from './SessionNameForm'
+import { useSessionMessageSearch } from './useSessionMessageSearch'
 import './session.css'
 
 import { textDirection } from '@/lib/bidi'
 import { foldForSearch as searchable, searchRanges, searchWords } from '@/lib/arabicSearch'
 import type { WorkspaceRow } from '@/model/chat/workspace'
 export type { WorkspaceRow } from '@/model/chat/workspace'
+export { SessionNameForm }
 
 interface SessionSidebarProps {
   /** What starts the top row: the Bots and Sessions switch. */
@@ -32,6 +38,10 @@ interface SessionSidebarProps {
   creating: boolean
   onNew: () => void
   onSelect: (id: string) => void
+  /** Opens a session in a tab of its own, leaving the open one where it is. */
+  onOpenTab?: (id: string) => void
+  /** Opens a session at what a message search found in it. */
+  onFind?: (id: string, query: string) => void
   onRetry: () => void
   onRename: (id: string, name: string) => void
   onPin: (id: string, pinned: boolean) => void
@@ -41,10 +51,12 @@ interface SessionSidebarProps {
 /** A profile's name, only when it isn't the one every session uses. */
 export const otherProfile = (row: WorkspaceRow) => (row.profile === 'default' ? '' : row.profileLabel?.trim() || row.profile)
 
-/** Rename, pin and archive: the same from a row's ⋯, a right-click or touch and hold, and the open session's title. */
-export function sessionMenu(row: WorkspaceRow, actions: { rename: () => void; pin: (pinned: boolean) => void; archive: (archived: boolean) => void }): MenuEntry[] {
+/** Open in new tab, rename, pin and archive: the same from a row's ⋯, a right-click or touch and hold, and the open session's title. */
+export function sessionMenu(row: WorkspaceRow, actions: { rename: () => void; pin: (pinned: boolean) => void; archive: (archived: boolean) => void; openTab?: () => void }): MenuEntry[] {
   const profile = otherProfile(row)
-  const entries: MenuEntry[] = [{ kind: 'item', label: 'Rename', icon: Pencil, onSelect: actions.rename }]
+  const entries: MenuEntry[] = []
+  if (actions.openTab && !row.unavailable) entries.push({ kind: 'item', label: 'Open in new tab', icon: PanelTop, onSelect: actions.openTab }, separator)
+  entries.push({ kind: 'item', label: 'Rename', icon: Pencil, onSelect: actions.rename })
   if (!row.archived) entries.push({ kind: 'item', label: row.pinned ? 'Unpin' : 'Pin', icon: row.pinned ? PinOff : Pin, onSelect: () => actions.pin(!row.pinned) })
   entries.push({ kind: 'item', label: row.archived ? 'Restore' : 'Archive', icon: row.archived ? ArchiveRestore : Archive, onSelect: () => actions.archive(!row.archived) })
   if (profile) entries.push(separator, { kind: 'note', label: `Profile: ${profile}` })
@@ -113,12 +125,8 @@ function foundWords(row: WorkspaceRow, query: string): Snippet | undefined {
   return { direction: textDirection(text), before: (start ? '…' : '') + text.slice(start, first.start), found: text.slice(first.start, first.end), after: text.slice(first.end, first.end + 160) }
 }
 
-const iconButton = 'grid size-8 shrink-0 cursor-pointer place-items-center rounded-full text-secondary-ink outline-none hover:bg-ink/5 hover:text-ink focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-11'
-
-const textButton = 'min-h-9 cursor-pointer rounded-md font-medium text-ink underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:opacity-60 pointer-coarse:min-h-11'
-
 const sessionRows = (list: Element | null | undefined) =>
-  [...(list?.querySelectorAll<HTMLButtonElement>('[data-session-row]') ?? [])].filter(row => !row.closest('details:not([open])'))
+  [...(list?.querySelectorAll<HTMLButtonElement>('[data-session-row], [data-session-hit]') ?? [])].filter(row => !row.closest('details:not([open])'))
 
 export function SessionSidebar(props: SessionSidebarProps) {
   const { lead, collapse, profilePicker, phone, rows, selected, loading, error, offline, creating, onNew, onRetry } = props
@@ -127,12 +135,17 @@ export function SessionSidebar(props: SessionSidebarProps) {
   const edges = useScrollEdges()
   const list = useRef<HTMLDivElement>(null)
   const query = searchable(search).trim()
+  const messages = useSessionMessageSearch(rows, search)
+  const find = (id: string) => (props.onFind ? props.onFind(id, messages.term) : props.onSelect(id))
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 60_000)
     return () => clearInterval(timer)
   }, [])
   const { groups, archived, open, count } = sections(rows, query, now, selected)
+  // The open session's own message row marks it: it isn't listed above as well.
+  const openInMessages = !!open && messages.hits.some(hit => hit.row.id === open.id)
+  const openAbove = openInMessages ? undefined : open
   // Matches in the archive show at once. Folding it is remembered apart for browsing and searching.
   const [browseArchive, setBrowseArchive] = useState<boolean | null>(null)
   const [searchArchive, setSearchArchive] = useState(true)
@@ -151,7 +164,7 @@ export function SessionSidebar(props: SessionSidebarProps) {
     requestAnimationFrame(() => {
       if (document.activeElement && document.activeElement !== document.body) return
       const after = sessionRows(list.current)
-      const target = after.find(row => row.dataset.sessionRow === id) ?? after.find(row => row.dataset.sessionRow === beside)
+      const target = after.find(row => row.dataset.sessionRow === id) ?? after.find(row => beside !== undefined && row.dataset.sessionRow === beside)
       target?.focus({ preventScroll: true })
     })
   }
@@ -226,9 +239,10 @@ export function SessionSidebar(props: SessionSidebarProps) {
               } else if (event.key === 'Enter' && query) {
                 // The first match on show, never the open session kept above them.
                 const id = groups[0]?.rows[0]?.id ?? (archiveOpen ? archived[0]?.id : undefined)
-                if (!id) return
                 event.preventDefault()
-                props.onSelect(id)
+                if (id) props.onSelect(id)
+                else if (messages.hits.length) find(messages.hits[0].row.id)
+                else if (!messages.searching) messages.start()
               }
             }}
             className="h-full min-w-0 flex-1 bg-transparent pe-3 text-base outline-none placeholder:text-secondary-ink sm:text-sm"
@@ -249,14 +263,15 @@ export function SessionSidebar(props: SessionSidebarProps) {
           </div>
         )}
         {loading && !rows.length && <SessionListSkeleton />}
-        {open && (
+        {openAbove && (
           <section>
             <h3 className="px-3 pt-4 pb-1.5 text-[12px] text-secondary-ink">Open now</h3>
-            {item(open)}
+            {item(openAbove)}
           </section>
         )}
-        {query && !count && rows.length > 0 && (
-          <div role="status" className="px-4 py-8 text-center text-sm text-secondary-ink">
+        {/* A message search says what it found, or didn't, for both. */}
+        {query && !count && rows.length > 0 && !messages.on && (
+          <div role="status" className="px-4 pt-6 pb-2 text-center text-sm text-secondary-ink">
             <p>No matching sessions</p>
             <button type="button" onClick={clear} className={textButton}>Show all sessions</button>
           </div>
@@ -300,76 +315,10 @@ export function SessionSidebar(props: SessionSidebarProps) {
             {archived.map(item)}
           </details>
         )}
+        {query && rows.length > 0 && <SessionMessageResults search={messages} below={count > 0 || !!openAbove} sessionsMatch={count > 0} selected={openInMessages ? selected : null} profileOf={otherProfile} onOpen={find} onOpenTab={props.onOpenTab} />}
         </div>
       </nav>
     </>
-  )
-}
-
-/** A name being edited in its row. Leaving the field keeps a changed name; Escape and Cancel drop it. */
-export function SessionNameForm({ name, className, buttonClass, onSave, onClose }: {
-  name: string
-  className?: string
-  buttonClass?: string
-  onSave: (name: string) => void
-  /** `refocus`: it was closed from the keyboard or its buttons, so focus goes back to what opened it. */
-  onClose: (refocus: boolean) => void
-}) {
-  const [draft, setDraft] = useState(name)
-  const field = useRef<HTMLInputElement>(null)
-  // A menu that opened this may still pull focus back as it closes: that is not leaving the field.
-  const ready = useRef(false)
-  const done = useRef(false)
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      if (document.activeElement !== field.current) field.current?.focus()
-      ready.current = true
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [])
-  const close = (save: boolean, refocus: boolean) => {
-    if (done.current) return
-    done.current = true
-    const next = draft.trim()
-    if (save && next && next !== name.trim()) onSave(next)
-    onClose(refocus)
-  }
-  // Safari doesn't focus a button it clicks, so without this the field would save before Cancel is heard.
-  const holdFocus = (event: { preventDefault: () => void }) => event.preventDefault()
-  return (
-    <form
-      className={cn('flex items-center rounded-[10px] bg-field ps-3 pe-0.5 ring-1 ring-ring ring-inset', className)}
-      onSubmit={event => {
-        event.preventDefault()
-        if (draft.trim()) close(true, true)
-      }}
-      onKeyDown={event => {
-        if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
-        event.preventDefault()
-        event.stopPropagation()
-        close(false, true)
-      }}
-      onBlur={event => {
-        // Switching to another window isn't leaving the field either.
-        if (!ready.current || !document.hasFocus() || event.currentTarget.contains(event.relatedTarget)) return
-        close(true, false)
-      }}
-    >
-      <input
-        ref={field}
-        autoFocus
-        onFocus={event => event.target.select()}
-        aria-label="Session name"
-        autoComplete="off"
-        enterKeyHint="done"
-        dir={textDirection(draft)}
-        value={draft}
-        onChange={event => setDraft(event.target.value)}
-        className="h-9 min-w-0 flex-1 bg-transparent text-base outline-none pointer-coarse:h-11 sm:text-sm"
-      />
-      <button type="submit" aria-label="Save name" disabled={!draft.trim()} onMouseDown={holdFocus} className={cn(iconButton, 'disabled:cursor-default disabled:opacity-40', buttonClass)}><Check size={16} /></button>
-      <button type="button" aria-label="Cancel rename" onMouseDown={holdFocus} onClick={() => close(false, true)} className={cn(iconButton, buttonClass)}><X size={16} /></button>
-    </form>
   )
 }
 
@@ -415,7 +364,9 @@ function SessionItem({ row, active, now, snippet, actions }: { row: WorkspaceRow
     )
   }
 
-  const entries = sessionMenu(row, { rename, pin: pinned => actions.onPin(row.id, pinned), archive: archived => actions.onArchive(row.id, archived) })
+  const { onOpenTab } = actions
+  const openTab = onOpenTab && !row.unavailable ? () => onOpenTab(row.id) : undefined
+  const entries = sessionMenu(row, { rename, openTab, pin: pinned => actions.onPin(row.id, pinned), archive: archived => actions.onArchive(row.id, archived) })
   // Rename has the focus already: a closing menu mustn't take it back.
   const keepFocus = (event: Event) => {
     if (renaming.current) event.preventDefault()
@@ -439,7 +390,7 @@ function SessionItem({ row, active, now, snippet, actions }: { row: WorkspaceRow
             title={profile ? `${title} · ${profile}` : title}
             aria-label={`Open session: ${title}`}
             aria-description={description || undefined}
-            onClick={() => actions.onSelect(row.id)}
+            {...openHandlers(() => actions.onSelect(row.id), openTab)}
             onKeyDown={event => {
               if (event.key === 'F2') {
                 event.preventDefault()

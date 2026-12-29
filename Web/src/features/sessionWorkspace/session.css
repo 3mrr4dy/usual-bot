@@ -102,12 +102,21 @@
   border-radius: 16px !important;
 }
 
+/* The strip scrolls by wheel, touch or keyboard; a bar under it would crowd the names. */
+.session-tabs {
+  scrollbar-width: none;
+}
+.session-tabs::-webkit-scrollbar {
+  display: none;
+}
+
 /* Content that takes a skeleton's or nothing's place fades in; the pane also rises a touch. Nothing moves with reduced motion. */
 @media (prefers-reduced-motion: no-preference) {
   .session-pane {
     animation: session-arrive 160ms cubic-bezier(0.22, 1, 0.36, 1);
   }
-  .session-fade {
+  .session-fade,
+  .session-tab {
     animation: session-fade 180ms ease-out;
   }
   .session-working {

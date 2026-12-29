@@ -38,7 +38,13 @@ registerDemo((model, { scene, now }) => {
     apps: (profile) => demoAppList(profile),
     connectors: (profile) => {
       const list = new ConnectorList(profile, () => null)
-      list.showDemo(demoConnectors.map((connector) => ({ ...connector })))
+      list.showDemo(demoConnectors.map((connector) => {
+        if (profile !== 'ledger' || connector.slug !== 'github') return { ...connector }
+        const accounts = ['Personal', 'Team'].map(label => ({
+          id: 'demo-github-' + label.toLowerCase(), label, alias: '', active: true, status: 'active'
+        }))
+        return { ...connector, accounts, accountIds: accounts.map(account => account.id) }
+      }))
       return list
     }
   }

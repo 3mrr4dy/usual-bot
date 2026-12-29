@@ -5,8 +5,8 @@
  * hang a load on. Hermes offers dozens: what's connected comes first, then a few, with a search and
  * a filter by kind for the rest.
  */
-import { LoaderCircle } from 'lucide-react'
-import { useState } from 'react'
+import { ChevronRight, LoaderCircle } from 'lucide-react'
+import { useId, useState } from 'react'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -24,7 +24,8 @@ import { matchesSearch } from '@/features/settings/settingsIndex'
 import { useModel } from '@/model/observable'
 import type { Connector, ConnectorList } from '@/model/apps/ConnectorList'
 import { ProfileFailure, ProfileNote, ProfileSection } from '@/features/profile/ProfileParts'
-import { openSignInPage } from '@/features/apps/signInPage'
+import { accountCount, ConnectButton, connectorStatus } from '@/features/apps/ConnectorConnect'
+import { ConnectorDetail } from '@/features/apps/ConnectorDetail'
 
 const shownAtFirst = 8
 const everything = 'all'
@@ -46,6 +47,8 @@ export function ConnectorsSection({ list: shared, agentName, initialQuery = '', 
   }
   const [filter, setFilter] = useState(everything)
   const [showsAll, setShowsAll] = useState(false)
+  // Kept here, not in the row: a search or a new order can take the row away under its sheet.
+  const [opened, setOpened] = useState<string | null>(null)
   if (list.phase === 'loading' || list.phase === 'unavailable') return null
   if (list.phase === 'failed') {
     return (
@@ -55,6 +58,7 @@ export function ConnectorsSection({ list: shared, agentName, initialQuery = '', 
     )
   }
   const all = list.connectors
+  const detail = all.find((connector) => connector.slug === opened)
   const comesFirst = (connector: Connector) => connector.isConnected || (connector.statusReason !== undefined && connector.accountIds.length > 0) || list.connecting.has(connector.slug)
   const ordered = [...all.filter(comesFirst), ...all.filter((connector) => !comesFirst(connector))]
   const categories = [...new Set(all.flatMap((connector) => connector.category ?? []))].sort((a, b) => a.localeCompare(b))
@@ -102,7 +106,7 @@ export function ConnectorsSection({ list: shared, agentName, initialQuery = '', 
           <ProfileNote>{query.trim() ? `No accounts match “${query.trim()}”.` : filter === connectedOnly ? 'No accounts connected yet.' : 'No accounts of this kind.'}</ProfileNote>
         )}
         {shown.map((connector) => (
-          <ConnectorRow key={connector.slug} connector={connector} list={list} />
+          <ConnectorRow key={connector.slug} connector={connector} list={list} open={() => setOpened(connector.slug)} />
         ))}
         {narrowed && found.length < all.length && (
           <div className="px-2 py-1">
@@ -129,60 +133,66 @@ export function ConnectorsSection({ list: shared, agentName, initialQuery = '', 
         {list.notice && <ProfileNote>{list.notice}</ProfileNote>}
         {list.problem && <ProfileNote tone="danger">{list.problem}</ProfileNote>}
       </ProfileSection>
+      {detail && <ConnectorDetail key={detail.slug} list={list} connector={detail} agentName={agentName} close={() => setOpened(null)} />}
     </div>
   )
 }
 
-function ConnectorRow({ connector, list }: { connector: Connector; list: ConnectorList }) {
+function ConnectorRow({ connector, list, open }: { connector: Connector; list: ConnectorList; open: () => void }) {
+  const statusId = useId()
   const [confirming, setConfirming] = useState(false)
+  /** The one account the question is about: another could join it while the question is open. */
+  const [asked, setAsked] = useState<string | null>(null)
+  const status = connectorStatus(list, connector)
   const connecting = list.connecting.get(connector.slug)
-  const isProblem = connecting?.kind === 'failed' || (connector.statusReason !== undefined && !connector.isConnected)
-  const status =
-    connecting?.kind === 'starting'
-      ? 'Getting the sign-in page…'
-      : connecting?.kind === 'waiting'
-        ? 'Waiting for you to finish signing in…'
-        : connecting?.kind === 'failed'
-          ? connecting.message
-          : connector.isConnected
-            ? 'Connected'
-            : (connector.statusReason ?? connector.summary)
+  const busy = connecting?.kind === 'starting' || connecting?.kind === 'waiting'
+  const several = accountCount(connector) > 1
   return (
     <div className="flex items-center gap-3 px-3.5 py-2.5">
-      <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-selection text-[13px] font-semibold text-ink" aria-hidden="true">
-        {connector.name.charAt(0)}
-      </span>
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="truncate text-[14px] text-ink">{connector.name}</span>
-        {/* A problem shows whole: it says what to do next. */}
-        {status && <span className={`text-[12.5px] ${isProblem ? 'text-danger' : 'line-clamp-2 text-secondary-ink'}`}>{status}</span>}
-      </span>
-      {connecting?.kind === 'starting' || list.disconnecting.has(connector.slug) ? (
-        <LoaderCircle
-          className="size-4 animate-spin text-secondary-ink"
-          role="status"
-          aria-label={connecting ? `Connecting ${connector.name}` : `Disconnecting ${connector.name}`}
-        />
-      ) : connecting?.kind === 'waiting' ? (
-        <Button type="button" variant="outline" size="xs" onClick={() => void list.cancelConnecting(connector)} aria-label={`Stop connecting ${connector.name}`}>
-          Stop
-        </Button>
-      ) : connector.isConnected ? (
-        <Button type="button" variant="outline" size="xs" onClick={() => setConfirming(true)} aria-label={`Disconnect ${connector.name}`}>
-          Disconnect
+      {/* Its own button, so Connect beside it doesn't open the sheet too. */}
+      <button
+        type="button"
+        onClick={open}
+        aria-label={`${connector.name} details`}
+        aria-describedby={status.words ? statusId : undefined}
+        className="group flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-md text-start outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      >
+        <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-selection text-[13px] font-semibold text-ink" aria-hidden="true">
+          {connector.name.charAt(0)}
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="flex min-w-0 items-center gap-1 text-[14px] text-ink">
+            <span className="truncate">{connector.name}</span>
+            <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 text-secondary-ink transition-colors duration-100 group-hover:text-ink rtl:-scale-x-100" />
+          </span>
+          {/* A problem shows whole: it says what to do next. */}
+          {status.words && (
+            <span id={statusId} className={`text-[12.5px] ${status.isProblem ? 'text-danger' : 'line-clamp-2 text-secondary-ink'}`}>
+              {status.words}
+            </span>
+          )}
+        </span>
+      </button>
+      {list.disconnecting.has(connector.slug) ? (
+        <LoaderCircle className="size-4 animate-spin text-secondary-ink" role="status" aria-label={`Disconnecting ${connector.name}`} />
+      ) : !connector.isConnected || busy ? (
+        <ConnectButton connector={connector} list={list} />
+      ) : several || !connector.accounts?.length ? (
+        <Button type="button" variant="outline" size="xs" onClick={open} aria-label={`Manage ${connector.name}`}>
+          Manage
         </Button>
       ) : (
         <Button
           type="button"
+          variant="outline"
           size="xs"
-          aria-label={`Connect ${connector.name}`}
           onClick={() => {
-            // The demo opens no page.
-            const open = list.isDemo ? () => undefined : openSignInPage()
-            void list.connect(connector, open)
+            setAsked(connector.accounts?.[0]?.id ?? null)
+            setConfirming(true)
           }}
+          aria-label={`Disconnect ${connector.name}`}
         >
-          Connect
+          Disconnect
         </Button>
       )}
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
@@ -193,7 +203,13 @@ function ConnectorRow({ connector, list }: { connector: Connector; list: Connect
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction className="bg-danger text-on-color hover:bg-danger/90" onClick={() => void list.disconnect(connector)}>
+            <AlertDialogAction
+              className="bg-danger text-on-color hover:bg-danger/90"
+              onClick={() => {
+                if (asked && connector.accountIds.includes(asked)) void list.disconnectAccount(connector, asked)
+                else open()
+              }}
+            >
               Disconnect
             </AlertDialogAction>
           </AlertDialogFooter>

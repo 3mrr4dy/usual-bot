@@ -4,7 +4,7 @@
  * kept for the next, as long as the dialog is open.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { type HistoryHit, type HistoryResults, limitsSaid, parsed, searchable, searchHistory } from '@/features/sessions/searchHistory'
+import { type HistoryHit, type HistoryResults, limitsSaid, parsed, searchable, searchHistory } from '@/model/search/searchHistory'
 import { describeError } from '@/gateway/errors'
 import { foldForSearch, searchRanges, searchWords } from '@/lib/arabicSearch'
 import type { EarlierTranscript } from '@/model/chat/earlierChat'

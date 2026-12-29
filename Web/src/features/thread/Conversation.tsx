@@ -42,6 +42,8 @@ import { BotDirectoryContext, type BotDirectory } from '@/features/thread/Report
 import { OutboxBubbles } from '@/features/thread/OutboxBubbles'
 import { useSealedInPlace } from '@/features/thread/replyStream'
 import { StreamingReply } from '@/features/thread/StreamingReply'
+import { ToolReceipt } from '@/features/thread/ToolReceipt'
+import { receiptSteps } from '@/features/thread/usedTools'
 import { DateLabel, Transcript } from '@/features/thread/Transcript'
 import { WaitingAsksContext } from '@/features/thread/transcriptContext'
 import { useFinderJump, useFinding } from '@/features/thread/chatFinder'
@@ -276,6 +278,8 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
         const time = showsTools ? thread.state.replyTimes[item.id] : undefined
         // A reply that used its tools in one go has one line for them, with its time.
         const run = time && turnRun(items, row.index)
+        // Simple has no lines for tools, so the finished reply says which it took. While it runs, the waiting line does.
+        const receipt = showsTools || (running && row.index >= thread.state.turnStartIndex) ? [] : receiptSteps(items, row.index)
         if (item.content.kind === 'activity') {
           return (
             <>
@@ -298,6 +302,7 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
               <div className={cn('transition-opacity duration-150', editing !== null && item.id > editing && 'opacity-40')}>
                 <ItemView item={shown} scope={contact.id} agentName={agentName} joinsAbove={joined.above} joinsBelow={joined.below} spokenTexts={spokenTexts(shown, items, row.index)} sources={sourcesOf(items, row.index)} writing={running && isLast} />
                 {time && !run && <ReplyTimeLine time={time} />}
+                {receipt.length > 0 && <ToolReceipt steps={receipt} session={session} />}
               </div>
             )}
           </>

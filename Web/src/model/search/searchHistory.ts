@@ -67,7 +67,8 @@ export async function searchHistory(
   entries: readonly SessionEntry[],
   query: string,
   stopped: () => boolean = () => false,
-  read: (chat: SessionEntry) => Promise<EarlierTranscript> = (chat) => readEarlierChat(model, contact, chat)
+  read: (chat: SessionEntry) => Promise<EarlierTranscript> = (chat) => readEarlierChat(model, contact, chat),
+  budget = readLimit
 ): Promise<HistoryResults> {
   const results: HistoryResults = { hits: [], isCapped: false, skipped: 0, exactOnly: 0, failed: 0, cut: 0 }
   const search = parsed(query)
@@ -96,8 +97,8 @@ export async function searchHistory(
     if (/\p{Script=Arabic}/u.test(query)) exact = chats.filter((chat) => !hidden.has(chat.id) && !found.has(chat.id))
   }
 
-  const queue = [...unread, ...exact].slice(0, readLimit)
-  results.skipped = Math.max(0, unread.length - readLimit)
+  const queue = [...unread, ...exact].slice(0, budget)
+  results.skipped = Math.max(0, unread.length - budget)
   results.exactOnly = unread.length + exact.length - queue.length - results.skipped
   let problem: unknown
   let readable = 0
@@ -130,7 +131,7 @@ export async function searchHistory(
 export const parsed = (query: string) => MessageSearch.parse(foldForSearch(query))
 
 /** The part of a message around its first match, as `MessageSearch.snippet` cuts it. */
-function snippetOf(plain: string, words: readonly string[]): { text: string; matches: TextRange[] } {
+export function snippetOf(plain: string, words: readonly string[]): { text: string; matches: TextRange[] } {
   const ranges = searchRanges(words, plain)
   const { text, matches } = leadingUpTo(ranges[0]?.start ?? null, plain, ranges)
   if (text.length <= snippetLength) return { text, matches }

@@ -98,7 +98,7 @@ export function shownItem(items: readonly TranscriptItem[], index: number): Tran
   return text === item.content.text ? item : { ...item, content: { kind: 'assistant', text } }
 }
 
-const beginsTurn = ({ content }: TranscriptItem) => content.kind === 'user' || content.kind === 'routine' || content.kind === 'botMessage'
+export const beginsTurn = ({ content }: TranscriptItem) => content.kind === 'user' || content.kind === 'routine' || content.kind === 'botMessage'
 
 /** The one run of tools in the turn whose reply is at `index`; `null` with none, or with words between two. */
 export function turnRun(items: readonly TranscriptItem[], index: number): TranscriptItem | null {

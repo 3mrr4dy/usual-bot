@@ -1,6 +1,7 @@
 /** Bots and visible Hermes sessions share chat controls, never a sidebar, draft or selection. */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router'
+import { flushSync } from 'react-dom'
+import { useLocation, useNavigate, useNavigationType } from 'react-router'
 import { Bot, ChevronDown, MessagesSquare, PanelLeft, SlidersHorizontal } from 'lucide-react'
 import { IconButton } from '@/components/IconButton'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -11,7 +12,7 @@ import { useModel } from '@/model/observable'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
 import { sessionContact, workspaceOf, type SessionWorkspace } from '@/model/chat/workspace'
 import { gatewayPath } from '@/features/shell/routes'
-import { withShortcut } from '@/features/shell/keyboard'
+import { chatNumber, withShortcut } from '@/features/shell/keyboard'
 import { ShellPages } from '@/features/shell/ShellPages'
 import { useShortcut } from '@/features/shell/useShortcuts'
 import type { UpdateWatch } from '@/features/shell/updates'
@@ -23,9 +24,15 @@ import { SessionDraft } from './SessionDraft'
 import { SessionRail } from './SessionRail'
 import { SessionResizeEdge, useSessionSidebarSize } from './SessionSidebarSize'
 import { SessionPlaceholder } from './SessionStates'
+import { SessionFindRequest } from './SessionFindRequest'
+import { SessionTabCount, SessionTabStrip } from './SessionTabStrip'
+import { sessionTabsOf } from './sessionTabs'
 
 const path = (gateway: GatewayModel, session?: string | null) =>
   gatewayPath(gateway.id) + '/sessions' + (session ? '/' + encodeURIComponent(session) : '')
+
+/** The browser's own history entry, which moves before the router has drawn it. */
+const entryKey = () => (window.history.state as { key?: string } | null)?.key
 
 /** Bots or Sessions, as two icons for a sidebar's top row: 68 px wide (78 for touch, 62 in the rail), with no margins of its own. */
 export function ModeSwitch({ gateway, rail = false, active = false, phone = false }: { gateway: GatewayModel; rail?: boolean; active?: boolean; phone?: boolean }) {
@@ -93,10 +100,15 @@ function ProfilePicker({ workspace, compact = false }: { workspace: SessionWorks
   )
 }
 
-export function Workspace({ gateway, selected, phone, watch }: { gateway: GatewayModel; selected: string | null; phone: boolean; watch: UpdateWatch }) {
+export function Workspace({ gateway, selected: routed, phone, watch }: { gateway: GatewayModel; selected: string | null; phone: boolean; watch: UpdateWatch }) {
   const workspace = useModel(workspaceOf(gateway))
   const location = useLocation()
   const navigate = useNavigate()
+  // The router draws a new address in a transition: until then the last session would stay on screen, and take
+  // what you type. A switch made here shows at once, and only while its entry is the browser's current one.
+  const [going, setGoing] = useState<{ id: string | null; newTab: boolean; key: string } | null>(null)
+  const ahead = going && going.key !== location.key && going.key === entryKey() ? going : null
+  const selected = ahead ? ahead.id : routed
   const live = gateway.onlineLink
   const link = gateway.linkState
   // Until the list was read on this connection, "no sessions" isn't known.
@@ -150,17 +162,69 @@ export function Workspace({ gateway, selected, phone, watch }: { gateway: Gatewa
     gateway.setVisibleContact(active ? sessionContact(active) : null)
   }, [gateway, active, workspace, live, gateway.connection])
   useEffect(() => () => gateway.setVisibleContact(null), [gateway])
-  const select = (id: string | null) => {
+  // A New tab page says so in its history entry, so Back, Forward and a reload find it as it was.
+  const blankPage = selected === null && (ahead ? ahead.newTab : location.state?.newTab === true)
+  const select = (id: string | null, replace = false, newTab = false) => {
     setDismissed(true)
-    navigate(path(gateway, id), { state: location.state })
+    navigate(path(gateway, id), { state: { ...location.state, newTab }, replace })
+    const key = entryKey()
+    // With any tab added or closed just before, in one paint.
+    if (key) flushSync(() => setGoing({ id, newTab, key }))
+  }
+  const tabs = useModel(sessionTabsOf(gateway))
+  // A kept id is only a wish: a tab shows, and opens, what this gateway lists now.
+  const tabRows = tabs.ids.flatMap((id) => rows.find((item) => item.id === id && !item.unavailable) ?? [])
+  const tabIds = tabRows.map((item) => item.id)
+  const returned = useRef(false)
+  const popped = useNavigationType() === 'POP'
+  returned.current = popped && !ahead
+  useEffect(() => {
+    if (active) tabs.show(active, returned.current)
+  }, [tabs, active])
+  // Left as it is while a session opens: that's when it decides where the session goes.
+  useEffect(() => {
+    if (selected === null) tabs.setBlank(blankPage)
+  }, [tabs, selected, blankPage])
+  const listed = !gateway.isDemo && workspace.loadedOn === gateway.connection && !loading && !workspace.listError
+  // A profile the roster hasn't named yet wasn't read, so its tabs aren't gone, only waiting.
+  const wasRead = (id: string) => !id.startsWith('@') || [...workspace.profiles.keys()].some((profile) => id.startsWith('@' + encodeURIComponent(profile) + ':'))
+  const gone = listed ? tabs.ids.filter((id) => wasRead(id) && !rows.some((item) => item.id === id)).join('/') : ''
+  useEffect(() => {
+    if (gone) tabs.close(gone.split('/'))
+  }, [tabs, gone])
+  const openTab = (id: string) => {
+    if (!rows.some((item) => item.id === id && !item.unavailable)) return
+    tabs.add(id)
+    select(id)
+  }
+  const newTab = () => {
+    if (!blankPage) select(null, selected === null, true)
+  }
+  const closeTab = (id: string) => {
+    const next = tabs.before(id, tabIds)
+    tabs.close([id])
+    // Coming back from Bots opens the last session: not one you closed.
+    if (workspace.last === id) workspace.last = next
+    // In place, so Back doesn't bring back what was just closed.
+    if (id === selected) select(next, true)
+  }
+  const closeBlank = () => select(tabs.before(null, tabIds), true)
+  // A search in the list, waiting for its session's conversation. Going elsewhere drops it.
+  const [finding, setFinding] = useState<{ id: string; query: string } | null>(null)
+  useEffect(() => setFinding((request) => (request && request.id !== selected ? null : request)), [selected])
+  const find = (id: string, query: string) => {
+    setFinding({ id, query })
+    if (id !== selected) select(id)
   }
   const draft = useModel(gateway.drafts.entry(workspace.newProfile === 'default' ? 'workspace:new' : 'workspace:new:' + workspace.newProfile))
   const start = (send: boolean) => {
     const first = !selected ? draft.text : ''
     if (workspace.creating) return
     setDismissed(false)
+    // The address itself: the router's copy can still be a step behind.
+    const from = window.location.pathname
     void workspace.create().then((id) => {
-      if (!id || !here.current || location.pathname !== window.location.pathname) return
+      if (!id || !here.current || from !== window.location.pathname) return
       if (first.trim()) {
         const key = sessionContact(id)
         const thread = gateway.thread(key)
@@ -169,7 +233,13 @@ export function Workspace({ gateway, selected, phone, watch }: { gateway: Gatewa
         if (draft.text === first) draft.setText('')
         gateway.drafts.save()
       }
+      tabs.add(id)
       select(id)
+      // Ready to type in the new session, unless you're in another field. A touch screen's keyboard waits for a tap.
+      const focused = document.activeElement
+      if (window.matchMedia('(pointer: fine)').matches && !(focused instanceof HTMLInputElement || focused instanceof HTMLTextAreaElement)) {
+        document.querySelector<HTMLElement>('main [data-typing-target]')?.focus({ preventScroll: true })
+      }
     })
   }
   const create = () => start(false)
@@ -193,14 +263,28 @@ export function Workspace({ gateway, selected, phone, watch }: { gateway: Gatewa
   const [shellReady, setShellReady] = useState(false)
   useEffect(() => setShellReady(true), [])
   useShortcut('toggleSidebar', toggle, shellReady && !phone)
+  // The chat-to-chat keys go between tabs here.
+  const step = (by: number) => () => {
+    if (tabIds.length < 2) return false
+    const at = selected === null ? -1 : tabIds.indexOf(selected)
+    select(tabIds[at < 0 ? (by > 0 ? 0 : tabIds.length - 1) : (at + by + tabIds.length) % tabIds.length])
+  }
+  useShortcut('previousChat', step(-1), shellReady)
+  useShortcut('nextChat', step(1), shellReady)
+  useShortcut('goToChat', (event) => {
+    const number = chatNumber(event)
+    const id = number === null || tabIds.length < 2 ? undefined : tabIds[number - 1]
+    if (!id) return false
+    if (id !== selected) select(id)
+  }, shellReady)
   const archive = (id: string, archived: boolean) => {
     const pinned = rows.find((item) => item.id === id)?.pinned === true
     workspace.change(id, { archived, pinned: false })
     if (archived) toast('Session archived', { action: { label: 'Undo', onClick: () => workspace.change(id, { archived: false, pinned }) } })
-    if (archived && selected === id) {
-      workspace.last = null
-      select(null)
-    }
+    if (!archived) return
+    tabs.close([id])
+    if (workspace.last === id) workspace.last = null
+    if (selected === id) select(null)
   }
   const retry = (id: string | null) => {
     if (live || gateway.isDemo) void workspace.refresh(id)
@@ -223,7 +307,7 @@ export function Workspace({ gateway, selected, phone, watch }: { gateway: Gatewa
             )}
             profilePicker={picker && <ProfilePicker workspace={workspace} compact />}
             rows={rows} selected={selected} loading={loading} error={failedInList ?? listError} offline={offline} creating={workspace.creating}
-            onNew={create} onSelect={select} onRetry={() => (failedInList ? create() : retry(selected))}
+            onNew={create} onSelect={select} onOpenTab={openTab} onFind={find} onRetry={() => (failedInList ? create() : retry(selected))}
             onRename={(id, title) => workspace.change(id, { title })} onPin={(id, pinned) => workspace.change(id, { pinned })}
             onArchive={archive}
           />
@@ -234,7 +318,7 @@ export function Workspace({ gateway, selected, phone, watch }: { gateway: Gatewa
     </aside>
   )
   const recent = rows.filter((item) => !item.archived).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 3)
-  const pane = (id: string | null) => {
+  const conversation = (id: string | null) => {
     const item = rows.find((each) => each.id === id) ?? null
     if (id && (!item || item.unavailable)) {
       return (
@@ -247,7 +331,8 @@ export function Workspace({ gateway, selected, phone, watch }: { gateway: Gatewa
     }
     return (
       <main className="h-full min-w-0 flex-1 bg-pane" aria-label={item?.title ?? 'Sessions'}>
-        <SessionPane row={item} recent={recent} phone={phone} onSelect={select} onBack={() => select(null)} onNew={create}
+        <SessionPane row={item} recent={recent} phone={phone} onSelect={select} onOpenTab={openTab} onNewTab={newTab} onCloseTab={item && tabIds.length > 1 ? () => closeTab(item.id) : undefined}
+          tabs={phone && item && tabRows.length > 1 && <SessionTabCount rows={tabRows} current={item.id} onSelect={select} onClose={closeTab} onNew={newTab} />} onBack={() => select(null)} onNew={create}
           profilePicker={picker && <ProfilePicker workspace={workspace} />}
           firstMessage={draft.text} onFirstMessage={(value) => { draft.setText(value); setDismissed(true) }} onStart={() => start(true)} creating={workspace.creating} startError={createError} offline={offline}
           onRename={(title) => item && workspace.change(item.id, { title })}
@@ -256,6 +341,17 @@ export function Workspace({ gateway, selected, phone, watch }: { gateway: Gatewa
           {item && <ThreadPane key={item.id} gatewayId={gateway.id} contactId={sessionContact(item.id)} />}
         </SessionPane>
       </main>
+    )
+  }
+  // The frame stays as the strip comes and goes, so the conversation under it is never built again.
+  const pane = (id: string | null) => {
+    const blank = blankPage && id === null
+    return (
+      <div className="flex h-full min-w-0 flex-1 flex-col">
+        {!phone && tabRows.length + (blank ? 1 : 0) > 1 && <SessionTabStrip rows={tabRows} current={id} blank={blank} onSelect={select} onClose={closeTab} onNew={newTab} onCloseBlank={closeBlank} />}
+        <div className="flex min-h-0 flex-1">{conversation(id)}</div>
+        {finding && finding.id === id && <SessionFindRequest contactId={sessionContact(finding.id)} query={finding.query} onDone={() => setFinding(null)} />}
+      </div>
     )
   }
   return <ShellPages isPhone={phone} open={selected} list={list} sidebar={list} sidebarWidth={size.width} render={pane} empty={pane(null)} onBack={() => select(null)} />

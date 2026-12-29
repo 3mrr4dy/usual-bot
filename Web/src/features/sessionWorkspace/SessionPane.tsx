@@ -1,4 +1,4 @@
-import { ArrowUp, ChevronDown, ChevronLeft, LoaderCircle, Plus, Search, Share, SlidersHorizontal, SquarePen, Wrench } from 'lucide-react'
+import { ArrowUp, ChevronDown, ChevronLeft, ListTree, LoaderCircle, Plus, Search, Share, SlidersHorizontal, SquarePen, SquarePlus, Wrench, X } from 'lucide-react'
 import { type ReactNode, useRef, useState } from 'react'
 import { IconButton } from '@/components/IconButton'
 import { DropdownMenuEntries, type MenuEntry, separator } from '@/components/menu'
@@ -6,6 +6,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/compon
 import { useShell } from '@/features/shell/ShellContext'
 import { useShortcut } from '@/features/shell/useShortcuts'
 import { type ChatFinder, useLoadedFinder } from '@/features/thread/chatFinder'
+import { showChatOutline } from '@/features/thread/ChatOutline'
 import { askExportChat } from '@/features/thread/ExportChatSheet'
 import { showSessionTools } from '@/features/thread/SessionTools'
 import { sessionContact } from '@/model/chat/workspace'
@@ -13,6 +14,7 @@ import { offersExport } from '@/model/chat/chatExport'
 import { useActiveGateway, useThread } from '@/model/react'
 import { textDirection } from '@/lib/bidi'
 import { cn } from '@/lib/utils'
+import { openHandlers } from './openSession'
 import { SessionModel, SessionModelSheet } from './SessionModel'
 import { otherProfile, sessionMenu, SessionNameForm, type WorkspaceRow } from './SessionSidebar'
 import './session.css'
@@ -23,6 +25,14 @@ interface SessionPaneProps {
   recent: WorkspaceRow[]
   phone: boolean
   onSelect: (id: string) => void
+  /** Opens a recent session beside the open ones. */
+  onOpenTab: (id: string) => void
+  /** Keeps this session's tab and starts another. */
+  onNewTab: () => void
+  /** While there is another tab to go to. */
+  onCloseTab?: () => void
+  /** A phone's open tabs. */
+  tabs?: ReactNode
   onBack: () => void
   onNew: () => void
   firstMessage: string
@@ -41,7 +51,7 @@ interface SessionPaneProps {
   children: ReactNode
 }
 
-export function SessionPane({ row, recent, phone, onSelect, onBack, onNew, firstMessage, onFirstMessage, onStart, creating, startError, offline, profilePicker, onRename, onPin, onArchive, children }: SessionPaneProps) {
+export function SessionPane({ row, recent, phone, onSelect, onOpenTab, onNewTab, onCloseTab, tabs, onBack, onNew, firstMessage, onFirstMessage, onStart, creating, startError, offline, profilePicker, onRename, onPin, onArchive, children }: SessionPaneProps) {
   const writing = firstMessage.trim().length > 0
   return (
     <section aria-label={row?.title || 'Sessions'} className="session-pane flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-clip bg-pane text-ink">
@@ -49,9 +59,10 @@ export function SessionPane({ row, recent, phone, onSelect, onBack, onNew, first
         <header className={cn('relative z-[5] flex shrink-0 items-center gap-1 px-3', phone ? 'h-[60px]' : 'h-[58px]')}>
           {phone && <IconButton label="Back to sessions" icon={ChevronLeft} size={44} look="plain" className="-ms-1.5 text-ink rtl:[&_svg]:scale-x-[-1]" onClick={onBack} />}
           {/* Only the header's draft and open menu belong to a particular row. */}
-          <div className="flex min-w-0 flex-1">{row && <SessionTitle key={row.id} row={row} phone={phone} onRename={onRename} onPin={onPin} onArchive={onArchive} />}</div>
+          <div className="flex min-w-0 flex-1">{row && <SessionTitle key={row.id} row={row} phone={phone} onNewTab={onNewTab} onCloseTab={onCloseTab} onRename={onRename} onPin={onPin} onArchive={onArchive} />}</div>
           {/* A phone has the same in the title's menu. */}
           {row && !phone && <SessionModel key={row.id} contactId={sessionContact(row.id)} />}
+          {tabs}
           {/* Beside the list, its own New session is already in view. */}
           {phone && row && <IconButton label="New session" icon={SquarePen} size={44} look="plain" className="-me-1.5 text-ink" onClick={onNew} />}
         </header>
@@ -104,7 +115,9 @@ export function SessionPane({ row, recent, phone, onSelect, onBack, onNew, first
                 {recent.map((item) => {
                   const title = item.title.trim() || 'Untitled session'
                   return (
-                    <button key={item.id} type="button" title={otherProfile(item) ? `${title} · ${otherProfile(item)}` : title} onClick={() => onSelect(item.id)} className="flex min-h-9 w-full cursor-pointer items-center gap-4 rounded-[10px] px-3 pointer-coarse:min-h-11 text-start outline-none hover:bg-ink/5 focus-visible:ring-[3px] focus-visible:ring-ring/50 motion-safe:transition-colors">
+                    <button key={item.id} type="button" title={otherProfile(item) ? `${title} · ${otherProfile(item)}` : title}
+                      {...openHandlers(() => onSelect(item.id), item.unavailable ? undefined : () => onOpenTab(item.id))}
+                      className="flex min-h-9 w-full cursor-pointer items-center gap-4 rounded-[10px] px-3 pointer-coarse:min-h-11 text-start outline-none hover:bg-ink/5 focus-visible:ring-[3px] focus-visible:ring-ring/50 motion-safe:transition-colors">
                       <span className="flex min-w-0 flex-1"><span dir={textDirection(title)} className="max-w-full truncate text-[14px] leading-6">{title}</span></span>
                       <span className="shrink-0 text-[13px] text-secondary-ink tabular-nums">{item.unavailable ? 'Unavailable' : item.running ? <span className="flex items-center gap-1.5"><span aria-hidden="true" className="session-working size-2 rounded-full bg-online" />Working</span> : item.draft ? 'Draft' : lastUsed(item.updatedAt)}</span>
                     </button>
@@ -127,9 +140,9 @@ function lastUsed(at: number) {
   return date.toLocaleString(undefined, today ? { hour: 'numeric', minute: '2-digit' } : { month: 'short', day: 'numeric' })
 }
 
-type SessionTitleProps = Pick<SessionPaneProps, 'phone' | 'onRename' | 'onPin' | 'onArchive'> & { row: WorkspaceRow }
+type SessionTitleProps = Pick<SessionPaneProps, 'phone' | 'onNewTab' | 'onCloseTab' | 'onRename' | 'onPin' | 'onArchive'> & { row: WorkspaceRow }
 
-function SessionTitle({ row, phone, onRename, onPin, onArchive }: SessionTitleProps) {
+function SessionTitle({ row, phone, onNewTab, onCloseTab, onRename, onPin, onArchive }: SessionTitleProps) {
   const shell = useShell()
   const gateway = useActiveGateway()
   const [editing, setEditing] = useState(false)
@@ -152,6 +165,12 @@ function SessionTitle({ row, phone, onRename, onPin, onArchive }: SessionTitlePr
     if (!run) return false
     run()
   })
+  const goTo = () => {
+    const contact = gateway?.contact(contactId)
+    if (!gateway || !contact || !thread || !finder) return false
+    showChatOutline(shell, gateway, { ...contact, name: row.title.trim() || contact.name }, thread)
+  }
+  useShortcut('chatOutline', goTo)
   const rename = () => {
     renaming.current = true
     setEditing(true)
@@ -178,9 +197,12 @@ function SessionTitle({ row, phone, onRename, onPin, onArchive }: SessionTitlePr
   const runExport = exports()
   const chatEntries: MenuEntry[] = []
   if (finder) chatEntries.push({ kind: 'item', label: 'Find in Session', icon: Search, onSelect: () => { finding.current = finder } })
+  if (finder && thread) chatEntries.push({ kind: 'item', label: 'Go To…', icon: ListTree, onSelect: () => { goTo() } })
   if (phone && thread?.model) chatEntries.push({ kind: 'item', label: 'Model and context', icon: SlidersHorizontal, onSelect: () => setModelOpen(true) })
   if (gateway) chatEntries.push({ kind: 'item', label: 'Tools and profile', icon: Wrench, onSelect: () => showSessionTools(shell, gateway, contactId) })
   if (runExport) chatEntries.push({ kind: 'item', label: 'Export Session…', icon: Share, onSelect: runExport })
+  const tabEntries: MenuEntry[] = [{ kind: 'item', label: 'New tab', icon: SquarePlus, onSelect: onNewTab }]
+  if (onCloseTab) tabEntries.push({ kind: 'item', label: 'Close tab', icon: X, onSelect: onCloseTab })
   return (
     <>
     <DropdownMenu>
@@ -219,7 +241,7 @@ function SessionTitle({ row, phone, onRename, onPin, onArchive }: SessionTitlePr
           finding.current = null
         }}
       >
-        <DropdownMenuEntries entries={[...chatEntries, separator, ...sessionMenu(row, { rename, pin: onPin, archive: onArchive })]} />
+        <DropdownMenuEntries entries={[...chatEntries, separator, ...tabEntries, separator, ...sessionMenu(row, { rename, pin: onPin, archive: onArchive })]} />
       </DropdownMenuContent>
     </DropdownMenu>
     {phone && thread?.model && <SessionModelSheet contactId={contactId} open={modelOpen} onOpenChange={setModelOpen} />}

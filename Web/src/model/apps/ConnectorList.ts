@@ -7,6 +7,8 @@
  * `connectors.*` methods with an account owner.
  */
 import { type ConnectionTarget, describeConnectorError, parseTarget, rpcCode, targetTitle, type TargetState } from '@/model/apps/connectionTarget'
+import { byConnector, parseConnectorTools, type ConnectorAccount, type ConnectorCatalog } from './connectorInventory'
+export type { ConnectorAccount, ConnectorCatalog, ConnectorTool } from './connectorInventory'
 import { Observable } from '@/model/observable'
 import type { RPCSource } from '@/model/profile/http'
 import { isObject, nonBlank, str } from '@/model/routines/routine'
@@ -24,6 +26,7 @@ export interface Connector {
   statusReason?: string
   /** Its accounts' IDs, which Disconnect removes. Retired ones are left alone. */
   accountIds: string[]
+  accounts?: ConnectorAccount[]
 }
 
 /** A connect under way (`waiting`: the vendor's page is open; Hermes reports when you're done), or why the last one didn't finish. */
@@ -47,6 +50,10 @@ export class ConnectorList extends Observable {
   /** Connects under way, by app: Hermes's operation for each. */
   private operations = new Map<string, string>()
   private refreshing = false
+  private refreshPending = false
+  private generation = 0
+  private catalogs = new Map<string, Promise<ConnectorCatalog>>()
+  private editing = new Set<string>()
 
   constructor(
     profile: string,
@@ -60,10 +67,16 @@ export class ConnectorList extends Observable {
   /** Reloads the apps and which are connected. Keeps the old list if the reload fails. */
   async refresh() {
     const rpc = this.rpc()
-    if (this.isDemo || this.refreshing || !rpc) return
+    if (this.isDemo || !rpc) return
+    if (this.refreshing) {
+      this.refreshPending = true
+      return
+    }
     this.refreshing = true
+    const generation = this.generation
     try {
       const listed = await rpc.request<unknown>('connectors.list', { owner, profile: this.profile }, 45_000)
+      if (generation !== this.generation || this.rpc() !== rpc) return
       if (!isObject(listed) || listed.available !== true) {
         this.connectors = []
         this.phase = 'unavailable'
@@ -73,9 +86,11 @@ export class ConnectorList extends Observable {
         rpc.request<unknown>('connectors.catalog', { profile: this.profile }).catch(() => null),
         rpc.request<unknown>('connectors.accounts', { profile: this.profile }).catch(() => null)
       ])
+      if (generation !== this.generation || this.rpc() !== rpc) return
       this.connectors = mergeConnectors(listed, catalog, accounts)
       this.phase = 'ready'
     } catch (error) {
+      if (generation !== this.generation || this.rpc() !== rpc) return
       if (rpcCode(error) === 4031) {
         this.connectors = []
         this.phase = 'unavailable'
@@ -85,6 +100,11 @@ export class ConnectorList extends Observable {
       }
     } finally {
       this.refreshing = false
+      // A sign-in can finish while an older snapshot is still on its way.
+      if (this.refreshPending) {
+        this.refreshPending = false
+        void this.refresh()
+      }
       this.changed()
     }
   }
@@ -98,17 +118,20 @@ export class ConnectorList extends Observable {
     if (current?.kind === 'starting' || current?.kind === 'waiting') return
     this.notice = null
     this.problem = null
-    this.setConnecting(connector.slug, { kind: 'starting' })
+    const starting: Connecting = { kind: 'starting' }
+    this.setConnecting(connector.slug, starting)
     if (this.isDemo) {
       open(null)
-      this.setConnecting(connector.slug, { kind: 'waiting' })
+      const waiting: Connecting = { kind: 'waiting' }
+      this.setConnecting(connector.slug, waiting)
       await sleep(2000)
-      this.finish(connector, 'connected')
+      if (this.connecting.get(connector.slug) === waiting) this.finish(connector, 'connected')
       return
     }
     const rpc = this.rpc()
     if (!rpc) {
       open(null)
+      this.setConnecting(connector.slug, { kind: 'failed', message: 'Reconnect to Hermes and try again.' })
       return
     }
     let opened = false
@@ -121,11 +144,16 @@ export class ConnectorList extends Observable {
       const started = await rpc.request<unknown>('connectors.connect', { owner, profile: this.profile, connectors: [connector.slug] }, 45_000)
       const id = isObject(started) ? str(started.op_id) : undefined
       if (!id) throw new Error('The gateway sent a response Usual Bot doesn’t understand.')
+      if (this.connecting.get(connector.slug) !== starting) {
+        const result = { targets: [{ name: connector.slug, status: 'skipped' }] }
+        await rpc.request('connection.respond', { owner, profile: this.profile, op_id: id, result }).catch(() => undefined)
+        return
+      }
       this.operations.set(connector.slug, id)
       if (this.settle(connector, started, openOnce)) return
       await this.wait(connector, id, openOnce)
     } catch (error) {
-      this.setConnecting(connector.slug, { kind: 'failed', message: describeConnectorError(error) })
+      if (this.connecting.get(connector.slug) === starting) this.setConnecting(connector.slug, { kind: 'failed', message: describeConnectorError(error) })
     } finally {
       openOnce(null)
     }
@@ -170,8 +198,11 @@ export class ConnectorList extends Observable {
       if (this.operations.get(connector.slug) !== operation) return
       if (!rpc) continue
       try {
-        if (this.settle(connector, await rpc.request<unknown>('connectors.operation.status', params), open)) return
+        const snapshot = await rpc.request<unknown>('connectors.operation.status', params)
+        if (this.operations.get(connector.slug) !== operation) return
+        if (this.settle(connector, snapshot, open)) return
       } catch (error) {
+        if (this.operations.get(connector.slug) !== operation) return
         if (rpcCode(error) === 4004) {
           // Hermes let go of it; the list says how it ended.
           this.operations.delete(connector.slug)
@@ -188,7 +219,14 @@ export class ConnectorList extends Observable {
     this.operations.delete(connector.slug)
     if (state === 'connected') {
       this.connecting.delete(connector.slug)
-      this.connectors = this.connectors.map((item) => (item.slug === connector.slug ? { ...item, isConnected: true, statusReason: undefined } : item))
+      this.generation++
+      this.connectors = this.connectors.map(item => {
+        if (item.slug !== connector.slug) return item
+        const changed = { ...item, isConnected: true, statusReason: undefined }
+        if (!this.isDemo) return changed
+        const id = 'demo-' + item.slug
+        return { ...changed, accountIds: [id], accounts: [{ id, label: item.name, alias: '', active: true, status: 'active' }] }
+      })
       this.notice = `Connected ${connector.name}.`
       if (!this.isDemo) void this.refresh()
     } else if (state === 'skipped') {
@@ -212,42 +250,95 @@ export class ConnectorList extends Observable {
     await rpc.request('connection.respond', { owner, profile: this.profile, op_id: operation, result }).catch(() => undefined)
   }
 
-  /** Removes every account of `connector` from the Nous Portal. The Bot loses it everywhere. */
+  /** Never expand one confirmation to every account on the service. */
   async disconnect(connector: Connector) {
+    const id = connector.accountIds.length === 1 ? connector.accountIds[0] : null
+    if (!id) {
+      this.problem = connector.accountIds.length ? 'Choose one account to disconnect.' : 'Refresh to find the account to disconnect.'
+      this.changed()
+      return
+    }
+    await this.disconnectAccount(connector, id)
+  }
+
+  disconnectAccount(connector: Connector, id: string) {
+    return this.changeAccount(connector, id, null)
+  }
+
+  renameAccount(connector: Connector, id: string, alias: string) {
+    return this.changeAccount(connector, id, alias.trim())
+  }
+
+  private async changeAccount(connector: Connector, id: string, alias: string | null): Promise<boolean> {
+    const { slug } = connector
+    const target = this.connectors.find(row => row.slug === slug)
+    if (this.editing.has(slug) || !target?.accountIds.includes(id) || !connector.accountIds.includes(id) || alias === '') return false
+    this.editing.add(slug)
     this.notice = null
     this.problem = null
-    this.disconnecting.add(connector.slug)
+    const remove = alias === null
+    if (remove) this.disconnecting.add(slug)
     this.changed()
     try {
       if (!this.isDemo) {
         const rpc = this.rpc()
-        if (!rpc) return
-        if (connector.accountIds.length === 0) {
-          this.problem = `Couldn’t find the ${connector.name} account to remove. Try again.`
-          await this.refresh()
-          return
-        }
-        try {
-          for (const id of connector.accountIds) await rpc.request('connectors.accounts.remove', { profile: this.profile, connection_id: id })
-        } catch (error) {
-          this.problem = `Couldn’t disconnect ${connector.name}: ${describeConnectorError(error)}`
-          await this.refresh()
-          return
-        }
+        if (!rpc) throw new Error()
+        const params = { profile: this.profile, connection_id: id }
+        const result = remove
+          ? await rpc.request<unknown>('connectors.accounts.remove', params)
+          : await rpc.request<unknown>('connectors.accounts.rename', { ...params, alias })
+        if (!isObject(result) || rpc !== this.rpc() || result.ok === false ||
+          (result.connector !== undefined && result.connector !== slug) ||
+          (result.connection_id !== undefined && result.connection_id !== id)) throw new Error()
+        if (remove ? result.status !== 'removed' && result.ok !== true : result.connection_id !== id || result.alias !== alias) throw new Error()
       }
-      this.connectors = this.connectors.map((item) => (item.slug === connector.slug ? { ...item, isConnected: false, accountIds: [] } : item))
-      this.notice = `Disconnected ${connector.name}.`
-      if (!this.isDemo) await this.refresh()
+      this.generation++
+      this.connectors = this.connectors.map(row => {
+        if (row.slug !== slug) return row
+        const accounts = (row.accounts ?? []).flatMap(a => a.id !== id ? [a] : alias === null ? [] : [{ ...a, alias }])
+        if (!remove) return { ...row, accounts }
+        const accountIds = row.accountIds.filter(key => key !== id)
+        return { ...row, accountIds, accounts, isConnected: accounts.some(a => a.active), statusReason: undefined }
+      })
+      this.notice = remove ? 'Account disconnected.' : 'Account renamed.'
+      return true
+    } catch {
+      this.problem = 'Couldn’t confirm the change. Refresh the accounts and try again.'
+      return false
     } finally {
-      this.disconnecting.delete(connector.slug)
+      this.editing.delete(slug)
+      this.disconnecting.delete(slug)
       this.changed()
     }
+  }
+
+  /** The catalog describes potential capabilities, not the signed-in account's grants. */
+  async loadTools(connector: Connector, refresh = false): Promise<ConnectorCatalog> {
+    const { slug } = connector
+    const pending = this.catalogs.get(slug)
+    if (pending) return pending
+    if (!this.connectors.some(row => row.slug === slug)) throw new Error('Refresh the accounts first.')
+    if (this.isDemo) return { stale: false, tools: [
+      { slug: 'search', name: 'Search', description: 'Find a record by name.', facet: 'read', deprecated: false },
+      { slug: 'create', name: 'Create', description: 'Add a record.', facet: 'write', deprecated: false },
+      { slug: 'delete', name: 'Delete', description: 'Remove a record.', facet: 'destructive', deprecated: false }
+    ] }
+    const rpc = this.rpc()
+    if (!rpc) throw new Error('Reconnect to Hermes and try again.')
+    const request = rpc.request<unknown>('connectors.tools', { profile: this.profile, slug, refresh }, 45_000)
+      .then(reply => parseConnectorTools(reply, slug))
+      .catch(() => { throw new Error('Hermes couldn’t load this tool catalog. Check the connection and try again.') })
+      .finally(() => this.catalogs.delete(slug))
+    this.catalogs.set(slug, request)
+    return request
   }
 
   /** The demo's apps. */
   showDemo(connectors: Connector[]) {
     this.isDemo = true
-    this.connectors = connectors
+    this.connectors = connectors.map(row => ({ ...row, accounts: row.accounts ?? row.accountIds.map(id => ({
+      id, label: row.name, alias: '', active: row.isConnected, status: row.isConnected ? 'active' : 'inactive'
+    })) }))
     this.phase = 'ready'
     this.changed()
   }
@@ -267,27 +358,21 @@ export function mergeConnectors(listed: unknown, catalog: unknown, accounts: unk
     if (!slug || !isObject(item) || item.enabled === false) continue
     rows.set(slug, { connected: item.connected === true, reason: nonBlank(item.status_reason) })
   }
-  const ids = new Map<string, string[]>()
-  for (const item of isObject(accounts) && Array.isArray(accounts.accounts) ? accounts.accounts : []) {
-    if (!isObject(item) || item.disabled === true) continue
-    const slug = str(item.connector)?.toLowerCase()
-    const id = str(item.connection_id)
-    if (!slug || !id) continue
-    ids.set(slug, [...(ids.get(slug) ?? []), id])
-  }
+  const groups = byConnector(accounts)
   const entries: Array<{ slug: string; name: string; summary?: string; category?: string }> = []
   for (const item of isObject(catalog) && Array.isArray(catalog.connectors) ? catalog.connectors : []) {
     const slug = isObject(item) ? str(item.slug)?.toLowerCase() : undefined
     if (!slug || !isObject(item)) continue
     entries.push({ slug, name: nonBlank(item.name) ?? targetTitle(slug), summary: nonBlank(item.description), category: nonBlank(item.category) })
   }
-  for (const slug of rows.keys()) if (!entries.some((entry) => entry.slug === slug)) entries.push({ slug, name: targetTitle(slug) })
+  for (const slug of new Set([...rows.keys(), ...groups.keys()])) if (!entries.some((entry) => entry.slug === slug)) entries.push({ slug, name: targetTitle(slug) })
   return entries
     .map((entry) => ({
       ...entry,
-      isConnected: rows.get(entry.slug)?.connected ?? false,
+      isConnected: rows.get(entry.slug)?.connected ?? groups.get(entry.slug)?.some(a => a.active) ?? false,
       statusReason: rows.get(entry.slug)?.reason,
-      accountIds: ids.get(entry.slug) ?? []
+      accountIds: groups.get(entry.slug)?.map(a => a.id) ?? [],
+      accounts: groups.get(entry.slug) ?? []
     }))
     .sort((a, b) => (a.isConnected === b.isConnected ? (a.name < b.name ? -1 : a.name > b.name ? 1 : 0) : a.isConnected ? -1 : 1))
 }

@@ -5,7 +5,7 @@ import { DropdownMenuEntries, type MenuEntry, separator } from '@/components/men
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
-import type { HistoryHit } from '@/features/sessions/searchHistory'
+import type { HistoryHit } from '@/model/search/searchHistory'
 import { type SessionRow, shortWhen } from '@/features/sessions/sessionList'
 import { searchRanges } from '@/lib/arabicSearch'
 import { textDirection } from '@/lib/bidi'

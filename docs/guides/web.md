@@ -40,7 +40,12 @@ sidebar or search the command palette for MCP.
   an app, or open a Bot to test a server, sign in or add a server with **New App**.
 - **Accounts** lists the hosted connectors the gateway offers. Select the Bot
   before connecting. Sign in with the provider when asked. A catalog listing
-  alone gives the Bot no access.
+  alone gives the Bot no access. Open the app's name to see its tools grouped
+  by what they can do. This is the provider's catalog. The account you sign in
+  with may have fewer permissions.
+- For a service with multiple accounts, choose **Manage** to rename one or
+  disconnect just that account. Disconnecting affects every Bot using that
+  account. Other accounts stay connected.
 - **Bots** includes each Bot's apps, skills and links to its profile. **Gateway**
   is where you switch servers and check their connection.
 - **Plugins** shows the installed Hermes plugins for the chosen Bot. A change
@@ -63,6 +68,10 @@ Choose the session title, then **Tools and profile** to see the model, approval
 mode, enabled toolsets and loaded tools. In a Bot chat, right-click the Bot or open
 its profile and choose **Bot Settings → This Chat**. On a phone you can also use **More**.
 
+In the Simple view, a line under a reply tells you which tools the assistant
+tried. Expand it for the individual tools when there are several. The app can
+show failures only when Hermes provides the outcome or the browser retained it.
+
 The session title menu also has **Find in Session** and, when supported,
 **Export Session**. The model button opens controls for this session's model,
 thinking level and context when the gateway reports them. On a phone, use the
@@ -71,6 +80,18 @@ title menu. These controls leave the profile's default model alone.
 Drag the list edge or use its arrow keys to resize the Sessions sidebar. It keeps
 its width and collapsed state separately from Bots. If a session is unavailable,
 you can still copy an unsent draft stored in this browser.
+
+Right-click a session and choose **Open in new tab** to keep the current one
+open alongside it. With two or more tabs, use the strip above the conversation
+or the tab count on a phone. Closing a tab keeps the session and its draft.
+The browser remembers up to 20 open session IDs per gateway and clears them
+when you sign out. The demo keeps them only until you reload.
+
+Type in **Search sessions**, then choose **Search messages** to look inside
+the sessions in the list. Open a result to find the matching text in context.
+Offline search covers loaded messages. For spelling variants in Arabic or
+older gateways, the app reads up to 12 additional transcripts per search,
+shared across profiles. The list flags incomplete results.
 
 Each session has its own draft. You can search, rename,
 pin and archive sessions. Names, pins and archive marks are local to this browser.
