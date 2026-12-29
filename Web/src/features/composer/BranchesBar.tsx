@@ -106,7 +106,7 @@ function CopyButton({ name }: { name: string }) {
   )
 }
 
-// Branches are the Advanced view's: after background commands, before side questions.
+// Branches are the Advanced view's: after background commands.
 registerAboveComposer({
   id: 'branches',
   order: 37,

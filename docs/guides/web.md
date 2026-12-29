@@ -225,7 +225,12 @@ including the current one.
 
 ## While a Bot works
 
-The strips above the message box show the current goal, progress and background tasks.
+Ask a separate question with `/btw`. A speech bubble appears in the message box.
+Select it to read and copy the answers or dismiss a question. A spinner means
+a reply is pending. A dot marks a new answer or an error.
+
+The activity card groups the current goal, progress and background tasks.
+Branch and usage details open from compact buttons.
 **Queued** shows messages waiting for a turn. On small screens, tap a folded
 strip to see its details. You can edit or remove a message, or send it now
 when available. Stopping a reply can leave messages on hold. Check them before choosing

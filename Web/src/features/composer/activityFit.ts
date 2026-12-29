@@ -14,13 +14,13 @@ export interface StackPlan {
 /** More strips than this read as a page of their own. */
 const mostStrips = 4
 
-/** `items` by what presses most, each with how tall it is with its list open, if it has one. No `room` yet: only `mostStrips` holds. */
-export function planStack({ room, strip, chips, gap, items }: { room: number; strip: number; chips: number; gap: number; items: readonly { open?: number }[] }): StackPlan {
+/** `items` by what presses most, each with how tall it is with its list open, if it has one. `row`: the chips are there anyway. No `room` yet: only `mostStrips` holds. */
+export function planStack({ room, strip, chips, gap, row = false, items }: { room: number; strip: number; chips: number; gap: number; row?: boolean; items: readonly { open?: number }[] }): StackPlan {
   const count = items.length
   const space = room > 0 ? room : Infinity
   for (let shown = Math.min(count, mostStrips); shown > 0; shown--) {
     const strips = items.slice(0, shown)
-    const rest = (shown - 1) * gap + (shown < count ? chips + gap : 0)
+    const rest = (shown - 1) * gap + (row || shown < count ? chips + gap : 0)
     if (strips.reduce((sum, item) => sum + (item.open ?? strip), rest) <= space) return { shown, expanded: true }
     if (shown * strip + rest <= space) return { shown, expanded: false }
   }

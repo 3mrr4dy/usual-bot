@@ -23,7 +23,7 @@ export interface ComposerAccessory {
   order: number
   /** Whether it shows now. Without it, it always does. */
   shows?: (props: ComposerAccessoryProps) => boolean
-  /** Its kind now, when that moves it: a side question waiting to be read ranks higher. */
+  /** An optional kind for accessories that change priority. */
   kind?: (props: ComposerAccessoryProps) => string
   /** The panel. Rendered as a component, so it may use hooks. */
   render: (props: ComposerAccessoryProps) => ReactNode

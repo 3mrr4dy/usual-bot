@@ -25,6 +25,8 @@ export interface AttachmentSending {
 }
 
 export interface MessageBoxProps {
+  /** A chat's side conversations share one control, whatever their number. */
+  sideQuestions?: (size: number, focus: () => void) => import('react').ReactNode
   /** The chat or room this box writes to. */
   conversation: string
   gatewayId: string

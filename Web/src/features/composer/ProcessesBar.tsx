@@ -179,7 +179,7 @@ function PulsingDot() {
   )
 }
 
-// After background tasks and before side questions, as Composer.swift orders them.
+// After background tasks, as Composer.swift orders them.
 registerAboveComposer({
   id: 'processes',
   order: 35,

@@ -9,7 +9,7 @@ describe('what’s above the message box', () => {
   const kinds = (list: string[], lines: string[] = []) => orderedBars(list.map((kind) => ({ kind, chip: lines.includes(kind) ? { line: { text: kind } } : {} }))).map((bar) => bar.kind)
 
   it('puts work under way before the notices', () => {
-    expect(kinds(['allowed', 'planLimit', 'sideQuestions', 'processes', 'goal', 'branches', 'backgroundTasks', 'queue'])).toEqual(['queue', 'goal', 'backgroundTasks', 'processes', 'branches', 'sideQuestions', 'planLimit', 'allowed'])
+    expect(kinds(['allowed', 'planLimit', 'processes', 'goal', 'branches', 'backgroundTasks', 'queue'])).toEqual(['queue', 'goal', 'backgroundTasks', 'processes', 'branches', 'planLimit', 'allowed'])
   })
 
   it('puts what blocks you or failed ahead of everything, a computer ask first', () => {
@@ -36,6 +36,12 @@ describe('the stack', () => {
     expect(plan(125, [queue, {}, {}])).toEqual({ shown: 2, expanded: false })
     expect(plan(121, [queue, {}, {}])).toEqual({ shown: 1, expanded: false })
     expect(plan(60, [queue, {}, {}])).toEqual({ shown: 0, expanded: false })
+  })
+
+  it('keeps room for the chips when there are some anyway', () => {
+    const row = (room: number) => planStack({ room, strip: 38, chips: 34, gap: 6, row: true, items: [{}, {}] })
+    expect(row(122).shown).toBe(2)
+    expect(row(121).shown).toBe(1)
   })
 
   it('never gives many things a strip each, and always gives one thing its own', () => {

@@ -171,9 +171,10 @@ export function MessageBox(props: MessageBoxProps) {
 
   // Grows with the text. Text that wraps beside the buttons gets the whole width, over them; the same
   // measure takes it back, so the box never goes to and fro over a word.
+  const hasSideQuestions = !!props.sideQuestions
   const fit = () => {
     if (!field.current || !box.current) return
-    const beside = [hasLead, offersQueue(sendState), !props.inCall, true].filter(Boolean).length * (buttonSize + buttonGap)
+    const beside = [hasLead, hasSideQuestions, offersQueue(sendState), !props.inCall, true].filter(Boolean).length * (buttonSize + buttonGap)
     setWrapped(wrapsWithin(field.current, box.current, box.current.clientWidth - inset * 2 - beside, lineHeight + fieldPadding * 2))
     fitField(field.current, box.current, tallestField(maxLines, lineHeight, fieldPadding))
     inline.align()
@@ -195,7 +196,7 @@ export function MessageBox(props: MessageBoxProps) {
     }
     // `fit` reads only what's listed here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value, lineHeight, fieldPadding, opened, fieldAside])
+  }, [value, lineHeight, fieldPadding, opened, fieldAside, hasSideQuestions])
 
   const shownMenuText = menuText(text)
   useEffect(() => {
@@ -440,6 +441,7 @@ export function MessageBox(props: MessageBoxProps) {
               ) : (
                 <>
                   {/* Another chat's buttons come as they are, without the change. */}
+                  {!dictating && props.sideQuestions?.(buttonSize, focus)}
                   <QueueButton key={`queue ${promptsKey}`} shown={offersQueue(sendState)} size={buttonSize} tip={queueTip} disabled={!canSubmit} onClick={() => submit(true)} />
                   {!props.inCall && (
                     <DictationButton gatewayId={props.gatewayId} size={buttonSize} contactId={props.transcriptionContactId} text={text} onChange={onText} onText={onText} onActiveChange={setDictating} />

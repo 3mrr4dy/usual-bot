@@ -2,14 +2,15 @@
 import { expect, type Page, test } from '@playwright/test'
 
 const activity = (page: Page) => page.getByRole('main', { name: 'Activity' })
-const openFromMenu = async (page: Page) => {
-  await page.getByRole('button', { name: 'More', exact: true }).click()
+const openFromMenu = async (page: Page, fromBot = false) => {
+  const start = fromBot ? page.getByRole('complementary', { name: 'Chats' }) : page
+  await start.getByRole('button', { name: 'More', exact: true }).click()
   await page.getByRole('menuitem', { name: /^Activity\b/ }).click()
 }
 
 test('opens from Bots, stops a routine, and asks before running a failed one again', async ({ page }) => {
   await page.goto('/g/demo-work/c/ops')
-  await openFromMenu(page)
+  await openFromMenu(page, true)
   await expect(page).toHaveURL(/\/g\/demo-work\/activity$/)
   const main = activity(page)
   await expect(main.getByRole('heading', { name: /^Waiting on you/ })).toBeVisible()

@@ -1,6 +1,6 @@
 /*
- * What stands between a conversation and its message box (ActivityRow.tsx): strips as wide as the
- * box, and one 34 px row of chips for what has none. Colours only through the tokens in src/styles.css.
+ * What stands between a conversation and its message box (ActivityRow.tsx): one card as wide as the
+ * box with a line for each thing, and one 34 px row of quiet chips over it. Colours only through the tokens in src/styles.css.
  */
 .status-stack {
   --strip: 38px;
@@ -32,21 +32,27 @@
   gap: 6px;
 }
 
+.status-card {
+  display: flex;
+  overflow: hidden;
+  min-width: 0;
+  flex: none;
+  flex-direction: column;
+  border-radius: 18px;
+  background-color: var(--status-fill);
+}
 .status-strip {
   display: flex;
   height: var(--strip);
   min-width: 0;
   flex: none;
   align-items: center;
-  border-radius: 19px;
-  background-color: var(--status-fill);
   color: var(--ink);
-  font-size: 13.5px;
+  font-size: 13px;
   white-space: nowrap;
 }
-.status-strip[data-hugs] {
-  max-width: 100%;
-  align-self: flex-start;
+.status-strip + .status-strip {
+  border-top: 1px solid color-mix(in srgb, var(--ink) 7%, transparent);
 }
 /* The queue, with its messages in it. */
 .status-list {
@@ -62,7 +68,6 @@
   flex: none;
   align-items: center;
   border-radius: 999px;
-  background-color: var(--status-fill);
   color: var(--secondary-ink);
   font-size: 12.5px;
   white-space: nowrap;
@@ -70,8 +75,7 @@
 
 .status-chip,
 .status-words,
-.status-action,
-.status-dismiss {
+.status-action {
   position: relative;
   cursor: pointer;
   outline: none;
@@ -107,7 +111,7 @@
   flex: 1 1 auto;
   align-items: center;
   gap: 8px;
-  border-radius: inherit;
+  border-radius: 18px;
   padding-inline: 14px 12px;
   text-align: start;
 }
@@ -134,8 +138,8 @@
   text-align: left;
   text-overflow: ellipsis;
 }
-.status-strip[data-hugs] .status-detail {
-  flex: 0 1000 auto;
+[dir='rtl'] .status-detail {
+  text-align: right;
 }
 .status-meta {
   flex: none;
@@ -167,8 +171,7 @@
   }
 }
 
-.status-action,
-.status-dismiss {
+.status-action {
   display: flex;
   height: 28px;
   flex: none;
@@ -183,51 +186,42 @@
   font-size: 13px;
   font-weight: 600;
 }
-.status-dismiss {
-  width: 28px;
-  color: var(--secondary-ink);
-}
-.status-dismiss > svg {
-  width: 14px;
-  height: 14px;
-}
-.status-action:disabled,
-.status-dismiss:disabled {
+.status-action:disabled {
   cursor: default;
   opacity: 0.45;
 }
 
 @media (hover: hover) {
   .status-chip:hover {
-    background-color: color-mix(in srgb, var(--ink) 10%, var(--pane));
+    background-color: var(--status-fill);
     color: var(--ink);
   }
   .status-words:hover {
     background-color: color-mix(in srgb, var(--ink) 4%, transparent);
   }
-  .status-action:hover:not(:disabled),
-  .status-dismiss:hover:not(:disabled) {
+  .status-action:hover:not(:disabled) {
     background-color: color-mix(in srgb, var(--ink) 9%, transparent);
     color: var(--ink);
   }
 }
 
 .status-chip[data-state='open'] {
-  background-color: color-mix(in srgb, var(--ink) 13%, var(--pane));
+  background-color: color-mix(in srgb, var(--ink) 11%, var(--pane));
   color: var(--ink);
 }
 
 .status-chip:active,
-.status-action:active:not(:disabled),
-.status-dismiss:active:not(:disabled) {
+.status-action:active:not(:disabled) {
   scale: 0.97;
 }
 
-.status-chip:focus-visible,
-.status-words:focus-visible,
-.status-action:focus-visible,
-.status-dismiss:focus-visible {
+.status-chip:focus-visible {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 50%, transparent);
+}
+/* Inside the card, which clips. */
+.status-words:focus-visible,
+.status-action:focus-visible {
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--ring) 70%, transparent);
 }
 
 .status-chip > svg[data-tone='attention'],
@@ -256,25 +250,17 @@
 
 /* 44 px to a finger, though they look smaller. */
 @media (pointer: coarse), (max-width: 500px) {
-  .status-action,
-  .status-dismiss {
+  .status-action {
     height: 36px;
   }
-  .status-dismiss {
-    width: 36px;
-  }
   .status-chip::after,
-  .status-action::after,
-  .status-dismiss::after {
+  .status-action::after {
     position: absolute;
     inset: -8px 0;
     content: '';
   }
   .status-action::after {
     inset-block: -4px;
-  }
-  .status-dismiss::after {
-    inset: -4px -5px -4px -3px;
   }
   .status-chip {
     min-width: 44px;
@@ -362,13 +348,11 @@
   .status-chip,
   .status-words,
   .status-chevron,
-  .status-action,
-  .status-dismiss {
+  .status-action {
     transition: none;
   }
   .status-chip:active,
-  .status-action:active:not(:disabled),
-  .status-dismiss:active:not(:disabled) {
+  .status-action:active:not(:disabled) {
     scale: 1;
   }
 }

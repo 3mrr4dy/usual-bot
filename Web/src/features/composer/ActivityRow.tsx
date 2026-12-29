@@ -1,9 +1,10 @@
 /**
- * What stands between a conversation and its message box: nothing at rest, and otherwise a strip
- * for each thing under way, held or gone wrong, with what it's about and the one thing to do. The
- * queue shows its messages in its own. A strip opens its panel over the chat. When they'd take the
- * conversation's room, the queue closes to a line and the least pressing become one row of chips
- * (`activityFit.ts`), each still a press from its panel.
+ * What stands between a conversation and its message box: nothing at rest, and otherwise one card
+ * with a line for each thing under way, held or gone wrong, with what it's about and the one thing
+ * to do. The queue shows its messages in its own. What only tells you something (`passive`) is a
+ * quiet chip in one row over the card. A line or chip opens its panel over the chat. When the lines
+ * would take the conversation's room, the queue closes to one and the least pressing join the chips
+ * (`activityFit.ts`).
  */
 import { ChevronLeft, ChevronRight, ChevronUp, LoaderCircle } from 'lucide-react'
 import { type ComponentProps, type FocusEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -24,6 +25,10 @@ const moreWidth = 44
 const leaveMs = 120
 /** How much of the chat's height the strips may take. */
 const share = 0.3
+/** Asks nothing of you and does no work: always a chip. A limit that's used up has a `line`, and keeps it. */
+const passive = new Set(['branches', 'planLimit', 'allowed'])
+const isPassive = ({ kind, chip }: ComposerBar) => !chip.line && passive.has(kind)
+
 /** `selected` for the "+N" chip. */
 const more = '+'
 
@@ -42,9 +47,11 @@ export function ActivityRow({ bars, phone, place }: { bars: readonly ComposerBar
     setSelected(null)
   } else if (selected && selected !== more && !items.some((item) => item.key === selected && !item.leaving)) setSelected(null)
 
-  const plan = usePlan(stack, items)
-  const strips = stackedBars(items.slice(0, plan.shown))
-  const chips = items.slice(plan.shown)
+  const active = items.filter((item) => !isPassive(item))
+  const notes = items.filter(isPassive)
+  const plan = usePlan(stack, active, notes.length > 0)
+  const strips = stackedBars(active.slice(0, plan.shown))
+  const chips = [...active.slice(plan.shown), ...notes]
   useSpokenLine(items.find((item) => item.chip.line && !item.leaving))
 
   /** What you were on went: the next one takes the keyboard, or the box where that opens no on-screen keyboard. */
@@ -64,34 +71,36 @@ export function ActivityRow({ bars, phone, place }: { bars: readonly ComposerBar
   return (
     <div ref={stack} data-activity-row="" role="group" aria-label="Chat activity" className="status-stack" onFocus={onFocus} onBlur={onBlur}>
       {chips.length > 0 && <Chips chips={chips} phone={phone} mark={mark} surface={surface} moreOpen={selected === more} onMore={change(more)} onLost={refocus} />}
-      {strips.map((item) => {
-        const strip = stripOf(item.chip)
-        if (strip.list && plan.expanded) {
-          // The list goes at once when its last message does.
-          return item.leaving ? null : (
-            <div key={item.key} className="status-strip status-list" {...mark(item)}>
-              <ActivityPlace value="strip">{item.node}</ActivityPlace>
-            </div>
-          )
-        }
-        const whole = strip.sentence !== undefined && items.length === 1 && !phone
-        return (
-          <div key={item.key} className="status-strip" data-hugs={(strip.hugs && !whole) || undefined} {...mark(item)}>
-            <ActivitySurface
-              {...surface(item)}
-              trigger={
-                <button type="button" className="status-words" aria-label={item.chip.title} title={item.chip.title} aria-description="Shows the details">
-                  <StripWords chip={item.chip} strip={whole ? { ...strip, lead: strip.sentence!, details: undefined } : strip} />
-                </button>
-              }
-            >
-              <Panel item={item} />
-            </ActivitySurface>
-            {strip.action && <StripAction action={strip.action} />}
-            {strip.dismisses && <ActivityPlace value="strip">{item.node}</ActivityPlace>}
-          </div>
-        )
-      })}
+      {strips.length > 0 && (
+        <div className="status-card">
+          {strips.map((item) => {
+            const strip = stripOf(item.chip)
+            if (strip.list && plan.expanded) {
+              // The list goes at once when its last message does.
+              return item.leaving ? null : (
+                <div key={item.key} className="status-strip status-list" {...mark(item)}>
+                  <ActivityPlace value="strip">{item.node}</ActivityPlace>
+                </div>
+              )
+            }
+            return (
+              <div key={item.key} className="status-strip" {...mark(item)}>
+                <ActivitySurface
+                  {...surface(item)}
+                  trigger={
+                    <button type="button" className="status-words" aria-label={item.chip.title} title={item.chip.title} aria-description="Shows the details">
+                      <StripWords chip={item.chip} strip={strip} />
+                    </button>
+                  }
+                >
+                  <Panel item={item} />
+                </ActivitySurface>
+                {strip.action && <StripAction action={strip.action} />}
+              </div>
+            )
+          })}
+        </div>
+      )}
     </div>
   )
 }
@@ -124,7 +133,7 @@ function StripWords({ chip, strip }: { chip: Chip; strip: ChipStrip }) {
         </span>
       )}
       {strip.meta && <span className="status-meta">{strip.meta}</span>}
-      {!strip.hugs && <ChevronUp aria-hidden="true" className={cn('status-chevron', !strip.meta && 'ms-auto')} />}
+      <ChevronUp aria-hidden="true" className={cn('status-chevron', !strip.meta && 'ms-auto')} />
     </>
   )
 }
@@ -299,10 +308,10 @@ function usePresence(items: ComposerBar[]): { items: Shown[]; arrived: ReadonlyS
   return { items: shown, arrived: current.arrived }
 }
 
-/** What gets a strip in the room the chat has now, a keyboard or a drawer included. */
-function usePlan(stack: RefObject<HTMLDivElement | null>, items: readonly Shown[]): StackPlan {
+/** What gets a line in the room the chat has now, a keyboard or a drawer included. `row`: there are chips whatever it gives. */
+function usePlan(stack: RefObject<HTMLDivElement | null>, items: readonly Shown[], row: boolean): StackPlan {
   const [size, setSize] = useState({ room: 0, strip: 38 })
-  const present = items.length > 0
+  const present = row || items.length > 0
   useLayoutEffect(() => {
     const element = stack.current
     // The whole chat, whose height doesn't follow the strips'.
@@ -319,7 +328,7 @@ function usePlan(stack: RefObject<HTMLDivElement | null>, items: readonly Shown[
   }, [stack, present])
   const { room, strip } = size
   const open = (list: NonNullable<ChipStrip['list']>) => 10 + list.headings * 28 + Math.min(list.rows, 3) * (strip - 2) + list.files * 12
-  return planStack({ room, strip, chips: chipsHeight, gap, items: items.map(({ chip }) => ({ open: chip.strip?.list && open(chip.strip.list) })) })
+  return planStack({ room, strip, chips: chipsHeight, gap, row, items: items.map(({ chip }) => ({ open: chip.strip?.list && open(chip.strip.list) })) })
 }
 
 /** Which chips keep their words and which show at all, measured before anything is painted. The ones that stay glide to their new places. */

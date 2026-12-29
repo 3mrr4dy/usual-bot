@@ -18,6 +18,7 @@ import { ChatDropZone } from '@/features/composer/ChatDropZone'
 import { type ComposerBar, ComposerFloor, composerFrameRoom } from '@/features/composer/ComposerBars'
 import { composerShown, type ComposerState, useComposerState } from '@/features/composer/composerState'
 import { ConnectionNotice, useConnectionNoticed } from '@/features/composer/ConnectionNotice'
+import { SideQuestionButton } from '@/features/thread/SideCards'
 import { MessageBox } from '@/features/composer/MessageBox'
 import { QueuedMessages } from '@/features/composer/QueuedMessages'
 import { RewindConfirmation } from '@/features/composer/RewindConfirmation'
@@ -32,7 +33,6 @@ import { useShell } from '@/features/shell/ShellContext'
 import { useShortcut } from '@/features/shell/useShortcuts'
 import { PlanLimitNotice, usePlanLimitCrossed, usePlanLimitShown } from '@/features/usage/PlanLimits'
 import { cn } from '@/lib/utils'
-import { pausesOf } from '@/model/bots/pauses'
 import type { ChatThread } from '@/model/chat/ChatThread'
 import { isPasted } from '@/model/chat/pastedText'
 import { needsConfirmation } from '@/model/chat/threadEdit'
@@ -40,7 +40,6 @@ import type { TranscriptItem } from '@/model/chat/transcriptItem'
 import type { Contact } from '@/model/contact'
 import type { DraftEntry, DraftQuote } from '@/model/drafts'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
-import { useModel } from '@/model/observable'
 import { useDraft, useGateway, useThread } from '@/model/react'
 import { roomIdOf } from '@/model/rooms/room'
 import { chatWarningText } from '@/model/usage/planLimit'
@@ -164,7 +163,6 @@ function ChatBox({ gateway, thread, draft, contact }: { gateway: GatewayModel; t
   // Everything between the conversation and the box is a short stack of strips (`ActivityRow`).
   const location = useLocation()
   const navigation = useShellNavigation()
-  useModel(pausesOf(gateway))
   const accessoryProps = { gateway, contact, thread }
   const bars: ComposerBar[] = []
   const add = (key: string, kind: string, node: ReactNode) => {
@@ -208,6 +206,7 @@ function ChatBox({ gateway, thread, draft, contact }: { gateway: GatewayModel; t
       )}
       <MessageBox
         conversation={contact.id}
+        sideQuestions={thread.sideQuestions.length ? (size, focus) => <SideQuestionButton key={contact.id} thread={thread} size={size} focus={focus} /> : undefined}
         gatewayId={gateway.id}
         text={editing ? composer.editText : draft.text}
         onText={(text) => (editing ? composer.setEditText(text) : draft.setText(text))}

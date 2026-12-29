@@ -12,12 +12,10 @@ const ranks: Record<string, number> = {
   stopFailed: 1,
   connection: 2,
   queue: 3,
-  sideQuestionAnswered: 5,
   goal: 6,
   backgroundTasks: 7,
   processes: 8,
   branches: 9,
-  sideQuestions: 10,
   planLimit: 11,
   allowed: 12
 }
@@ -39,7 +37,7 @@ export function orderedBars<Bar extends { kind: string; chip: Pick<Chip, 'line'>
 }
 
 /** From the top down: what went wrong and the notices, then work under way, and the queue beside the box its messages came from. */
-const heights = ['computerAsk', 'stopFailed', 'connection', 'planLimit', 'allowed', 'sideQuestionAnswered', 'goal', 'backgroundTasks', 'processes', 'branches', 'sideQuestions']
+const heights = ['computerAsk', 'stopFailed', 'connection', 'planLimit', 'allowed', 'goal', 'backgroundTasks', 'processes', 'branches']
 
 /** The strips as they stand, whichever of them press most. */
 export function stackedBars<Bar extends { kind: string }>(bars: readonly Bar[]): Bar[] {

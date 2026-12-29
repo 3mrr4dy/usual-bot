@@ -15,7 +15,6 @@ import {
   ListEnd,
   LoaderCircle,
   type LucideIcon,
-  MessageCircle,
   Monitor,
   OctagonX,
   ShieldCheck,
@@ -66,16 +65,10 @@ export interface ChipStrip {
   omits?: string
   /** Whole texts, each in its own language's direction. */
   details?: readonly string[]
-  /** A whole sentence in place of both, when nothing shares the stack and there's width for it. */
-  sentence?: string
   meta?: string
   action?: ChipAction
   /** Work that's really running now. */
   working?: boolean
-  /** Only as wide as its words. */
-  hugs?: boolean
-  /** Its panel's button, as a ✕ here, puts it away. */
-  dismisses?: boolean
   /** A list the strip shows whole when there's room. */
   list?: { headings: number; rows: number; files: number }
 }
@@ -157,27 +150,9 @@ export function activityChip(kind: string, { contact, thread }: ComposerAccessor
       const count = thread.branches.length
       return { icon: GitBranch, label: count === 1 ? 'Branch' : 'Branches', count, title: plural(count, 'branch', 'branches'), strip: { lead: plural(count, 'branch', 'branches'), details: thread.branches.flatMap((item) => item.branch ?? []) } }
     }
-    case 'sideQuestions':
-    case 'sideQuestionAnswered': {
-      const count = thread.sideQuestions.length
-      const failed = thread.sideQuestions.some((question) => question.answer.kind === 'failed')
-      const answered = kind === 'sideQuestionAnswered'
-      return {
-        icon: failed ? TriangleAlert : MessageCircle,
-        label: failed ? 'Not answered' : answered ? 'Answered' : 'Side question',
-        count: count > 1 ? count : undefined,
-        title: `${plural(count, 'side question')}, ${failed ? 'not answered' : answered ? 'answered' : 'waiting for an answer'}`,
-        tone: failed ? 'bad' : answered ? 'good' : 'plain',
-        strip: {
-          lead: failed ? 'Not answered' : answered ? 'Answered' : plural(count, 'side question'),
-          details: thread.sideQuestions.map((item) => item.question),
-          working: !failed && !answered && thread.isAttached
-        }
-      }
-    }
     case 'allowed': {
       const count = thread.allowedInChat.length
-      return { icon: ShieldCheck, label: 'Allowed', count, title: `${plural(count, 'command')} allowed in this chat`, strip: { lead: `${plural(count, 'command')} allowed`, hugs: true } }
+      return { icon: ShieldCheck, label: 'Allowed', count, title: `${plural(count, 'command')} allowed in this chat`, strip: { lead: `${plural(count, 'command')} allowed` } }
     }
     default:
       return null
@@ -205,7 +180,7 @@ export function planLimitChip(warning: PlanLimitWarning, text: string): Chip {
   }
   // Rounded as the sentence rounds it.
   const used = `${Math.min(99, Math.floor(warning.limit.usedPercent))}%`
-  return { icon: TriangleAlert, label: 'Plan limit', count: used, tone: 'attention', title: text, strip: { lead: warning.provider, details: [`${used} used`], sentence: text, hugs: true, dismisses: true } }
+  return { icon: TriangleAlert, label: 'Plan limit', count: used, tone: 'attention', title: text, strip: { lead: warning.provider, details: [`${used} used`] } }
 }
 
 /** A queued message in a line: its words, or its files' names. A widget's are for the Bot. */

@@ -6,6 +6,9 @@
  */
 import { CircleCheck, CirclePause, CircleStop, Hourglass, Layers, LoaderCircle, type LucideIcon, MessageCircleQuestion, Play, Square, Target, Trash2, WifiOff, X } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { discButton } from '@/features/composer/boxButton'
 import { CopyButton } from '@/components/CopyButton'
 import { IconButton } from '@/components/IconButton'
 import { Button } from '@/components/ui/button'
@@ -28,10 +31,51 @@ const words = 'min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] text-start s
 
 // MARK: - Side questions
 
-const sideNote: Record<SideQuestion['answer']['kind'], string> = {
-  waiting: 'Thinking. The chat carries on.',
-  answered: 'Answered. Kept out of the conversation.',
-  failed: 'Couldn’t be answered'
+// Keep read indicators local to this in-memory conversation, even across a chat switch.
+const readAnswers = new WeakMap<ChatThread, Set<string>>()
+
+// A separate answer is available where the question was sent. It never pushes the transcript up.
+export function SideQuestionButton({ thread, size, focus }: { thread: ChatThread; size: number; focus: () => void }) {
+  const questions = thread.sideQuestions
+  const [seen, setSeen] = useState(() => readAnswers.get(thread) ?? new Set<string>())
+  const [open, setOpen] = useState(false)
+  const pending = questions.filter(q => q.answer.kind === 'waiting').length
+  const failed = questions.some(q => q.answer.kind === 'failed')
+  const finished = questions.filter(q => q.answer.kind !== 'waiting')
+  const fresh = !open && finished.some(q => !seen.has(q.id))
+  const toggle = (next: boolean) => {
+    if (!next) {
+      const read = new Set(finished.map(q => q.id))
+      readAnswers.set(thread, read)
+      setSeen(read)
+    }
+    setOpen(next)
+  }
+  const label = questions.length === 1 ? 'Side question' : 'Side questions (' + questions.length + ')'
+  const state = failed ? 'An answer failed' : pending ? 'Waiting for a reply' : fresh ? 'New answer' : 'View answers'
+  return (
+    <Popover open={open} onOpenChange={toggle}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>
+            <button type="button" aria-label={label} aria-description={state} data-side-questions=""
+              className={cn(discButton, 'aria-expanded:text-ink')} style={{ width: size, height: size }}>
+              {pending ? <LoaderCircle aria-hidden="true" className="size-[15px] animate-spin motion-reduce:animate-none" />
+                : <MessageCircleQuestion aria-hidden="true" className="size-[16px]" />}
+              {fresh && <span aria-hidden="true" className={cn('absolute end-0 top-0 size-2 rounded-full ring-2 ring-bubble', failed ? 'bg-danger' : 'bg-online')} />}
+            </button>
+          </PopoverTrigger>
+        </TooltipTrigger>
+        <TooltipContent side="top">{label} · {state}</TooltipContent>
+      </Tooltip>
+      <PopoverContent side="top" align="end" sideOffset={12} aria-label="Side questions" className="w-[23rem] overflow-hidden rounded-[20px] p-0">
+        <SideQuestions questions={questions.toReversed()} onDismiss={id => {
+          thread.dismissSideQuestion(id)
+          if (questions.length === 1) focus()
+        }} />
+      </PopoverContent>
+    </Popover>
+  )
 }
 
 /** A side question and its answer: the Bot keeps working and the answer stays out of the conversation. ✕ dismisses it. */
@@ -39,15 +83,10 @@ export function SideQuestionCard({ question, onDismiss }: { question: SideQuesti
   const { answer } = question
   return (
     <section aria-label={`Side question: ${question.question}`} className="flex flex-col px-4 pb-4">
-      {/* Stays while a long answer scrolls under it, on the popover's own colour. */}
-      <div className="sticky top-0 z-10 -mx-4 bg-floating px-4 pt-4 pb-3">
-        <PanelHeading icon={answer.kind === 'waiting' ? LoaderCircle : MessageCircleQuestion} spins={answer.kind === 'waiting'} tone={answer.kind === 'failed' ? 'bad' : 'plain'} title="Side question" note={sideNote[answer.kind]}>
-          <IconButton label="Dismiss the side question" icon={X} look="plain" size={32} className="-mr-1.5 self-start" onClick={onDismiss} />
-        </PanelHeading>
+      <div className="flex items-start gap-3 pt-3.5">
+        <p dir="auto" className={cn('min-w-0 flex-1 py-1.5 text-[14px] leading-5 font-medium', words)}>{question.question}</p>
+        <IconButton label="Dismiss the side question" icon={X} look="plain" size={28} className="-me-1 shrink-0" onClick={onDismiss} />
       </div>
-      <p dir="auto" className={cn('rounded-xl bg-ink/[0.05] px-3 py-2 text-[13px] leading-5 text-secondary-ink', words)}>
-        {question.question}
-      </p>
       {answer.kind === 'waiting' && (
         <div aria-hidden="true" className="flex animate-pulse flex-col gap-2 pt-4 pb-1 motion-reduce:animate-none">
           <span className="h-2.5 w-11/12 rounded-full bg-ink/10" />
@@ -77,7 +116,7 @@ export function SideQuestionCard({ question, onDismiss }: { question: SideQuesti
 function SideQuestions({ questions, onDismiss }: { questions: readonly SideQuestion[]; onDismiss: (id: string) => void }) {
   const list = useRef<HTMLDivElement>(null)
   return (
-    <div ref={list} role="group" aria-label="Side questions" tabIndex={0} className={cn(panel, 'block max-h-[min(60dvh,520px)] divide-y divide-ink/10', scroller)}>
+    <div ref={list} role="group" aria-label="Side questions" tabIndex={0} className={cn(panel, 'block max-h-[min(60dvh,520px,var(--radix-popover-content-available-height))] divide-y divide-ink/10', scroller)}>
       {questions.map((question) => (
         <SideQuestionCard
           key={question.id}
@@ -297,7 +336,7 @@ function GoalButtons({ thread, phase }: { thread: ChatThread; phase: GoalPhase }
   )
 }
 
-// Above the chat's message box, in Composer.swift's order: the goal, then background tasks, then side questions.
+// Above the chat's message box, in Composer.swift's order: the goal, then background tasks.
 registerAboveComposer({
   id: 'goal',
   order: 20,
@@ -313,12 +352,4 @@ registerAboveComposer({
   order: 30,
   shows: ({ thread }) => thread.backgroundTasks.length > 0,
   render: ({ thread }) => (thread.backgroundTasks.length > 0 ? <BackgroundTasksBar tasks={thread.backgroundTasks} /> : null)
-})
-registerAboveComposer({
-  id: 'sideQuestions',
-  order: 40,
-  shows: ({ thread }) => thread.sideQuestions.length > 0,
-  // An answer waiting to be read comes before the work under way.
-  kind: ({ thread }) => (thread.sideQuestions.some((question) => question.answer.kind !== 'waiting') ? 'sideQuestionAnswered' : 'sideQuestions'),
-  render: ({ thread }) => <SideQuestions questions={thread.sideQuestions} onDismiss={(id) => thread.dismissSideQuestion(id)} />
 })

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** What stands above the message box: a strip for each thing, with its own action, and chips for what has none. */
+/** What stands above the message box: a line for each thing under way, with its own action, and chips for what only tells you something. */
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -59,11 +59,12 @@ describe('the strips above the message box', () => {
   const button = (name: string) => [...document.querySelectorAll('button')].find((item) => (item.getAttribute('aria-label') ?? item.textContent) === name)
   const dialog = () => document.querySelector('[role=dialog]')
 
-  it('gives each thing its strip and action, and opens only one panel at a time', () => {
+  it('makes a notice a chip and work a line, and opens only one panel at a time', () => {
     const text = chatWarningText(warningAt(91.6), 'Tutor')
     Object.assign(thread, { backgroundTasks: [{ id: 'a', task: 'Review' }] })
     show(limitBar(warningAt(91.6)), { ...bar('backgroundTasks'), node: 'Task panel' })
-    expect(button(text)!.textContent).toBe('Anthropic91% used')
+    expect(button(text)!.textContent).toBe('Plan limit91%')
+    expect(strip('planLimit')).toBeNull()
     expect(strip('paused')).toBeNull()
     expect(composerAccessories().some(item => item.id === 'paused')).toBe(false)
     expect(dialog()).toBeNull()
@@ -74,12 +75,12 @@ describe('the strips above the message box', () => {
     expect(document.querySelectorAll('[role=dialog][data-state=open]')).toHaveLength(1)
   })
 
-  it('hides a limit warning from its strip, and a used-up one never', () => {
+  it('hides a limit warning from its panel, and a used-up one never', () => {
     const Limit = ({ warning }: { warning: PlanLimitWarning }) => <ActivityRow bars={usePlanLimitShown(warning) ? [limitBar(warning)] : []} phone={false} place="/" />
     const warning = warningAt(96)
     act(() => root.render(<Limit warning={warning} />))
-    // Alone, it has the width for its whole sentence.
-    expect(host.textContent).toBe(chatWarningText(warning, 'Tutor'))
+    expect(host.textContent).toBe('Plan limit96%')
+    act(() => button(chatWarningText(warning, 'Tutor'))!.click())
     act(() => button('Hide this warning')!.click())
     expect(host.querySelector('[data-status]:not([data-leaving])')).toBeNull()
 
@@ -139,8 +140,9 @@ describe('the strips above the message box', () => {
   })
 
   it('leaves the least pressing as chips once there are more than it can stack', () => {
-    const limit = limitBar(warningAt(92))
-    show(limit, ...['a', 'b', 'c', 'd', 'e'].map((key) => ({ ...limit, key })))
+    Object.assign(thread, { backgroundTasks: [{ id: 'a', task: 'Review' }] })
+    const tasks = { ...bar('backgroundTasks'), node: 'Task panel' }
+    show(tasks, ...['a', 'b', 'c', 'd', 'e'].map((key) => ({ ...tasks, key })))
     expect(host.querySelectorAll('.status-strip')).toHaveLength(4)
     expect(host.querySelectorAll('.status-chip[data-status]')).toHaveLength(2)
   })

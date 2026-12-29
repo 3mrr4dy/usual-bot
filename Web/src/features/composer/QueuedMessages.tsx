@@ -75,7 +75,7 @@ export function QueuedMessages({ thread }: { thread: ChatThread }) {
       : { key: 'waiting', title: 'Queued', detail: 'Your gateway sends each when the reply before it ends.', messages: waiting, resumes: false }
   ].filter((group) => group.messages.length > 0)
   return (
-    <section ref={section} tabIndex={-1} aria-label="Queued messages" className={cn('flex min-w-0 flex-col text-ink outline-none', inStrip ? 'pt-1 pb-1.5' : 'py-1.5')} {...keepFocus}>
+    <section ref={section} tabIndex={-1} aria-label="Queued messages" className={cn('flex min-w-0 flex-col text-ink outline-none', inStrip ? 'py-1' : 'py-1.5')} {...keepFocus}>
       {groups.map((group, index) => (
         <div key={group.key} className={cn('flex min-w-0 flex-col', index > 0 && (inStrip ? 'mt-1' : 'mt-1.5 border-t border-border pt-1.5'))}>
           <div className={cn('flex items-center gap-3 px-4', inStrip ? 'min-h-7 pe-2' : 'py-2')}>
@@ -186,7 +186,7 @@ function Row({ thread, message }: { thread: ChatThread; message: QueuedMessage }
           </span>
         )}
         {sending && <LoaderCircle className="size-3.5 shrink-0 animate-spin text-secondary-ink motion-reduce:animate-none" role="img" aria-label="On its way to your gateway" />}
-        <span className="flex shrink-0 items-center">
+        <span className="flex shrink-0 items-center transition-opacity duration-100 pointer-fine:opacity-70 group-focus-within/row:opacity-100 group-hover/row:opacity-100 motion-reduce:transition-none">
           {!message.isFromWidget && (
             <>
               {button('edit', Pencil, 'Edit', () => {

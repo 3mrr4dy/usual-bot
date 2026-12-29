@@ -1,5 +1,5 @@
 /** The parts a panel opened from the row above the message box is made of (`ActivityRow`): its heading, its words and its buttons, padding included. */
-import { LoaderCircle, type LucideIcon, X } from 'lucide-react'
+import { LoaderCircle, type LucideIcon } from 'lucide-react'
 import { createContext, type ReactNode, useContext } from 'react'
 import { Button } from '@/components/ui/button'
 import type { ChipAction, ChipTone } from '@/features/composer/activityChips'
@@ -26,8 +26,8 @@ const toneLook: Record<ChipTone, string> = {
 export function PanelHeading({ icon: Icon, spins = false, tone = 'plain', title, note, children }: { icon: LucideIcon; spins?: boolean; tone?: ChipTone; title: string; note: ReactNode; children?: ReactNode }) {
   return (
     <div className="flex items-center gap-3">
-      <span aria-hidden="true" className={cn('flex size-9 shrink-0 items-center justify-center rounded-full', toneLook[tone])}>
-        <Icon className={cn('size-[17px]', spins && 'animate-spin motion-reduce:animate-none')} strokeWidth={1.9} />
+      <span aria-hidden="true" className={cn('flex size-8 shrink-0 items-center justify-center rounded-full', toneLook[tone])}>
+        <Icon className={cn('size-4', spins && 'animate-spin motion-reduce:animate-none')} strokeWidth={1.9} />
       </span>
       <div className="min-w-0 flex-1">
         <h3 className="text-[14px] leading-5 font-semibold [overflow-wrap:anywhere]">{title}</h3>
@@ -42,15 +42,6 @@ export function PanelHeading({ icon: Icon, spins = false, tone = 'plain', title,
 
 /** A notice in full: what happened, what comes next, and the one thing to do about it. */
 export function NoticePanel({ icon, spins, tone, title, note, problem, action, children }: { icon: LucideIcon; spins?: boolean; tone?: ChipTone; title: string; note: ReactNode; problem?: string | null; action?: ChipAction; children?: ReactNode }) {
-  // A strip has the words, so what's left of a notice you can put away is its ✕.
-  if (useContext(ActivityPlace) === 'strip') {
-    if (!action) return null
-    return (
-      <button type="button" className="status-dismiss" aria-label={action.spoken ?? action.label} title={action.label} disabled={action.disabled || action.busy} onClick={action.run}>
-        <X aria-hidden="true" />
-      </button>
-    )
-  }
   return (
     <section aria-label={title} className="flex flex-col gap-3 p-4 text-start text-ink">
       <PanelHeading icon={icon} spins={spins} tone={tone} title={title} note={note} />
