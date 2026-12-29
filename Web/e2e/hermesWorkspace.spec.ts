@@ -74,9 +74,9 @@ test('saves independent motion, streaming and reading width choices across reloa
   await expect(page.locator('html')).toHaveAttribute('data-reduced-motion', '')
 })
 
-test('on a narrow phone Connections and Plugins have no horizontal overflow', async ({ page }) => {
+test('on a narrow phone Connections, Bots, Skills and Plugins have no horizontal overflow', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 })
-  for (const path of ['connections?view=accounts', 'bots?section=skills', 'plugins']) {
+  for (const path of ['connections?view=accounts', 'bots', 'bots?section=apps', 'skills', 'plugins']) {
     await page.goto('/settings/' + path)
     await expect(page.getByRole('combobox', { name: 'Bot', exact: true })).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)

@@ -22,6 +22,7 @@ export const settingsEntries: SettingsEntry[] = [
   { title: 'Reduce motion', page: 'general', section: 'Appearance', words: 'animation accessibility تقليل الحركة' },
   { title: 'Wider reading column', page: 'general', section: 'Sessions', words: 'width layout عرض الجلسات', wideOnly: true },
   { title: 'Show replies instantly', page: 'general', section: 'Sessions', words: 'stream typing live smooth text بث الرد' },
+  { title: 'Sync session names, pins and archive', page: 'general', section: 'Sessions', words: 'browsers devices مزامنة أسماء الجلسات تثبيت أرشيف' },
   { title: 'Bot replies, routine results and links', page: 'general', section: 'Chat', words: 'stream preview chat محادثة روابط' },
   { title: 'Send messages with', page: 'general', section: 'Chat', words: 'return enter key keyboard إرسال', wideOnly: true },
   { title: 'Push to Talk', page: 'general', section: 'Push to Talk', words: 'microphone key voice تحدث', wideOnly: true },
@@ -40,8 +41,8 @@ export const settingsEntries: SettingsEntry[] = [
   { title: 'Connected accounts', page: 'connections', search: '?view=accounts', words: 'connectors connections integrations oauth sign in gmail slack nous portal موصلات حسابات ربط اتصالات' },
   { title: 'Hermes plugins', page: 'plugins', words: 'extensions enable disable installed إضافات ملحقات تفعيل' },
   { title: 'Apps for a Bot', page: 'bots', search: '?section=apps', words: 'mcp connector add catalog server موصل تطبيق' },
-  { title: 'Skills', page: 'bots', search: '?section=skills', words: 'capabilities abilities مهارات قدرات' },
-  { title: 'Bot profile, model and memory', page: 'bots', search: '?section=more', words: 'instructions thinking context edit routines vault allowed machine تعليمات ذاكرة ملف' },
+  { title: 'Skills', page: 'skills', words: 'capabilities abilities hub install add enable disable مهارات قدرات إضافة تفعيل' },
+  { title: 'Bot profile, model and memory', page: 'bots', words: 'instructions thinking context edit routines vault allowed machine تعليمات ذاكرة ملف' },
   { title: 'Usage', page: 'usage', words: 'tokens cost limits plan استخدام تكلفة' },
   { title: 'Usual Bot plugin', page: 'plugins', words: 'install update إضافة تثبيت تحديث' },
   { title: 'Bot’s Browser and Computer', page: 'plugins', words: 'browse screen desktop متصفح حاسوب' }

@@ -18,7 +18,12 @@ export class SkillList extends Observable {
   /** The demo switches without a gateway. */
   isDemo = false
 
+  /** Skills whose switch is on its way to the gateway, by name. */
+  saving = new Set<string>()
+
   private refreshing = false
+  /** Goes up with each switch: a list read before one would put it back. */
+  private revision = 0
 
   constructor(
     profile: string,
@@ -33,8 +38,10 @@ export class SkillList extends Observable {
     const http = this.http()
     if (this.isDemo || this.refreshing || !http) return
     this.refreshing = true
+    const revision = this.revision
     try {
       const loaded = parseSkills(await http<unknown>(profilePath('/api/skills', this.profile))).sort(skillOrder)
+      if (revision !== this.revision && this.phase === 'ready') return
       // Each page reloads as it opens: an unchanged list mustn't redraw every row.
       if (JSON.stringify(loaded) !== JSON.stringify(this.skills)) this.skills = loaded
       this.phase = 'ready'
@@ -52,19 +59,25 @@ export class SkillList extends Observable {
 
   /** Turns a skill on or off. The switch moves at once and moves back if the gateway refuses. */
   setEnabled(enabled: boolean, skill: Skill) {
-    if (!this.skills.some((item) => item.name === skill.name)) return
+    if (this.saving.has(skill.name) || !this.skills.some((item) => item.name === skill.name)) return
     const http = this.http()
     if (!http && !this.isDemo) return
     this.problem = null
+    this.revision += 1
+    if (http) this.saving.add(skill.name)
     this.replace(skill.name, enabled)
     if (!http) return
     void http(profilePath('/api/skills/toggle', this.profile), { method: 'PUT', body: { name: skill.name, enabled, profile: this.profile } }).catch(
       (error: unknown) => {
         this.replace(skill.name, !enabled)
         this.problem = `Couldn’t turn ${enabled ? 'on' : 'off'} “${skill.name}”: ${describeError(error)}`
-        this.changed()
       }
-    )
+    ).finally(() => {
+      // A list asked for while it was saving may be from before it, too.
+      this.revision += 1
+      this.saving.delete(skill.name)
+      this.changed()
+    })
   }
 
   /** The demo, and tests: a list already showing `skills`. */

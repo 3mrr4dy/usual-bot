@@ -1,23 +1,29 @@
 /**
- * The one row between a conversation and its message box, at every width: nothing at rest, one
- * small chip for work under way (`groupRunning`) and one for each thing else, whose panels float over
- * the chat, and ahead of them one line for what blocks you or went wrong, with its action. What doesn't fit drops its words, then waits behind "+N"
- * (`activityFit.ts`). It's always 34 px, so the box never leaves the screen.
+ * What stands between a conversation and its message box: nothing at rest, and otherwise a strip
+ * for each thing under way, held or gone wrong, with what it's about and the one thing to do. The
+ * queue shows its messages in its own. A strip opens its panel over the chat. When they'd take the
+ * conversation's room, the queue closes to a line and the least pressing become one row of chips
+ * (`activityFit.ts`), each still a press from its panel.
  */
-import { ChevronLeft, ChevronRight, Layers, LoaderCircle } from 'lucide-react'
-import { type ComponentProps, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { ChevronLeft, ChevronRight, ChevronUp, LoaderCircle } from 'lucide-react'
+import { type ComponentProps, type FocusEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { announce } from '@/components/announce'
-import type { Chip } from '@/features/composer/activityChips'
-import { fitRow, type RowFit } from '@/features/composer/activityFit'
+import type { Chip, ChipAction, ChipStrip } from '@/features/composer/activityChips'
+import { fitRow, planStack, type RowFit, type StackPlan } from '@/features/composer/activityFit'
+import { ActivityPlace } from '@/features/composer/ActivityPanel'
 import { ActivitySurface, reducesMotion } from '@/features/composer/ActivitySurface'
-import { type ComposerBar, orderedBars } from '@/features/composer/ComposerBars'
+import { type ComposerBar, orderedBars, stackedBars } from '@/features/composer/ComposerBars'
+import { shownDirection } from '@/features/composer/composerBidi'
 import { cn } from '@/lib/utils'
 import './activityRow.css'
 
 const gap = 6
+const chipsHeight = 34
 /** "+N" at its widest. */
 const moreWidth = 44
 const leaveMs = 120
+/** How much of the chat's height the strips may take. */
+const share = 0.3
 /** `selected` for the "+N" chip. */
 const more = '+'
 
@@ -25,19 +31,10 @@ interface Shown extends ComposerBar {
   leaving?: boolean
 }
 
-/** Work under way takes one chip, however much there is: nothing in it asks anything of you. */
-export function groupRunning(bars: readonly ComposerBar[]): ComposerBar[] {
-  const running = bars.filter((bar) => bar.chip.running)
-  if (running.length < 2) return [...bars]
-  const title = `In progress: ${running.map((bar) => (bar.chip.count === undefined ? bar.chip.label : `${bar.chip.label} ${bar.chip.count}`)).join(', ')}`
-  const group: ComposerBar = { key: 'running', kind: 'running', chip: { icon: Layers, label: 'In progress', count: running.length, title }, node: <ListPanel items={running} /> }
-  return bars.flatMap((bar) => (bar === running[0] ? [group] : bar.chip.running ? [] : [bar]))
-}
-
 /** `place` is the page's address: going somewhere else puts an open panel away. */
 export function ActivityRow({ bars, phone, place }: { bars: readonly ComposerBar[]; phone: boolean; place: string }) {
-  const { items, arrived } = usePresence(groupRunning(orderedBars(bars)))
-  const row = useRef<HTMLDivElement>(null)
+  const { items, arrived } = usePresence(orderedBars(bars))
+  const stack = useRef<HTMLDivElement>(null)
   const [selected, setSelected] = useState<string | null>(null)
   const [from, setFrom] = useState(place)
   if (from !== place) {
@@ -45,39 +42,116 @@ export function ActivityRow({ bars, phone, place }: { bars: readonly ComposerBar
     setSelected(null)
   } else if (selected && selected !== more && !items.some((item) => item.key === selected && !item.leaving)) setSelected(null)
 
-  // One line at a time. The others that have one stay chips, first in the row; one on its way out gives its place up.
-  const line = items.find((item) => item.chip.line && !item.leaving) ?? items.find((item) => item.chip.line)
-  const chips = items.filter((item) => item !== line && !(item.leaving && item.chip.line))
-  const fit = useFit(row, line, chips)
-  const folded = chips.slice(fit.shown)
-  useSpokenLine(line)
+  const plan = usePlan(stack, items)
+  const strips = stackedBars(items.slice(0, plan.shown))
+  const chips = items.slice(plan.shown)
+  useSpokenLine(items.find((item) => item.chip.line && !item.leaving))
+
+  /** What you were on went: the next one takes the keyboard, or the box where that opens no on-screen keyboard. */
+  const refocus = () => {
+    const next = stack.current?.querySelector<HTMLElement>('[data-status]:not([data-leaving], [data-folded]):is(button), [data-status]:not([data-leaving]) button')
+    if (next) next.focus({ preventScroll: true })
+    else if (!phone) home.current?.querySelector('textarea')?.focus({ preventScroll: true })
+  }
+  const { home, onFocus, onBlur } = useKeptFocus(stack, refocus)
 
   if (items.length === 0) return null
 
   const change = (key: string) => (open: boolean) => setSelected((current) => (open ? key : current === key ? null : current))
-  /** The chip or line you were on went: the next one takes the keyboard, or the box where that opens no on-screen keyboard. */
-  const refocus = () => {
-    const next = row.current?.querySelector<HTMLElement>(':scope > :not([data-leaving], [data-folded]):is(button), :scope > :not([data-leaving]) > button')
-    if (next) next.focus({ preventScroll: true })
-    else if (!phone) row.current?.parentElement?.querySelector('textarea')?.focus({ preventScroll: true })
-  }
   const mark = (item: Shown) => ({ 'data-status': item.key, 'data-leaving': item.leaving || undefined, 'data-arrived': (!item.leaving && arrived.has(item.key)) || undefined })
   const surface = (item: Shown) => ({ phone, title: item.chip.title, emptied: item.leaving, open: selected === item.key, onOpenChange: change(item.key), onLost: refocus })
 
   return (
-    <div ref={row} data-activity-row="" role="group" aria-label="Chat activity" className="status-row">
-      {line && (
-        <div key={line.key} className="status-line" {...mark(line)}>
-          <ActivitySurface {...surface(line)} trigger={<button type="button" className="status-words" title={line.chip.title} aria-description="Shows the details"><ChipIcon chip={line.chip} /><span>{line.chip.line?.text}</span></button>}>
-            <Panel item={line} />
-          </ActivitySurface>
-          <LineAction chip={line.chip} onGone={refocus} />
-        </div>
+    <div ref={stack} data-activity-row="" role="group" aria-label="Chat activity" className="status-stack" onFocus={onFocus} onBlur={onBlur}>
+      {chips.length > 0 && <Chips chips={chips} phone={phone} mark={mark} surface={surface} moreOpen={selected === more} onMore={change(more)} onLost={refocus} />}
+      {strips.map((item) => {
+        const strip = stripOf(item.chip)
+        if (strip.list && plan.expanded) {
+          // The list goes at once when its last message does.
+          return item.leaving ? null : (
+            <div key={item.key} className="status-strip status-list" {...mark(item)}>
+              <ActivityPlace value="strip">{item.node}</ActivityPlace>
+            </div>
+          )
+        }
+        const whole = strip.sentence !== undefined && items.length === 1 && !phone
+        return (
+          <div key={item.key} className="status-strip" data-hugs={(strip.hugs && !whole) || undefined} {...mark(item)}>
+            <ActivitySurface
+              {...surface(item)}
+              trigger={
+                <button type="button" className="status-words" aria-label={item.chip.title} title={item.chip.title} aria-description="Shows the details">
+                  <StripWords chip={item.chip} strip={whole ? { ...strip, lead: strip.sentence!, details: undefined } : strip} />
+                </button>
+              }
+            >
+              <Panel item={item} />
+            </ActivitySurface>
+            {strip.action && <StripAction action={strip.action} />}
+            {strip.dismisses && <ActivityPlace value="strip">{item.node}</ActivityPlace>}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+/** What a strip says: its own words, or the line or label it has as a chip. */
+function stripOf(chip: Chip): ChipStrip {
+  return chip.strip ?? { lead: chip.line?.text ?? chip.label, meta: chip.line || chip.count === undefined ? undefined : String(chip.count), action: chip.line?.action }
+}
+
+function StripWords({ chip, strip }: { chip: Chip; strip: ChipStrip }) {
+  const [start, end] = strip.omits ? strip.lead.split(strip.omits) : [strip.lead]
+  const details = strip.details?.filter((detail) => detail.trim() !== '') ?? []
+  return (
+    <>
+      {strip.working ? <LoaderCircle aria-hidden="true" className="status-working" /> : <ChipIcon chip={chip} />}
+      <span className="status-lead">
+        {start}
+        {end !== undefined && <span className="status-omitted">{strip.omits}</span>}
+        {end}
+      </span>
+      {details.length > 0 && (
+        // Shortened at its own end, whichever way it reads; each title keeps its own order.
+        <span className="status-detail" dir={shownDirection(details[0]!)}>
+          {details.map((detail, index) => (
+            <span key={index}>
+              {index > 0 && ' · '}
+              <bdi>{detail}</bdi>
+            </span>
+          ))}
+        </span>
       )}
+      {strip.meta && <span className="status-meta">{strip.meta}</span>}
+      {!strip.hugs && <ChevronUp aria-hidden="true" className={cn('status-chevron', !strip.meta && 'ms-auto')} />}
+    </>
+  )
+}
+
+function StripAction({ action }: { action: ChipAction }) {
+  return (
+    <button type="button" className="status-action" aria-label={action.spoken} disabled={action.disabled || action.busy} onClick={action.run}>
+      {action.busy && <LoaderCircle className="size-3 animate-spin motion-reduce:animate-none" aria-hidden="true" />}
+      {action.label}
+    </button>
+  )
+}
+
+type SurfaceProps = Omit<ComponentProps<typeof ActivitySurface>, 'trigger' | 'children'>
+
+/** What has no strip of its own, in one row; what doesn't fit across waits behind "+N". */
+function Chips({ chips, phone, mark, surface, moreOpen, onMore, onLost }: { chips: readonly Shown[]; phone: boolean; mark: (item: Shown) => object; surface: (item: Shown) => SurfaceProps; moreOpen: boolean; onMore: (open: boolean) => void; onLost: () => void }) {
+  const row = useRef<HTMLDivElement>(null)
+  const fit = useFit(row, chips)
+  const folded = chips.slice(fit.shown)
+  return (
+    <div ref={row} className="status-row">
       {chips.map((item, index) => {
         const isFolded = index >= fit.shown
+        const props = surface(item)
         return (
-          <ActivitySurface key={item.key} {...surface(item)} open={!isFolded && selected === item.key} trigger={<ChipButton chip={item.chip} data-compact={index >= fit.compactFrom || undefined} data-folded={isFolded || undefined} {...mark(item)} />}>
+          <ActivitySurface key={item.key} {...props} open={!isFolded && props.open} trigger={<ChipButton chip={item.chip} data-compact={index >= fit.compactFrom || undefined} data-folded={isFolded || undefined} {...mark(item)} />}>
             <Panel item={item} />
           </ActivitySurface>
         )
@@ -86,9 +160,9 @@ export function ActivityRow({ bars, phone, place }: { bars: readonly ComposerBar
         <ActivitySurface
           phone={phone}
           title="More activity"
-          open={selected === more}
-          onOpenChange={change(more)}
-          onLost={refocus}
+          open={moreOpen}
+          onOpenChange={onMore}
+          onLost={onLost}
           trigger={
             <button type="button" className="status-chip status-more" aria-label={`${folded.length} more`} title={folded.map((item) => item.chip.label).join(', ')}>
               +{folded.length}
@@ -102,7 +176,7 @@ export function ActivityRow({ bars, phone, place }: { bars: readonly ComposerBar
   )
 }
 
-/** Several things behind one chip: each a row that opens its own panel in place, and Back. */
+/** What's behind "+N": each a row that opens its own panel in place, and Back. */
 function ListPanel({ items }: { items: readonly ComposerBar[] }) {
   const [opened, setOpened] = useState<string | null>(null)
   const panel = useRef<HTMLDivElement>(null)
@@ -162,32 +236,31 @@ function ChipButton({ chip, ...props }: { chip: Chip } & ComponentProps<'button'
   )
 }
 
-function LineAction({ chip, onGone }: { chip: Chip; onGone: () => void }) {
-  const button = useRef<HTMLButtonElement>(null)
-  const lost = useRef(onGone)
-  useEffect(() => {
-    lost.current = onGone
-  })
-  // Its line goes once it has worked, and the keyboard's place with it.
+/** When what you were on leaves the stack and nothing took the keyboard, `lost` gives it a place. `home` is what the stack stands in. */
+function useKeptFocus(stack: RefObject<HTMLDivElement | null>, lost: () => void) {
+  const home = useRef<HTMLElement | null>(null)
+  const last = useRef<Element | null>(null)
   useLayoutEffect(() => {
-    const element = button.current
-    return () => {
-      if (element && document.activeElement === element) queueMicrotask(() => lost.current())
+    if (stack.current) home.current = stack.current.parentElement
+    if (!last.current || last.current.isConnected) return
+    last.current = null
+    if (document.activeElement === null || document.activeElement === document.body) lost()
+  })
+  return {
+    home,
+    // Not what's in a panel, which is drawn elsewhere and keeps its own.
+    onFocus: ({ target }: FocusEvent) => {
+      last.current = stack.current?.contains(target) ? target : null
+    },
+    onBlur: () => {
+      last.current = null
     }
-  }, [])
-  const action = chip.line?.action
-  if (!action) return null
-  return (
-    <button ref={button} type="button" className="status-action" aria-label={action.spoken} disabled={action.disabled || action.busy} onClick={action.run}>
-      {action.busy && <LoaderCircle className="size-3 animate-spin motion-reduce:animate-none" aria-hidden="true" />}
-      {action.label}
-    </button>
-  )
+  }
 }
 
 /** Says a new line once, to screen readers; what was there as the chat opened is read with the chat. */
-function useSpokenLine(line: Shown | undefined) {
-  const text = line && !line.leaving ? line.chip.line?.text : undefined
+function useSpokenLine(item: Shown | undefined) {
+  const text = item?.chip.line?.text
   const before = useRef(text)
   useEffect(() => {
     if (text && text !== before.current) announce(text)
@@ -226,12 +299,34 @@ function usePresence(items: ComposerBar[]): { items: Shown[]; arrived: ReadonlyS
   return { items: shown, arrived: current.arrived }
 }
 
+/** What gets a strip in the room the chat has now, a keyboard or a drawer included. */
+function usePlan(stack: RefObject<HTMLDivElement | null>, items: readonly Shown[]): StackPlan {
+  const [size, setSize] = useState({ room: 0, strip: 38 })
+  const present = items.length > 0
+  useLayoutEffect(() => {
+    const element = stack.current
+    // The whole chat, whose height doesn't follow the strips'.
+    const chat = element?.closest<HTMLElement>('main')
+    if (!element || !chat) return
+    const read = () => {
+      const next = { room: chat.clientHeight * share, strip: parseFloat(getComputedStyle(element).getPropertyValue('--strip')) || 38 }
+      setSize((before) => (before.room === next.room && before.strip === next.strip ? before : next))
+    }
+    read()
+    const observer = new ResizeObserver(read)
+    observer.observe(chat)
+    return () => observer.disconnect()
+  }, [stack, present])
+  const { room, strip } = size
+  const open = (list: NonNullable<ChipStrip['list']>) => 10 + list.headings * 28 + Math.min(list.rows, 3) * (strip - 2) + list.files * 12
+  return planStack({ room, strip, chips: chipsHeight, gap, items: items.map(({ chip }) => ({ open: chip.strip?.list && open(chip.strip.list) })) })
+}
+
 /** Which chips keep their words and which show at all, measured before anything is painted. The ones that stay glide to their new places. */
-function useFit(row: React.RefObject<HTMLDivElement | null>, line: Shown | undefined, chips: readonly Shown[]): RowFit {
+function useFit(row: RefObject<HTMLDivElement | null>, chips: readonly Shown[]): RowFit {
   const [fit, setFit] = useState<RowFit>({ compactFrom: chips.length, shown: chips.length })
   const [room, setRoom] = useState(0)
   const places = useRef<{ room: number; at: Map<string, number> } | null>(null)
-  const present = line !== undefined || chips.length > 0
   useLayoutEffect(() => {
     const element = row.current
     if (!element) return
@@ -240,15 +335,13 @@ function useFit(row: React.RefObject<HTMLDivElement | null>, line: Shown | undef
     const observer = new ResizeObserver(read)
     observer.observe(element)
     return () => observer.disconnect()
-  }, [row, present])
+  }, [row])
 
-  const words = [line, ...chips].map((item) => (item ? [item.key, item.chip.label, item.chip.count, item === line ? item.chip.line?.text : ''].join(' ') : '')).join('\n')
+  const words = chips.map(({ key, chip }) => [key, chip.label, chip.count].join(' ')).join('\n')
   useLayoutEffect(() => {
     const element = row.current
     if (!element) return
     element.dataset.measuring = ''
-    const style = getComputedStyle(element)
-    const lineWidth = element.querySelector<HTMLElement>(':scope > .status-line')?.offsetWidth ?? 0
     const widths = [...element.querySelectorAll<HTMLElement>(':scope > .status-chip[data-status]')].map((chip) => {
       const label = chip.querySelector<HTMLElement>('.status-label')
       // To a finger a chip is never narrower than 44 px (`activityRow.css`).
@@ -256,7 +349,7 @@ function useFit(row: React.RefObject<HTMLDivElement | null>, line: Shown | undef
       return { full: chip.offsetWidth, compact: Math.max(least, chip.offsetWidth - (label ? label.offsetWidth + gap : 0)) }
     })
     delete element.dataset.measuring
-    const next = fitRow({ room: room - (parseFloat(style.paddingLeft) || 0) * 2, gap, more: moreWidth, line: lineWidth, chips: widths })
+    const next = fitRow({ room, gap, more: moreWidth, chips: widths })
     // Comes back here once the row is drawn that way.
     if (next.compactFrom !== fit.compactFrom || next.shown !== fit.shown) return setFit(next)
 

@@ -11,6 +11,7 @@ import { ChevronRight, Network, TriangleAlert } from 'lucide-react'
 import { type ReactNode, useCallback, useEffect, useReducer, useState } from 'react'
 import { AgentAvatar } from '@/components/avatar/AgentAvatar'
 import { Button } from '@/components/ui/button'
+import { activeAccounts } from '@/features/apps/ConnectorConnect'
 import { ConnectorsSection } from '@/features/apps/ConnectorsSection'
 import { BotPicker, PartPicker } from '@/features/settings/BotPicker'
 import { botsOf, useSettingsQuery } from '@/features/settings/botSettings'
@@ -318,7 +319,7 @@ function Summary({ row: { apps, accounts }, online }: { row: BotConnections; onl
   if (apps.phase === 'loading') return <>{online ? 'Loading…' : 'Not loaded'}</>
   if (apps.phase === 'failed') return <span className="text-danger">Its apps didn’t load</span>
   const on = apps.servers.filter((server) => server.enabled).length
-  const connected = accounts.connectors.filter((connector) => connector.isConnected).length
+  const connected = activeAccounts(accounts.connectors)
   const parts = [apps.servers.length === 0 ? 'No apps' : `${on} of ${apps.servers.length} ${apps.servers.length === 1 ? 'app' : 'apps'} on`]
   if (accounts.phase === 'ready') parts.push(connected === 1 ? '1 account connected' : `${connected} accounts connected`)
   if (accounts.phase === 'failed') parts.push('accounts didn’t load')

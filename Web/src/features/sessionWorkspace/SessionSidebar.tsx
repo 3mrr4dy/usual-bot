@@ -21,6 +21,15 @@ import type { WorkspaceRow } from '@/model/chat/workspace'
 export type { WorkspaceRow } from '@/model/chat/workspace'
 export { SessionNameForm }
 
+export interface OlderSessions {
+  loading: boolean
+  /** The last try didn't work. */
+  failed: boolean
+  /** Can't run right now: the list is being read, a session is starting or the gateway is out of reach. */
+  disabled: boolean
+  load: () => void
+}
+
 interface SessionSidebarProps {
   /** What starts the top row: the Bots and Sessions switch. */
   lead: ReactNode
@@ -36,6 +45,8 @@ interface SessionSidebarProps {
   /** Why the gateway can't be reached, when it can't. */
   offline: string | null
   creating: boolean
+  /** Sessions older than the ones listed, a page at a time. Absent when these are all of them. */
+  older?: OlderSessions
   onNew: () => void
   onSelect: (id: string) => void
   /** Opens a session in a tab of its own, leaving the open one where it is. */
@@ -129,7 +140,7 @@ const sessionRows = (list: Element | null | undefined) =>
   [...(list?.querySelectorAll<HTMLButtonElement>('[data-session-row], [data-session-hit]') ?? [])].filter(row => !row.closest('details:not([open])'))
 
 export function SessionSidebar(props: SessionSidebarProps) {
-  const { lead, collapse, profilePicker, phone, rows, selected, loading, error, offline, creating, onNew, onRetry } = props
+  const { lead, collapse, profilePicker, phone, rows, selected, loading, error, offline, creating, older, onNew, onRetry } = props
   const [search, setSearch] = useState('')
   const field = useRef<HTMLInputElement>(null)
   const edges = useScrollEdges()
@@ -150,7 +161,16 @@ export function SessionSidebar(props: SessionSidebarProps) {
   const [browseArchive, setBrowseArchive] = useState<boolean | null>(null)
   const [searchArchive, setSearchArchive] = useState(true)
   const archiveOpen = query ? searchArchive : browseArchive ?? archived.some(row => row.id === selected)
-  const blank = !rows.length && !loading && !error
+  const blank = !rows.length && !loading && !error && !older
+  // The button goes with the last page: the keyboard goes on from the last session.
+  const askedOlder = useRef(false)
+  const hasOlder = !!older
+  useEffect(() => {
+    if (hasOlder || !askedOlder.current) return
+    askedOlder.current = false
+    if (document.activeElement && document.activeElement !== document.body) return
+    sessionRows(list.current).at(-1)?.focus({ preventScroll: true })
+  }, [hasOlder])
   const clear = () => {
     setSearch('')
     field.current?.focus()
@@ -272,7 +292,7 @@ export function SessionSidebar(props: SessionSidebarProps) {
         {/* A message search says what it found, or didn't, for both. */}
         {query && !count && rows.length > 0 && !messages.on && (
           <div role="status" className="px-4 pt-6 pb-2 text-center text-sm text-secondary-ink">
-            <p>No matching sessions</p>
+            <p>{older ? 'No matches in the sessions loaded so far' : 'No matching sessions'}</p>
             <button type="button" onClick={clear} className={textButton}>Show all sessions</button>
           </div>
         )}
@@ -316,6 +336,27 @@ export function SessionSidebar(props: SessionSidebarProps) {
           </details>
         )}
         {query && rows.length > 0 && <SessionMessageResults search={messages} below={count > 0 || !!openAbove} sessionsMatch={count > 0} selected={openInMessages ? selected : null} profileOf={otherProfile} onOpen={find} onOpenTab={props.onOpenTab} />}
+        {older && (rows.length > 0 || !loading) && (
+          <div className="mt-3 px-1 text-center text-[12px] leading-4 text-secondary-ink">
+            {query ? <p className="px-3 pb-1.5 text-balance">Search covers the sessions loaded so far.</p> : !rows.length && !error && <p className="px-3 pt-4 pb-1.5 text-balance">No recent sessions to show. There are older ones.</p>}
+            <p role="status" className={older.failed && !older.loading ? 'px-3 pb-1.5' : 'sr-only'}>{older.loading ? 'Loading older sessions' : older.failed ? 'Couldn’t load older sessions.' : ''}</p>
+            {/* Not turned off for real while it loads, which would drop the focus. */}
+            <button
+              type="button"
+              aria-disabled={older.disabled || older.loading || undefined}
+              aria-busy={older.loading || undefined}
+              onClick={() => {
+                if (older.disabled || older.loading) return
+                askedOlder.current = true
+                older.load()
+              }}
+              className="flex min-h-9 w-full cursor-pointer items-center justify-center gap-2 rounded-[10px] px-3 text-[13px] text-secondary-ink outline-none hover:bg-ink/4 hover:text-ink focus-visible:ring-2 focus-visible:ring-ring aria-disabled:cursor-default aria-disabled:opacity-60 aria-disabled:hover:bg-transparent aria-disabled:hover:text-secondary-ink motion-safe:transition-colors motion-safe:duration-100 pointer-coarse:min-h-11 pointer-coarse:text-[15px]"
+            >
+              {older.loading && <LoaderCircle size={14} aria-hidden="true" className="shrink-0 motion-safe:animate-spin" />}
+              {older.loading ? 'Loading older sessions…' : 'Load older sessions'}
+            </button>
+          </div>
+        )}
         </div>
       </nav>
     </>

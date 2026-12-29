@@ -68,24 +68,19 @@ test('queues a message behind a reply, and Stop holds it until Resume', async ({
   await page.keyboard.press('Alt+Enter')
   const activity = main.getByRole('group', { name: 'Chat activity' })
   const queue = page.getByRole('region', { name: 'Queued messages' })
-  await activity.getByRole('button', { name: 'Queued messages, 1' }).click()
   await expect(queue.getByRole('heading', { name: /^Queued\./ })).toBeVisible()
   await expect(queue.getByRole('listitem')).toHaveText(/Then quiz me on it/)
   await expect(queue.getByRole('button', { name: 'Send Now' })).toBeVisible()
 
   // ⌘. stops the reply and holds what was queued.
-  await page.keyboard.press('Escape')
-  await expect(queue).toHaveCount(0)
   await page.keyboard.press(`${mod}+Period`)
   await expect(main.getByText('Stopped', { exact: true })).toBeVisible()
-  await activity.getByRole('button', { name: '1 message held' }).click()
-  await expect(queue.getByRole('heading', { name: /^Held\./ })).toBeVisible()
-  await page.keyboard.press('Escape')
+  await expect(queue.getByRole('heading', { name: /^Held/ })).toBeVisible()
   await expect(main.getByRole('textbox', { name: 'Message Tutor' })).toBeVisible()
 
   // Resume sends it, and the queue goes.
   await activity.getByRole('button', { name: 'Resume the held messages' }).click()
-  await expect(activity.getByRole('button', { name: /held/ })).toHaveCount(0)
+  await expect(queue).toHaveCount(0)
   await expect(main.getByRole('article', { name: /^You, / }).last()).toContainText('Then quiz me on it')
   await main.getByRole('button', { name: 'Stop Tutor' }).click()
   await expect(main.getByRole('button', { name: 'Stop Tutor' })).toHaveCount(0)

@@ -1,6 +1,6 @@
 /**
- * What an address in Settings says beyond its page: the Bot (`?bot=`, on Bots, Connections and
- * Plugins), the part of it Bots shows (`?section=`), Connections' view (`?view=`), and what a search
+ * What an address in Settings says beyond its page: the Bot (`?bot=`, on Bots, Connections,
+ * Skills and Plugins), the part of it Bots shows (`?section=`), Connections' view (`?view=`), and what a search
  * chose there: the app to open (`?app=`) or the account to look up (`?find=`). Replaced
  * rather than pushed: Settings' close goes back to where it opened from.
  */
@@ -13,10 +13,10 @@ import { type Contact, isMainBot, profileOf } from '@/model/contact'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
 import { useActiveGateway } from '@/model/react'
 
-export type BotSection = 'apps' | 'skills' | 'more'
+export type BotSection = 'overview' | 'apps'
 
 /** The pages that change their own address as you use them, so a change mustn't reopen them. */
-export const keepsPlace: ReadonlySet<SettingsPage> = new Set<SettingsPage>(['bots', 'connections', 'plugins'])
+export const keepsPlace: ReadonlySet<SettingsPage> = new Set<SettingsPage>(['bots', 'connections', 'skills', 'plugins'])
 
 export function botsOf(gateway: GatewayModel): Contact[] {
   return gateway.contacts.filter((contact) => contact.kind === 'agent').sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
@@ -39,7 +39,7 @@ export function useSettingsQuery() {
   const remember = (id: string) => { if (gateway) lastPicked.set(gateway, { id, origin }) }
   const named = search.get('section')
   return {
-    section: (named === 'skills' || named === 'more' ? named : 'apps') as BotSection,
+    section: (named === 'apps' || search.get('app') ? 'apps' : 'overview') as BotSection,
     view: search.get('view') === 'accounts' ? ('accounts' as const) : ('bots' as const),
     app: search.get('app'),
     find: search.get('find'),
@@ -56,6 +56,11 @@ export function useSettingsQuery() {
       next.delete('find')
       for (const [key, value] of Object.entries(values)) next.set(key, value)
       navigate({ pathname: location.pathname, search: `?${next}` }, { replace: true, state: location.state })
+    },
+    /** Another page, about the same Bot. */
+    openPage: (page: SettingsPage, bot: string, view?: 'accounts') => {
+      remember(bot)
+      navigate({ pathname: settingsPath(page), search: `?${new URLSearchParams({ bot, ...(view ? { view } : {}) })}` }, { replace: true, state: location.state })
     },
     openBot: (bot: string, section: BotSection, app?: string) => {
       remember(bot)

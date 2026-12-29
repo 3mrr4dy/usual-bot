@@ -1,7 +1,7 @@
 /**
- * Port of UsualUI/Thread/SideCards.swift and GoalBar.swift: what the chips in the row above
+ * Port of UsualUI/Thread/SideCards.swift and GoalBar.swift: what the strips above
  * the message box open. A side question (`/btw`) and its answer, the background tasks (`/bg`) still
- * running, and the chat's goal. The row (`ActivityRow`) owns the chips and the surface; these are
+ * running, and the chat's goal. `ActivityRow` owns the strips, what they say and the surface; these are
  * only what's inside, padding included.
  */
 import { CircleCheck, CirclePause, CircleStop, Hourglass, Layers, LoaderCircle, type LucideIcon, MessageCircleQuestion, Play, Square, Target, Trash2, WifiOff, X } from 'lucide-react'

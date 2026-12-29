@@ -2,6 +2,7 @@ import { chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { SharedSettings } from '../shared/api.js'
 import type { IndexedSession } from '../shared/sessionIndex.js'
+import type { WorkspaceLabel } from '../shared/sessionLabels.js'
 
 /** A gateway's sign-in as the Mac keeps it (HermesKit TokenSet). */
 export interface Tokens {
@@ -29,6 +30,7 @@ export interface SavedGateway {
   shared?: SharedSettings
   /** Each profile's earlier Bot Chats, for the account in `owner` alone (`server/sessionIndex.ts`). */
   sessionIndex?: { owner: string; profiles: Record<string, IndexedSession[]> }
+  sessionLabels?: { userId: string; provider: string; labels: WorkspaceLabel[] }
   /** Set for a Hermes Cloud machine, whose sign-in is a pass from `home` (`server/cloud.ts`). */
   cloud?: CloudLink
 }

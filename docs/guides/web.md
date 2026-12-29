@@ -46,8 +46,13 @@ sidebar or search the command palette for MCP.
 - For a service with multiple accounts, choose **Manage** to rename one or
   disconnect just that account. Disconnecting affects every Bot using that
   account. Other accounts stay connected.
-- **Bots** includes each Bot's apps, skills and links to its profile. **Gateway**
+- **Bots → Overview** shows the selected Bot's apps, connected accounts, skills
+  and plugins. Open a row to manage them for that Bot. **Gateway**
   is where you switch servers and check their connection.
+- **Skills** lists a Bot's installed skills. Turning one off asks for confirmation.
+  **Find more** browses the Hermes hub. Searches include the pages already loaded
+  and tell you if outside sources couldn't answer. **Add** prepares a request
+  that you review before sending to the main Bot.
 - **Plugins** shows the installed Hermes plugins for the chosen Bot. A change
   needs confirmation. If the gateway asks for a restart, save your work first.
 
@@ -93,8 +98,20 @@ Offline search covers loaded messages. For spelling variants in Arabic or
 older gateways, the app reads up to 12 additional transcripts per search,
 shared across profiles. The list flags incomplete results.
 
+Choose **Load older sessions** at the bottom to extend the list. To explore a
+different answer from a message, choose **Branch from Here…** in its menu.
+Review and edit the excerpt, then choose **Open New Session**. A new tab on
+the same profile holds the words in an unsent draft. The original stays open.
+This copies a bounded excerpt and omits files, code blocks and tool results.
+
 Each session has its own draft. You can search, rename,
-pin and archive sessions. Names, pins and archive marks are local to this browser.
+pin and archive sessions. These choices stay local by default. To share them,
+turn on **Settings → General → Sessions → Sync session names, pins and archive**
+in each browser signed into the same gateway. The private server stores session
+IDs, edited names, pins and archive marks. It never syncs messages, previews,
+drafts or generated branch names. The first import fills missing fields. Later
+edits update only the fields you changed. Switching it off stops syncing here.
+Signing out deletes the shared session labels for this gateway.
 Switch back to Bots to return to your chat. Find pending approvals in
 **Apps → Waiting on you** or in the chat. In the narrow rail, open Apps from the
 account menu at the bottom.
@@ -104,7 +121,9 @@ account menu at the bottom.
 Move the pointer to the top of a Bot chat or use Tab to reveal **Sessions**.
 On a phone, choose **More → Sessions**.
 New Chat asks for confirmation and starts fresh. One chat stays active for each Bot.
-Open an earlier session to read, find, copy or export up to its latest 500 messages.
+Open an earlier session to read, find, copy or export its latest 500 messages.
+On gateways that return a cursor, choose **Load Older Messages** for each
+earlier page. Find, Copy and Export apply to all the pages you've loaded.
 Copy and export can include sensitive words. Check the text before sharing it.
 
 Search the session names and previews, or choose **Search messages** to look inside earlier
@@ -139,8 +158,9 @@ including the current one.
 
 ## While a Bot works
 
-**In progress** above the message box shows ongoing tasks and the current goal.
-**Queued** opens messages waiting for a turn. You can edit or remove one, or send it now
+The strips above the message box show the current goal, progress and background tasks.
+**Queued** shows messages waiting for a turn. On small screens, tap a folded
+strip to see its details. You can edit or remove a message, or send it now
 when available. Stopping a reply can leave messages on hold. Check them before choosing
 **Resume**. Stopping the current reply leaves a goal in place. To end the goal too, open
 the goal and choose **Stop Goal**.

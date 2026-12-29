@@ -336,22 +336,57 @@ function missingOrUnsupported(error: GatewayHTTPFailure): FreshChatError {
   return missing ? new FreshChatError('chatGone', freshChatWords.chatGone) : new FreshChatError('unsupported', freshChatWords.unsupported)
 }
 
+// A cursor is useful only in the conversation that issued it. Keep that association out of exports.
+const windows = new WeakMap<EarlierTranscript, { model: GatewayModel; profile: string; id: string; used: Set<string> }>()
+
 /** An earlier chat's newest messages, read without attaching to it. */
 export async function readEarlierChat(model: GatewayModel, contact: Contact, earlier: EarlierChat): Promise<EarlierTranscript> {
   if (model.isDemo) return { items: demoEarlierChats.get(earlier.id) ?? [], isCut: false }
+  return readPage(model, contact, earlier)
+}
+
+export async function readOlderMessages(model: GatewayModel, contact: Contact, earlier: EarlierChat, transcript: EarlierTranscript): Promise<EarlierTranscript> {
+  const source = windows.get(transcript)
+  if (!source || !transcript.nextCursor || source.model !== model || source.id !== earlier.id || source.profile !== profileOf(contact)) {
+    throw new Error(errorWords.invalidResponse)
+  }
+  return readPage(model, contact, earlier, transcript)
+}
+
+async function readPage(model: GatewayModel, contact: Contact, earlier: EarlierChat, previous?: EarlierTranscript): Promise<EarlierTranscript> {
   const http = model.onlineLink ? model.http : null
   if (!http) throw new Error(errorWords.disconnected)
-  const query = `profile=${encodeURIComponent(profileOf(contact))}&order=latest&limit=${earlierPageLimit}&inline_images=false`
-  const page = await http<unknown>(`/api/sessions/${encodeURIComponent(earlier.id)}/messages?${query}`)
+  const connection = model.connection
+  const profile = profileOf(contact)
+  const query = `profile=${encodeURIComponent(profile)}&order=latest&limit=${earlierPageLimit}&inline_images=false`
+  const before = previous?.nextCursor ? '&before_cursor=' + encodeURIComponent(previous.nextCursor) : ''
+  const page = await http<unknown>(`/api/sessions/${encodeURIComponent(earlier.id)}/messages?${query}${before}`)
+  if (!model.onlineLink || connection !== model.connection || profileOf(contact) !== profile) throw new Error(errorWords.disconnected)
   const rows = field(page, 'messages')
-  if (!Array.isArray(rows)) throw new Error(errorWords.invalidResponse)
+  const stamped = str(field(page, 'profile'))
+  const pagination = field(page, 'pagination')
+  const more = field(pagination, 'has_more')
+  const cursor = str(field(pagination, 'next_cursor'))
+  const used = new Set(previous && windows.get(previous)?.used)
+  if (previous?.nextCursor) used.add(previous.nextCursor)
+  if (!Array.isArray(rows) || (stamped && stamped !== profile) || (cursor && used.has(cursor))) throw new Error(errorWords.invalidResponse)
   // The newest page; put in the order they were written, whichever way the gateway sent them.
   const history = rows
     .map((row, index) => ({ message: storedHistoryMessage(row), index }))
     .filter((entry): entry is { message: HistoryMessage; index: number } => entry.message !== null)
     .sort((a, b) => (a.message.timestamp ?? 0) - (b.message.timestamp ?? 0) || a.index - b.index)
     .map((entry) => entry.message)
-  return { items: ThreadState.fromHistory(history, false).items, isCut: rows.length >= earlierPageLimit }
+  const pageItems = ThreadState.fromHistory(history, false).items
+  // Negative keys for prepended rows leave selection and the existing React tree stable.
+  const start = (previous?.items[0]?.id ?? 0) - pageItems.length
+  const items = previous ? [...pageItems.map((item, index) => ({ ...item, id: start + index })), ...previous.items] : pageItems
+  const isCut = typeof more === 'boolean' ? more : !!cursor || rows.length >= earlierPageLimit
+  const transcript: EarlierTranscript = { items, isCut }
+  if (isCut && cursor) {
+    transcript.nextCursor = cursor
+    windows.set(transcript, { model, profile, id: earlier.id, used })
+  }
+  return transcript
 }
 
 /** A stored row of `/api/sessions/{id}/messages`: the database's, so the text is `content` and a tool's name `tool_name`. */

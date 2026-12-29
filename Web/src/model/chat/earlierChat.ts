@@ -19,8 +19,10 @@ export interface EarlierChat {
 /** An earlier chat's messages, read without attaching to it. */
 export interface EarlierTranscript {
   items: readonly TranscriptItem[]
-  /** The gateway sends a chat's newest messages only, up to `earlierPageLimit`; older ones aren't shown. */
+  /** Older messages are still outside the loaded window. */
   isCut: boolean
+  /** Opaque and bound to the gateway, profile and conversation that returned it. */
+  nextCursor?: string
 }
 
 /** The most `GET /api/sessions/{id}/messages` sends at once. */

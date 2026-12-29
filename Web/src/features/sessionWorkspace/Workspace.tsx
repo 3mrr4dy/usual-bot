@@ -17,10 +17,13 @@ import { ShellPages } from '@/features/shell/ShellPages'
 import { useShortcut } from '@/features/shell/useShortcuts'
 import type { UpdateWatch } from '@/features/shell/updates'
 import { ThreadPane } from '@/features/thread/ThreadPane'
+import { composerState } from '@/features/composer/composerState'
 import { SessionSidebar } from './SessionSidebar'
 import { SessionFooter } from './SessionFooter'
 import { SessionPane } from './SessionPane'
 import { SessionDraft } from './SessionDraft'
+import { SessionBranch, type StartBranch } from './SessionBranch'
+import { branchTitle } from './branchContext'
 import { SessionRail } from './SessionRail'
 import { SessionResizeEdge, useSessionSidebarSize } from './SessionSidebarSize'
 import { SessionPlaceholder } from './SessionStates'
@@ -185,7 +188,8 @@ export function Workspace({ gateway, selected: routed, phone, watch }: { gateway
   useEffect(() => {
     if (selected === null) tabs.setBlank(blankPage)
   }, [tabs, selected, blankPage])
-  const listed = !gateway.isDemo && workspace.loadedOn === gateway.connection && !loading && !workspace.listError
+  // Nor is one missing from a list that has older pages to read, or that was read in part.
+  const listed = !gateway.isDemo && !!live && workspace.loadedOn === gateway.connection && !loading && !workspace.listError && !workspace.hasMore
   // A profile the roster hasn't named yet wasn't read, so its tabs aren't gone, only waiting.
   const wasRead = (id: string) => !id.startsWith('@') || [...workspace.profiles.keys()].some((profile) => id.startsWith('@' + encodeURIComponent(profile) + ':'))
   const gone = listed ? tabs.ids.filter((id) => wasRead(id) && !rows.some((item) => item.id === id)).join('/') : ''
@@ -243,6 +247,25 @@ export function Workspace({ gateway, selected: routed, phone, watch }: { gateway
     })
   }
   const create = () => start(false)
+  const branch: StartBranch = async (from, text) => {
+    if (workspace.creating) return 'Another session is starting. Try again in a moment.'
+    // The sheet says what went wrong; the list's Try Again would start on another profile.
+    setDismissed(true)
+    const page = window.location.pathname
+    const id = await workspace.create(from.profile)
+    if (!id) return workspace.createError ?? 'Couldn’t start the new session. Try again.'
+    const key = sessionContact(id)
+    // Kept even if you've gone elsewhere: the session is made, and these are its words.
+    gateway.drafts.setText(key, text)
+    gateway.drafts.save()
+    workspace.nameBranch(id, branchTitle(from.title, workspace.rows.map((item) => item.title)))
+    tabs.add(id)
+    if (!here.current || page !== window.location.pathname) return null
+    select(id)
+    // Once the sheet has gone, which holds the focus until then. A touch screen's keyboard waits for a tap.
+    if (window.matchMedia('(pointer: fine)').matches) setTimeout(() => composerState(gateway.id, key).requestFocus(), 50)
+    return null
+  }
   useShortcut('newChat', create)
   const size = useSessionSidebarSize()
   const rail = !phone && size.isRail
@@ -290,6 +313,18 @@ export function Workspace({ gateway, selected: routed, phone, watch }: { gateway
     if (live || gateway.isDemo) void workspace.refresh(id)
     else gateway.reconnect()
   }
+  // Which kind of read is under way: the list's own refresh also sets `loading`.
+  const [readingOlder, setReadingOlder] = useState(false)
+  const [olderFailed, setOlderFailed] = useState(false)
+  const loadOlder = () => {
+    if (!workspace.hasMore || !live || loading || readingOlder || workspace.creating) return
+    setReadingOlder(true)
+    setOlderFailed(false)
+    void workspace.loadMore(selected).then(() => setOlderFailed(workspace.listError !== null), () => setOlderFailed(true)).finally(() => setReadingOlder(false))
+  }
+  // A list that couldn't be read is read again first, by the Try again above it.
+  const failedOlder = olderFailed && !loading && !!workspace.listError
+  const older = workspace.hasMore ? { loading: readingOlder, failed: failedOlder, disabled: !live || loading || workspace.creating || (!!workspace.listError && !failedOlder), load: loadOlder } : undefined
   // Offline, the gateway button already says so. A failed start is said once: under the message on the start page, else in the list.
   const listError = pending || !link.isOnline ? null : workspace.listError
   const failedInList = phone || selected ? createError : null
@@ -306,7 +341,7 @@ export function Workspace({ gateway, selected: routed, phone, watch }: { gateway
                 className="pointer-fine:opacity-0 group-hover/sidebar:opacity-100 group-focus-within/sidebar:opacity-100" />
             )}
             profilePicker={picker && <ProfilePicker workspace={workspace} compact />}
-            rows={rows} selected={selected} loading={loading} error={failedInList ?? listError} offline={offline} creating={workspace.creating}
+            rows={rows} selected={selected} loading={loading} error={failedInList ?? listError} offline={offline} creating={workspace.creating} older={older}
             onNew={create} onSelect={select} onOpenTab={openTab} onFind={find} onRetry={() => (failedInList ? create() : retry(selected))}
             onRename={(id, title) => workspace.change(id, { title })} onPin={(id, pinned) => workspace.change(id, { pinned })}
             onArchive={archive}
@@ -338,7 +373,11 @@ export function Workspace({ gateway, selected: routed, phone, watch }: { gateway
           onRename={(title) => item && workspace.change(item.id, { title })}
           onPin={(pinned) => item && workspace.change(item.id, { pinned })}
           onArchive={() => item && archive(item.id, !item.archived)}>
-          {item && <ThreadPane key={item.id} gatewayId={gateway.id} contactId={sessionContact(item.id)} />}
+          {item && (
+            <SessionBranch key={item.id} gateway={gateway} row={item} onBranch={branch}>
+              <ThreadPane gatewayId={gateway.id} contactId={sessionContact(item.id)} />
+            </SessionBranch>
+          )}
         </SessionPane>
       </main>
     )

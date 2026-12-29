@@ -3,7 +3,7 @@ import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { GatewayHTTPFailure } from '@/gateway/http'
 import { chatKeeps } from '@/model/chat/chatKeeps'
-import { freshChatWords, isRetired, newChatUnavailable, readEarlierChat, startNewChat } from '@/model/chat/freshChat'
+import { freshChatWords, isRetired, newChatUnavailable, readEarlierChat, readOlderMessages, startNewChat } from '@/model/chat/freshChat'
 import { ThreadState } from '@/model/chat/threadState'
 import { GatewayModel } from '@/model/gateway/GatewayModel'
 import { OfflineCache } from '@/model/offline/OfflineCache'
@@ -149,6 +149,29 @@ describe('New Chat', () => {
 })
 
 describe('Earlier chats', () => {
+  it('loads a 700-message transcript by cursor on the same profile without displacing existing rows', async () => {
+    const base = 'GET /api/sessions/old/messages?profile=scout&order=latest&limit=500&inline_images=false'
+    const messages = Array.from({ length: 700 }, (_, i) => ({
+      content: i === 12 ? 'تأكيد النسخة الاحتياطية' : 'Message ' + i,
+      role: i % 2 ? 'assistant' : 'user', timestamp: 1700000000 + i
+    }))
+    const { model, contact } = await setUp({
+      [base]: () => ({ profile: 'scout', messages: messages.slice(200), pagination: { has_more: true, next_cursor: 'a+b/1' } }),
+      [base + '&before_cursor=a%2Bb%2F1']: () => ({ profile: 'scout', messages: messages.slice(0, 200), pagination: { has_more: false } })
+    })
+    const chat = { id: 'old', endedAt: 0, startedAt: null, preview: null }
+    const latest = await readEarlierChat(model, contact, chat)
+    expect(latest.nextCursor).toBe('a+b/1')
+    const all = await readOlderMessages(model, contact, chat, latest)
+    expect(all.items).toHaveLength(700)
+    expect(all.items[200]).toBe(latest.items[0])
+    expect(all.items[12].content).toMatchObject({ text: 'تأكيد النسخة الاحتياطية' })
+    expect(new Set(all.items.map(item => item.id)).size).toBe(700)
+    expect(all.isCut).toBe(false)
+    expect(all.nextCursor).toBeUndefined()
+    await expect(readOlderMessages(model, contact, { ...chat, id: 'other' }, latest)).rejects.toThrow()
+  })
+
   it('reads an earlier chat’s newest messages in the order they were written', async () => {
     const { model, contact } = await setUp({
       'GET /api/sessions/old-1/messages?profile=scout&order=latest&limit=500&inline_images=false': () => ({

@@ -152,14 +152,14 @@ function ChatBox({ gateway, thread, draft, contact }: { gateway: GatewayModel; t
 
   const approval = thread.approvals[0]
   const placeholder = composerPlaceholder(thread, agentName)
-  // With a goal at work, the box's Stop ends only the reply: the goal panel's Stop Goal ends the goal.
+  // With a goal at work, the box's Stop ends only the reply: the goal's own Stop Goal ends the goal.
   const stopLabel = thread.goalPhase === 'working' ? 'Stop this reply. The goal carries on.' : session ? 'Stop reply' : `Stop ${agentName}`
   // Offline or reconnecting, a message waits in the chat and goes once it's back (`threadOutbox.ts`).
   const cantSend = thread.canSend || thread.canHold ? null : `${agentName}’s chat is reconnecting. What you wrote stays here; send it once it’s back.`
   const warning = thread.planLimitWarning
   const editing = composer.editing !== null
 
-  // Everything between the conversation and the box is one row of chips (`ActivityRow`).
+  // Everything between the conversation and the box is a short stack of strips (`ActivityRow`).
   const location = useLocation()
   const navigation = useShellNavigation()
   useModel(pausesOf(gateway))

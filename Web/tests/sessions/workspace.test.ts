@@ -82,6 +82,33 @@ it('creates one visible session, keeps an unpublished draft, and isolates the hi
   expect(parseRoute('/g/g/c/session%3Afresh/profile').kind).toBe('unknown')
 })
 
+it('continues the right list after the fifth page, retaining older tabs across refresh and failed reads', async () => {
+  const { link, space } = setup()
+  let fail = false
+  link.answers['session.list'] = ({ scope, cursor }) => {
+    if (scope === 'live') return { sessions: [{ id: 'live', source: 'local' }] }
+    const n = Number(cursor ?? 1)
+    if (fail && n === 6) throw new Error('unavailable')
+    return { sessions: [{ id: 's' + n, source: 'gui' }], next_cursor: n < 7 ? String(n + 1) : null }
+  }
+  await space.refresh()
+  expect(space.hasMore).toBe(true)
+  expect(space.rows).toHaveLength(6)
+  fail = true
+  await space.loadMore(null)
+  expect(space.rows).toHaveLength(6)
+  expect(space.hasMore).toBe(true)
+  fail = false
+  await space.loadMore(null)
+  expect(space.hasMore).toBe(false)
+  expect(space.rows).toHaveLength(8)
+  expect(link.sent.filter(c => c.params.scope === 'live')).toHaveLength(1)
+  expect(link.sent.filter(c => c.params.cursor === '2')).toHaveLength(1)
+  await space.refresh()
+  expect(space.rows.map(r => r.id)).toContain('s7')
+  expect(space.hasMore).toBe(false)
+})
+
 it('loads stored pages and sessions open in another client without duplicates or a hidden bot', async () => {
   const { link, space } = setup()
   link.answers['session.list'] = ({ scope, cursor, limit, include_hidden }) => {
@@ -229,4 +256,16 @@ it('filters a renamed Bot Chat from both lists by its profile and stored id', as
   link.answers['session.list'] = () => ({ sessions: [{ id: 'private', source: 'web', title: 'Something else' }] })
   await space.refresh()
   expect(space.rows.map(row => row.id)).toEqual(['@work:private'])
+})
+
+it('starts a session on a named profile without changing the one picked, and refuses an unknown one', async () => {
+  const { link, space, model } = setup()
+  model.contacts = [makeContact({ id: 'b', name: 'Work', chatId: 'bot', details: { profile: 'work' } })]
+  link.answers['session.create'] = () => ({ session_id: 'live', stored_session_id: 'branch' })
+  expect(await space.create('gone')).toBeNull()
+  expect(space.createError).toContain('no longer')
+  expect(link.sent.filter((call) => call.method === 'session.create')).toHaveLength(0)
+  expect(await space.create('work')).toBe('@work:branch')
+  expect(link.sent.find((call) => call.method === 'session.create')?.params).toMatchObject({ profile: 'work' })
+  expect(space.newProfile).toBe('default')
 })

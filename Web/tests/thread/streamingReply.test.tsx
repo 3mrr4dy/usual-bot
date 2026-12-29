@@ -45,6 +45,12 @@ describe('what of an unfinished reply shows', () => {
     expect(html).toContain('half')
   })
 
+  it('starts a Latin name on the right in answer to Arabic, and only while it is being written', () => {
+    expect(renderToStaticMarkup(<StreamingMarkdown text="Hermes Agent" asked="rtl" />)).toContain('data-leans')
+    expect(renderToStaticMarkup(<StreamingMarkdown text="Hermes Agent" asked="ltr" />)).not.toContain('data-leans')
+    expect(renderToStaticMarkup(<StreamingMarkdown text={'Hermes Agent\n\nده مساعد شاطر'} asked="rtl" />)).not.toContain('data-leans')
+  })
+
   it('gives Arabic and English paragraphs their own side, and closes emphasis early', () => {
     const html = renderToStaticMarkup(<StreamingMarkdown text={'أهلا بيك\n\nHello there\n\nده **مهم'} />)
     expect(html).toMatch(/<p[^>]*dir="rtl"[^>]*>أهلا/)
@@ -298,6 +304,42 @@ describe('on the page', () => {
     for (let turn = 0; turn < 20; turn++) frame()
     expect(page.querySelector('.bubble-incoming')?.textContent).toBe('All good.')
     expect(page.querySelector('[role=status]')).toBeNull()
+    vi.useRealTimers()
+  })
+
+  it('settles only the words a finished message adds to what was on screen', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const highlights = new Map<string, Set<Range>>()
+    vi.stubGlobal('CSS', { highlights })
+    vi.stubGlobal('Highlight', class extends Set<Range> {})
+    const light = () => [...highlights.values()].flatMap((ranges) => [...ranges].map(String))
+    const item = (id: number, text: string): TranscriptItem => ({ id, content: { kind: 'assistant', text }, rowId: null, reactions: [], date: null })
+    function Harness({ items, streams }: { items: TranscriptItem[]; streams: boolean }) {
+      const content = useRef<HTMLDivElement>(null)
+      const drawn = useRef(streams)
+      const written = useRef(streams ? 'أهلا بيك ' : '')
+      useSealedInPlace({ content, drawn, written, load: 1, items, streams })
+      return (
+        <div ref={content}>
+          {items.map(({ id, content }) => (
+            <div key={id} data-row-id={id}>
+              <p data-message-words="">{content.kind === 'assistant' && content.text}</p>
+              <button>Reply</button>
+            </div>
+          ))}
+        </div>
+      )
+    }
+    const first = [item(1, 'Before')]
+    const second = [...first, item(2, 'أهلا بيك في التطبيق')]
+    act(() => root.render(<Harness items={first} streams />))
+    act(() => root.render(<Harness items={second} streams={false} />))
+    expect(light()).toEqual([' في التطبيق'])
+    act(() => vi.advanceTimersByTime(300))
+    expect(light()).toEqual([])
+    // A message that wasn't written on screen just comes in.
+    act(() => root.render(<Harness items={[...second, item(3, 'Another')]} streams={false} />))
+    expect(light()).toEqual([])
     vi.useRealTimers()
   })
 

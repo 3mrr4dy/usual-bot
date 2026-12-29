@@ -1,7 +1,27 @@
 /*
- * The one row between a conversation and its message box (ActivityRow.tsx): 34 px at every width.
- * Colours only through the tokens in src/styles.css.
+ * What stands between a conversation and its message box (ActivityRow.tsx): strips as wide as the
+ * box, and one 34 px row of chips for what has none. Colours only through the tokens in src/styles.css.
  */
+.status-stack {
+  --strip: 38px;
+  --status-fill: color-mix(in srgb, var(--ink) 5.5%, var(--pane));
+  display: flex;
+  min-width: 0;
+  flex: none;
+  flex-direction: column;
+  gap: 6px;
+  container-type: inline-size;
+}
+.dark .status-stack {
+  --status-fill: color-mix(in srgb, var(--ink) 9%, var(--pane));
+}
+/* A phone's width counts as a finger, whatever pointer it reports. */
+@media (pointer: coarse), (max-width: 500px) {
+  .status-stack {
+    --strip: 44px;
+  }
+}
+
 .status-row {
   position: relative;
   display: flex;
@@ -10,12 +30,33 @@
   flex: none;
   align-items: center;
   gap: 6px;
-  padding-inline: 4px;
 }
 
-.status-chip,
-.status-line {
-  --status-fill: color-mix(in srgb, var(--ink) 5.5%, var(--pane));
+.status-strip {
+  display: flex;
+  height: var(--strip);
+  min-width: 0;
+  flex: none;
+  align-items: center;
+  border-radius: 19px;
+  background-color: var(--status-fill);
+  color: var(--ink);
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+.status-strip[data-hugs] {
+  max-width: 100%;
+  align-self: flex-start;
+}
+/* The queue, with its messages in it. */
+.status-list {
+  display: block;
+  height: auto;
+  overflow: hidden;
+  white-space: normal;
+}
+
+.status-chip {
   display: flex;
   height: 28px;
   flex: none;
@@ -29,7 +70,8 @@
 
 .status-chip,
 .status-words,
-.status-action {
+.status-action,
+.status-dismiss {
   position: relative;
   cursor: pointer;
   outline: none;
@@ -45,8 +87,7 @@
   padding-inline: 9px 10px;
 }
 
-.status-chip > svg,
-.status-words > svg {
+.status-chip > svg {
   width: 14px;
   height: 14px;
   flex: none;
@@ -58,16 +99,116 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* All of a strip but its action opens it. */
+.status-words {
+  display: flex;
+  height: 100%;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 8px;
+  border-radius: inherit;
+  padding-inline: 14px 12px;
+  text-align: start;
+}
+.status-words > svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: var(--secondary-ink);
+}
+.status-lead {
+  overflow: hidden;
+  min-width: 0;
+  flex: 0 1 auto;
+  font-weight: 550;
+  text-overflow: ellipsis;
+}
+.status-detail {
+  overflow: hidden;
+  min-width: 0;
+  /* Only what the name leaves, so the name is never shortened for it, not even by part of a pixel. */
+  flex: 1 1 0;
+  color: var(--secondary-ink);
+  /* Beside the name, in whichever language it is. */
+  text-align: left;
+  text-overflow: ellipsis;
+}
+.status-strip[data-hugs] .status-detail {
+  flex: 0 1000 auto;
+}
+.status-meta {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--secondary-ink);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.status-words > .status-chevron {
+  width: 13px;
+  height: 13px;
+  transition: rotate 0.15s ease-out;
+}
+.status-words[data-state='open'] > .status-chevron {
+  rotate: 180deg;
+}
+@container (max-width: 480px) {
+  .status-words > .status-chevron,
+  .status-omitted {
+    display: none;
+  }
+  /* A sentence by itself takes a second line before it's cut. */
+  .status-lead:only-of-type {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-height: 1.25;
+    white-space: normal;
+  }
+}
+
+.status-action,
+.status-dismiss {
+  display: flex;
+  height: 28px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  margin-inline-end: 5px;
+  border-radius: 999px;
+}
+.status-action {
+  gap: 5px;
+  padding-inline: 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.status-dismiss {
+  width: 28px;
+  color: var(--secondary-ink);
+}
+.status-dismiss > svg {
+  width: 14px;
+  height: 14px;
+}
+.status-action:disabled,
+.status-dismiss:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
 @media (hover: hover) {
   .status-chip:hover {
     background-color: color-mix(in srgb, var(--ink) 10%, var(--pane));
     color: var(--ink);
   }
   .status-words:hover {
-    background-color: color-mix(in srgb, var(--ink) 6%, transparent);
+    background-color: color-mix(in srgb, var(--ink) 4%, transparent);
   }
-  .status-action:hover:not(:disabled) {
-    background-color: color-mix(in srgb, var(--ink) 16%, transparent);
+  .status-action:hover:not(:disabled),
+  .status-dismiss:hover:not(:disabled) {
+    background-color: color-mix(in srgb, var(--ink) 9%, transparent);
+    color: var(--ink);
   }
 }
 
@@ -77,13 +218,15 @@
 }
 
 .status-chip:active,
-.status-action:active:not(:disabled) {
+.status-action:active:not(:disabled),
+.status-dismiss:active:not(:disabled) {
   scale: 0.97;
 }
 
 .status-chip:focus-visible,
 .status-words:focus-visible,
-.status-action:focus-visible {
+.status-action:focus-visible,
+.status-dismiss:focus-visible {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 50%, transparent);
 }
 
@@ -95,44 +238,9 @@
 .status-words > svg[data-tone='bad'] {
   color: var(--danger);
 }
-.status-chip > svg[data-tone='good'] {
+.status-chip > svg[data-tone='good'],
+.status-words > svg[data-tone='good'] {
   color: var(--online);
-}
-
-/* What blocks you or went wrong: its sentence and one action, and it alone gives way when narrow. */
-.status-line {
-  min-width: 0;
-  flex: 0 1 auto;
-  color: var(--ink);
-}
-.status-words {
-  display: flex;
-  height: 100%;
-  min-width: 0;
-  align-items: center;
-  gap: 7px;
-  border-radius: inherit;
-  padding-inline: 9px 10px;
-}
-.status-words > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.status-action {
-  display: flex;
-  height: 22px;
-  flex: none;
-  align-items: center;
-  gap: 5px;
-  margin-inline-end: 3px;
-  border-radius: 999px;
-  background-color: color-mix(in srgb, var(--ink) 9%, transparent);
-  padding-inline: 10px;
-  font-weight: 600;
-}
-.status-action:disabled {
-  cursor: default;
-  opacity: 0.45;
 }
 
 /* `fitRow` says which chips lose their words and which wait behind "+N". Measured with all of it showing. */
@@ -140,26 +248,33 @@
 .status-row:not([data-measuring]) > .status-chip[data-folded] {
   display: none;
 }
-.status-row[data-measuring] > .status-line {
-  flex-shrink: 0;
-}
 .status-more {
   justify-content: center;
   min-width: 38px;
   font-weight: 500;
 }
 
-/* 44 px to a finger, though the chip is 28. */
-@media (pointer: coarse) {
+/* 44 px to a finger, though they look smaller. */
+@media (pointer: coarse), (max-width: 500px) {
+  .status-action,
+  .status-dismiss {
+    height: 36px;
+  }
+  .status-dismiss {
+    width: 36px;
+  }
   .status-chip::after,
-  .status-words::after,
-  .status-action::after {
+  .status-action::after,
+  .status-dismiss::after {
     position: absolute;
     inset: -8px 0;
     content: '';
   }
   .status-action::after {
-    inset-block: -11px;
+    inset-block: -4px;
+  }
+  .status-dismiss::after {
+    inset: -4px -5px -4px -3px;
   }
   .status-chip {
     min-width: 44px;
@@ -211,7 +326,7 @@
   opacity: 0;
 }
 
-.status-row [data-leaving] {
+.status-stack [data-leaving] {
   pointer-events: none;
 }
 
@@ -219,31 +334,41 @@
   @keyframes status-in {
     from {
       opacity: 0;
-      transform: translateY(5px) scale(0.94);
+      transform: translateY(5px);
     }
   }
   @keyframes status-out {
     to {
       opacity: 0;
-      transform: scale(0.94);
     }
   }
-  .status-row [data-arrived] {
+  @keyframes status-turn {
+    to {
+      rotate: 360deg;
+    }
+  }
+  .status-stack [data-arrived] {
     animation: status-in 0.18s cubic-bezier(0.25, 1, 0.5, 1) backwards;
   }
-  .status-row [data-leaving] {
+  .status-stack [data-leaving] {
     animation: status-out 0.12s ease-out forwards;
+  }
+  .status-working {
+    animation: status-turn 1.6s linear infinite;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .status-chip,
   .status-words,
-  .status-action {
+  .status-chevron,
+  .status-action,
+  .status-dismiss {
     transition: none;
   }
   .status-chip:active,
-  .status-action:active:not(:disabled) {
+  .status-action:active:not(:disabled),
+  .status-dismiss:active:not(:disabled) {
     scale: 1;
   }
 }

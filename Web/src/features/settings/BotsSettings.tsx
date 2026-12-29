@@ -1,34 +1,29 @@
 /**
- * Settings › Bots: pick a Bot, then its apps and connected accounts, its skills, and the way to
- * the pages of its profile. The lists are the profile's own (`profileFeatures`), so a change here
+ * Settings › Bots: pick a Bot, then what it can use (its apps here; accounts, skills and plugins on
+ * their pages, about the same Bot) and the way to the pages of its profile. The lists are the profile's own (`profileFeatures`), so a change here
  * shows there at once.
  */
-import { Brain, CalendarClock, FileText, Monitor, Palette, type LucideIcon } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Blocks, Brain, Cable, CalendarClock, FileText, Monitor, Palette, Puzzle, Sparkles, type LucideIcon } from 'lucide-react'
+import { useEffect } from 'react'
 import { useNavigate } from 'react-router'
-import { Button } from '@/components/ui/button'
 import { AppsPage } from '@/features/apps/AppsPage'
+import { activeAccounts } from '@/features/apps/ConnectorConnect'
 import { profilePageExtensions } from '@/features/profile/extensions'
-import { ProfileButton, ProfileFailure, ProfileForm, ProfileNote, ProfileRow, ProfileSection, RowSwitch } from '@/features/profile/ProfileParts'
+import { ProfileButton, ProfileForm, ProfileSection } from '@/features/profile/ProfileParts'
 import { BotPicker, PartPicker } from '@/features/settings/BotPicker'
 import { type BotSection, botsOf, useSettingsQuery } from '@/features/settings/botSettings'
 import { SettingsNote, SettingsSection } from '@/features/settings/parts'
-import { SearchField } from '@/features/settings/SearchField'
-import { matchesSearch } from '@/features/settings/settingsIndex'
-import { SettingsSkeleton } from '@/features/settings/SettingsSkeleton'
 import { chatPath } from '@/features/shell/navigation'
+import { installedPlugins } from '@/model/apps/installedPlugins'
 import type { Contact } from '@/model/contact'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
 import { useModel } from '@/model/observable'
 import { profileFeatures } from '@/model/profile/ProfileFeatures'
 import { useActiveGateway } from '@/model/react'
-import { skillOrigin } from '@/model/skills/skill'
-import type { SkillList } from '@/model/skills/SkillList'
 
 const sections: Array<{ id: BotSection; title: string }> = [
-  { id: 'apps', title: 'Apps' },
-  { id: 'skills', title: 'Skills' },
-  { id: 'more', title: 'Profile' }
+  { id: 'overview', title: 'Overview' },
+  { id: 'apps', title: 'Apps' }
 ]
 
 export function BotsSettings() {
@@ -56,6 +51,7 @@ function GatewayBots({ gateway }: { gateway: GatewayModel }) {
       </SettingsSection>
     )
   }
+  const features = profileFeatures(gateway)
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-3">
@@ -68,85 +64,37 @@ function GatewayBots({ gateway }: { gateway: GatewayModel }) {
         </p>
       )}
       {/* The profile's pages bring their own side padding. */}
-      <div key={`${bot.id}-${section}`} className="settings-arrive -mx-4" inert={!online && section !== 'more'}>
-        <BotContent gateway={gateway} bot={bot} section={section} online={online} app={app} closeApp={() => app && change({ bot: bot.id })} />
+      <div key={`${bot.id}-${section}`} className="settings-arrive -mx-4" inert={!online && section === 'apps'}>
+        {section === 'apps' ? (
+          <AppsPage list={features.apps(bot)} connectors={features.connectors(bot)} agentName={bot.name} online={online} initialApp={app} onAppClosed={() => app && change({ bot: bot.id, section: 'apps' })} />
+        ) : (
+          <Overview gateway={gateway} bot={bot} online={online} />
+        )}
       </div>
     </div>
   )
 }
 
-function BotContent({ gateway, bot, section, online, app, closeApp }: { gateway: GatewayModel; bot: Contact; section: BotSection; online: boolean; app: string | null; closeApp: () => void }) {
-  const features = profileFeatures(gateway)
-  switch (section) {
-    case 'apps':
-      return <AppsPage list={features.apps(bot)} connectors={features.connectors(bot)} agentName={bot.name} online={online} initialApp={app} onAppClosed={closeApp} />
-    case 'skills':
-      return <BotSkills list={features.skills(bot)} agentName={bot.name} online={online} />
-    case 'more':
-      return <ProfileLinks gateway={gateway} bot={bot} />
-  }
+/** "3 of 4 on", once it's known. */
+function onOf(phase: string, items: ReadonlyArray<{ enabled: boolean }>): string | undefined {
+  if (phase !== 'ready') return undefined
+  return items.length === 0 ? 'None' : `${items.filter((item) => item.enabled).length} of ${items.length} on`
 }
 
-const shownAtFirst = 12
-
-/** The Bot's skills, most used first: search them, or show the rest. */
-function BotSkills({ list: shared, agentName, online }: { list: SkillList; agentName: string; online: boolean }) {
-  const list = useModel(shared)
-  const [query, setQuery] = useState('')
-  const [showsAll, setShowsAll] = useState(false)
-  useEffect(() => {
-    if (online) void list.refresh()
-  }, [list, online])
-  const found = list.skills.filter((skill) => matchesSearch(query, skill.name, skill.description, skill.category))
-  const shown = showsAll || query.trim() ? found : found.slice(0, shownAtFirst)
-  const on = list.skills.filter((skill) => skill.enabled).length
-  return (
-    <ProfileForm>
-      {list.phase === 'ready' && list.skills.length > shownAtFirst && <SearchField label="Search skills" value={query} onChange={setQuery} />}
-      <ProfileSection
-        title={list.phase === 'ready' && list.skills.length > 0 ? `${on} of ${list.skills.length} on` : 'Skills'}
-        footer={`Type / in the chat to use a skill. ${agentName} also picks them up on its own when they fit.`}
-      >
-        {list.phase === 'loading' && online && <SettingsSkeleton label="Loading skills" />}
-        {list.phase === 'loading' && !online && <ProfileNote>Skills load when the gateway is back online.</ProfileNote>}
-        {list.phase === 'failed' && <ProfileFailure message={list.failure ?? ''} retry={() => list.refresh()} />}
-        {list.phase === 'ready' && (
-          <>
-            {list.skills.length === 0 && <ProfileNote>No skills yet.</ProfileNote>}
-            {list.skills.length > 0 && found.length === 0 && <ProfileNote>No skills match “{query.trim()}”.</ProfileNote>}
-            {shown.map((skill) => (
-              <ProfileRow key={skill.name}>
-                <div className="flex min-w-0 flex-1 flex-col gap-0.5" title={skillOrigin(skill)}>
-                  <span dir="auto" className="truncate">
-                    {skill.name}
-                  </span>
-                  {skill.description && (
-                    <span dir="auto" className="line-clamp-2 text-[12.5px] text-secondary-ink">
-                      {skill.description}
-                    </span>
-                  )}
-                </div>
-                <RowSwitch label={skill.name} checked={skill.enabled} onChange={(next) => list.setEnabled(next, skill)} />
-              </ProfileRow>
-            ))}
-            {shown.length < found.length && (
-              <div className="px-2 py-1">
-                <Button type="button" variant="ghost" size="sm" onClick={() => setShowsAll(true)}>
-                  Show All {found.length} Skills
-                </Button>
-              </div>
-            )}
-            {list.problem && <ProfileNote tone="danger">{list.problem}</ProfileNote>}
-          </>
-        )}
-      </ProfileSection>
-    </ProfileForm>
-  )
-}
-
-/** The rest is on the Bot's profile, beside its chat: its drafts and its chat's model belong there. */
-function ProfileLinks({ gateway, bot }: { gateway: GatewayModel; bot: Contact }) {
+/** What the Bot can use, each with its own page, then its profile's pages, whose drafts and chat's model belong beside the chat. */
+function Overview({ gateway, bot, online }: { gateway: GatewayModel; bot: Contact; online: boolean }) {
   const navigate = useNavigate()
+  const { change, openPage } = useSettingsQuery()
+  const features = profileFeatures(gateway)
+  const apps = useModel(features.apps(bot))
+  const accounts = useModel(features.connectors(bot))
+  const skills = useModel(features.skills(bot))
+  const plugins = useModel(installedPlugins(gateway, bot))
+  useEffect(() => {
+    if (!online) return
+    for (const list of [apps, accounts, skills, plugins]) void list.refresh()
+  }, [apps, accounts, skills, plugins, online])
+  const connected = activeAccounts(accounts.connectors)
   const link = (page: string, title: string, icon: LucideIcon) => (
     <ProfileButton key={page} icon={icon} opens onClick={() => navigate(chatPath(gateway.id, bot.id, { profile: page }))}>
       {title}
@@ -154,6 +102,20 @@ function ProfileLinks({ gateway, bot }: { gateway: GatewayModel; bot: Contact })
   )
   return (
     <ProfileForm>
+      <ProfileSection title={`What ${bot.name} can use`}>
+        <ProfileButton icon={Blocks} opens value={onOf(apps.phase, apps.servers)} onClick={() => change({ bot: bot.id, section: 'apps' })}>
+          Apps
+        </ProfileButton>
+        <ProfileButton icon={Cable} opens value={accounts.phase === 'ready' ? (connected ? `${connected} connected` : 'None connected') : accounts.phase === 'unavailable' ? 'Not offered' : undefined} onClick={() => openPage('connections', bot.id, 'accounts')}>
+          Accounts
+        </ProfileButton>
+        <ProfileButton icon={Sparkles} opens value={onOf(skills.phase, skills.skills)} onClick={() => openPage('skills', bot.id)}>
+          Skills
+        </ProfileButton>
+        <ProfileButton icon={Puzzle} opens value={onOf(plugins.phase, plugins.items)} onClick={() => openPage('plugins', bot.id)}>
+          Plugins
+        </ProfileButton>
+      </ProfileSection>
       <ProfileSection title="On its profile" footer={`Each opens beside ${bot.name}’s chat.`}>
         {link('settings', 'Model, thinking and memory', Brain)}
         {link('instructions', 'Instructions', FileText)}

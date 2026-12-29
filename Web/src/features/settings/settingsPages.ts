@@ -1,6 +1,6 @@
-import { AudioLines, Bell, Bot, Cable, ChartColumn, type LucideIcon, Network, Puzzle, Settings } from 'lucide-react'
+import { AudioLines, Bell, Bot, Cable, ChartColumn, type LucideIcon, Network, Puzzle, Settings, Sparkles } from 'lucide-react'
 
-export type SettingsPage = 'general' | 'notifications' | 'voice' | 'gateway' | 'bots' | 'connections' | 'usage' | 'plugins'
+export type SettingsPage = 'general' | 'notifications' | 'voice' | 'gateway' | 'bots' | 'connections' | 'skills' | 'usage' | 'plugins'
 
 /** `group`: what the page's settings belong to, this browser or the gateway in use. */
 export const settingsPages: Array<{ id: SettingsPage; title: string; icon: LucideIcon; group: 'This browser' | 'Hermes' }> = [
@@ -10,6 +10,7 @@ export const settingsPages: Array<{ id: SettingsPage; title: string; icon: Lucid
   { id: 'gateway', title: 'Gateway', icon: Network, group: 'Hermes' },
   { id: 'bots', title: 'Bots', icon: Bot, group: 'Hermes' },
   { id: 'connections', title: 'Connections', icon: Cable, group: 'Hermes' },
+  { id: 'skills', title: 'Skills', icon: Sparkles, group: 'Hermes' },
   { id: 'plugins', title: 'Plugins', icon: Puzzle, group: 'Hermes' },
   { id: 'usage', title: 'Usage', icon: ChartColumn, group: 'Hermes' }
 ]

@@ -161,6 +161,7 @@ export class GatewaySession {
       if (!gateway) return
       delete gateway.tokens
       delete gateway.sessionIndex
+      delete gateway.sessionLabels
     })
   }
 

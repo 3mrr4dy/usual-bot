@@ -6,9 +6,9 @@
  * Unfinished words do nothing: links are words, pictures their description, code and tables have no
  * buttons, and files, widgets and diagrams wait for the finished message, which `ItemView` draws.
  */
-import { type ComponentProps, memo, useLayoutEffect, useMemo, useRef } from 'react'
+import { type ComponentProps, memo, type RefObject, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createMathPlugin } from '@streamdown/math'
-import { defaultRehypePlugins, parseMarkdownIntoBlocks, Streamdown } from 'streamdown'
+import { defaultRehypePlugins, Streamdown } from 'streamdown'
 import { useChatPreferences } from '@/features/settings/chatPreferences'
 import { useFreshInk } from '@/features/thread/freshInk'
 import { AgentBubble } from '@/features/thread/ItemView'
@@ -16,6 +16,7 @@ import { useReducedMotion } from '@/features/shell/navigation'
 import { withMath } from '@/features/thread/mathText'
 import { rehypeDirection } from '@/features/thread/messageDirection'
 import { streamingMarkdown, usePaused, useRevealed } from '@/features/thread/replyStream'
+import { startsRight, StreamingBlocks } from '@/features/thread/streamingBlocks'
 import type { WorkingWords } from '@/features/thread/transcriptRows'
 import { WorkingLine } from '@/features/thread/WorkingLine'
 import { textDirection } from '@/lib/bidi'
@@ -59,10 +60,10 @@ const noPlugins = {}
 const rehypePlugins = [...Object.values(defaultRehypePlugins), rehypeDirection]
 const oneBlock = (text: string) => [text]
 
-/** One paragraph, list or the like. Only the last changes as words come in; `open` closes the emphasis or code it's in the middle of. */
-const Block = memo(function Block({ text, side, open }: { text: string; side?: 'rtl' | 'ltr'; open: boolean }) {
+/** One paragraph, list or the like. Only the last changes as words come in; `open` closes the emphasis or code it's in the middle of. `leans`: it stays on the right until its words say otherwise (`startsRight`). */
+const Block = memo(function Block({ text, side, open, leans }: { text: string; side?: 'rtl' | 'ltr'; open: boolean; leans: boolean }) {
   return (
-    <div dir={side}>
+    <div dir={leans ? 'rtl' : side} data-leans={leans || undefined}>
       <Streamdown mode="streaming" parseIncompleteMarkdown={open} parseMarkdownIntoBlocksFn={oneBlock} controls={false} plugins={open ? noPlugins : plugins} rehypePlugins={rehypePlugins} components={components} className="message-markdown message-text text-ink">
         {open ? text : withMath(text)}
       </Streamdown>
@@ -70,23 +71,26 @@ const Block = memo(function Block({ text, side, open }: { text: string; side?: '
   )
 })
 
-/** An unfinished reply's Markdown. */
-export function StreamingMarkdown({ text }: { text: string }) {
+/** An unfinished reply's Markdown. `asked`: the way the message it answers reads, for its first words. */
+export function StreamingMarkdown({ text, asked }: { text: string; asked?: 'rtl' | 'ltr' | 'auto' }) {
+  const [splitter] = useState(() => new StreamingBlocks())
   const blocks = useMemo(() => {
     let previous: 'rtl' | 'ltr' | undefined
-    return parseMarkdownIntoBlocks(text)
+    return splitter
+      .split(text)
       .filter((block) => block.trim() !== '')
-      .map((block) => {
+      .map((block, index, all) => {
+        const leans = index === all.length - 1 && startsRight(block, previous ?? asked)
         const own = textDirection(block)
         if (own !== 'auto') previous = own
         // Numbers alone read as the paragraph before them, as in the finished message.
-        return { text: block, side: own === 'auto' ? previous : undefined }
+        return { text: block, side: own === 'auto' ? previous : undefined, leans }
       })
-  }, [text])
+  }, [text, asked, splitter])
   return (
     <div className="message-markdown message-text min-w-0">
       {blocks.map((block, index) => (
-        <Block key={index} text={block.text} side={block.side} open={index === blocks.length - 1} />
+        <Block key={index} text={block.text} side={block.side} leans={block.leans} open={index === blocks.length - 1} />
       ))}
     </div>
   )
@@ -98,7 +102,8 @@ export function StreamingMarkdown({ text }: { text: string }) {
  * it's doing, `null` while it waits for you. `steps`: the tools used since it last said something.
  * `session`: a Hermes session, whose newest words settle into ink (`useFreshInk`).
  * `still`: the chat lost its gateway, so nothing more is coming for now. `onDrawn`: words of the
- * reply are on screen.
+ * reply are on screen. `asked`: the way the message it answers reads. `drawnWords`: keeps the words on
+ * screen, for the finished message to go on from (`useSealedInPlace`).
  */
 export function StreamingReply({
   thread,
@@ -109,6 +114,8 @@ export function StreamingReply({
   steps,
   still,
   session = false,
+  asked,
+  drawnWords,
   onDrawn
 }: {
   thread: Pick<ChatThread, 'state' | 'streaming'>
@@ -119,6 +126,8 @@ export function StreamingReply({
   steps: readonly ToolStep[] | null
   still: boolean
   session?: boolean
+  asked?: 'rtl' | 'ltr' | 'auto'
+  drawnWords?: RefObject<string>
   onDrawn: () => void
 }) {
   useModel(streams ? thread.streaming : null)
@@ -128,7 +137,12 @@ export function StreamingReply({
   const text = useMemo(() => streamingMarkdown(words), [words])
   const shows = text.trim() !== ''
   const written = useRef<HTMLElement>(null)
-  useFreshInk(written, text, session && !reduced && !instant)
+  const settles = session && !reduced && !instant
+  useFreshInk(written, text, settles)
+  useLayoutEffect(() => {
+    // Not emptied here: the finished message comes in the same update that ends these words.
+    if (drawnWords && shows) drawnWords.current = settles ? words : ''
+  }, [drawnWords, shows, settles, words])
   const paused = usePaused(words, shows, working?.target !== undefined)
   useLayoutEffect(() => {
     if (shows) onDrawn()
@@ -140,7 +154,7 @@ export function StreamingReply({
       {shows && (
         <article key="reply" ref={written} aria-label={`${agentName}, still writing`} aria-busy="true" className={cn('flex w-full min-w-0 flex-col items-start', joinsAbove && '-mt-3')}>
           <AgentBubble joinsAbove={joinsAbove}>
-            <StreamingMarkdown text={text} />
+            <StreamingMarkdown text={text} asked={asked} />
           </AgentBubble>
         </article>
       )}

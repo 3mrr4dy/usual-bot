@@ -24,7 +24,7 @@ import { matchesSearch } from '@/features/settings/settingsIndex'
 import { useModel } from '@/model/observable'
 import type { Connector, ConnectorList } from '@/model/apps/ConnectorList'
 import { ProfileFailure, ProfileNote, ProfileSection } from '@/features/profile/ProfileParts'
-import { accountCount, ConnectButton, connectorStatus } from '@/features/apps/ConnectorConnect'
+import { accountCount, ConnectButton, connectorStatus, lapsedAccounts } from '@/features/apps/ConnectorConnect'
 import { ConnectorDetail } from '@/features/apps/ConnectorDetail'
 
 const shownAtFirst = 8
@@ -177,6 +177,8 @@ function ConnectorRow({ connector, list, open }: { connector: Connector; list: C
         <LoaderCircle className="size-4 animate-spin text-secondary-ink" role="status" aria-label={`Disconnecting ${connector.name}`} />
       ) : !connector.isConnected || busy ? (
         <ConnectButton connector={connector} list={list} />
+      ) : !several && lapsedAccounts(connector) > 0 ? (
+        <ConnectButton connector={connector} list={list} title="Reconnect" />
       ) : several || !connector.accounts?.length ? (
         <Button type="button" variant="outline" size="xs" onClick={open} aria-label={`Manage ${connector.name}`}>
           Manage

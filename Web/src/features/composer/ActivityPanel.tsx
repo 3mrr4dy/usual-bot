@@ -1,5 +1,5 @@
 /** The parts a panel opened from the row above the message box is made of (`ActivityRow`): its heading, its words and its buttons, padding included. */
-import { LoaderCircle, type LucideIcon } from 'lucide-react'
+import { LoaderCircle, type LucideIcon, X } from 'lucide-react'
 import { createContext, type ReactNode, useContext } from 'react'
 import { Button } from '@/components/ui/button'
 import type { ChipAction, ChipTone } from '@/features/composer/activityChips'
@@ -8,6 +8,9 @@ import { cn } from '@/lib/utils'
 /** Closes the panel this is in. `focus: false` when something else takes the keyboard, such as the message box. */
 export const ActivityClose = createContext<(options?: { focus?: boolean }) => void>(() => {})
 export const useCloseActivity = () => useContext(ActivityClose)
+
+/** Where a thing's own content is drawn: in the panel its strip or chip opens, or in the strip itself, which has said what it is. */
+export const ActivityPlace = createContext<'panel' | 'strip'>('panel')
 
 /** The panel buttons' size: 36 px, 44 where a finger presses them. */
 export const panelButton = 'h-9 rounded-full px-4 text-[13px] has-[>svg]:px-3.5 pointer-coarse:h-11'
@@ -39,6 +42,15 @@ export function PanelHeading({ icon: Icon, spins = false, tone = 'plain', title,
 
 /** A notice in full: what happened, what comes next, and the one thing to do about it. */
 export function NoticePanel({ icon, spins, tone, title, note, problem, action, children }: { icon: LucideIcon; spins?: boolean; tone?: ChipTone; title: string; note: ReactNode; problem?: string | null; action?: ChipAction; children?: ReactNode }) {
+  // A strip has the words, so what's left of a notice you can put away is its ✕.
+  if (useContext(ActivityPlace) === 'strip') {
+    if (!action) return null
+    return (
+      <button type="button" className="status-dismiss" aria-label={action.spoken ?? action.label} title={action.label} disabled={action.disabled || action.busy} onClick={action.run}>
+        <X aria-hidden="true" />
+      </button>
+    )
+  }
   return (
     <section aria-label={title} className="flex flex-col gap-3 p-4 text-start text-ink">
       <PanelHeading icon={icon} spins={spins} tone={tone} title={title} note={note} />

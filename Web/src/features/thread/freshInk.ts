@@ -104,3 +104,19 @@ export function useFreshInk(root: RefObject<HTMLElement | null>, text: string, o
     }
   }, [])
 }
+
+/** The same for the `size` characters a finished message adds to what was on screen. It needs no view of its own: the ranges go by themselves. */
+export function lightenTail(root: HTMLElement, size: number) {
+  const range = size > 0 ? rangeFromEnd(root, Math.min(size, longestFresh), 0) : null
+  if (!range) return
+  let since = 0
+  for (const { name, until } of stages) {
+    const highlight = sharedHighlight(name)
+    if (!highlight) return
+    // Before the page is painted, for the first.
+    if (since === 0) highlight.add(range)
+    else setTimeout(() => highlight.add(range), since)
+    setTimeout(() => highlight.delete(range), until)
+    since = until
+  }
+}

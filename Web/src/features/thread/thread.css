@@ -132,6 +132,10 @@
 .message-markdown p {
   white-space: pre-wrap;
 }
+/* A paragraph being written in an Arabic reply that starts with a Latin name (`startsRight`). */
+[data-leans] :is(p, h1, h2, h3, h4, h5, h6, ul, ol, blockquote) {
+  direction: rtl;
+}
 /* Your long message until Show more (LongWords.tsx). */
 .long-words-cut {
   overflow: clip;

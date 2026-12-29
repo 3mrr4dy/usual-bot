@@ -1,9 +1,9 @@
 /**
- * What a chat's row above the message box shows besides the box's own parts. The box owns the
+ * What a chat shows above the message box besides the box's own parts. The box owns the
  * connection, the plan limit and the queue; a feature that owns another (goals, side work) registers
- * it here once, when its module loads: `render` is the panel its chip opens. What the chip says is
+ * it here once, when its module loads: `render` is the panel its strip opens. What the strip says is
  * `activityChips.ts`, and its place `ComposerBars`'s table, both by `kind`, so a new kind goes in
- * both. Give `shows`, or its chip never leaves.
+ * both. Give `shows`, or its strip never leaves.
  */
 import type { ReactNode } from 'react'
 import type { ChatThread } from '@/model/chat/ChatThread'

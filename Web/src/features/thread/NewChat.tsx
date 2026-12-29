@@ -18,9 +18,9 @@ import { earlierProblem, earlierSpan } from '@/features/thread/earlierTranscript
 import type { ChatThread } from '@/model/chat/ChatThread'
 import { chatKeeps } from '@/model/chat/chatKeeps'
 import { type EarlierChat, type EarlierTranscript, earlierChatTitle } from '@/model/chat/earlierChat'
-import { readEarlierChat, startNewChat } from '@/model/chat/freshChat'
+import { readEarlierChat, readOlderMessages, startNewChat } from '@/model/chat/freshChat'
 import { sessionLabels } from '@/model/chat/sessionLabels'
-import type { Contact } from '@/model/contact'
+import { type Contact, profileOf } from '@/model/contact'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
 import { useModel } from '@/model/observable'
 
@@ -154,13 +154,52 @@ export function EarlierChatSheet({ gateway, contact, earlier, name: listed, clos
   // The chat it is, not the entry for it: a list read again makes new entries for the same chats.
   const chat = useRef(earlier)
   const { id } = earlier
+  // The Bot it is, too: its entry is made again as the list updates, which mustn't drop the pages loaded.
+  const bot = useRef(contact)
+  bot.current = contact
+  const profile = profileOf(contact)
+  /** Goes up with each chat shown, so an answer for the one before is dropped. */
+  const showing = useRef(0)
+  const [older, setOlder] = useState<{ loading: boolean; problem: string | null } | null>(null)
   const load = useCallback(() => {
+    const turn = ++showing.current
     setProblem(null)
-    readEarlierChat(gateway, contact, { ...chat.current, id }).then(setTranscript, (error: unknown) => setProblem(earlierProblem(error, gateway.isDemo || !!gateway.onlineLink)))
-  }, [gateway, contact, id])
-  useEffect(load, [load])
+    setTranscript(null)
+    setOlder(null)
+    readEarlierChat(gateway, bot.current, { ...chat.current, id }).then(
+      (read) => turn === showing.current && setTranscript(read),
+      (error: unknown) => turn === showing.current && setProblem(earlierProblem(error, gateway.isDemo || !!gateway.onlineLink))
+    )
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- another profile has other chats under the same id
+  }, [gateway, contact.id, profile, id])
+  useEffect(() => {
+    load()
+    const turn = showing
+    return () => {
+      turn.current++
+    }
+  }, [load])
+  const loadOlder = () => {
+    if (!transcript?.nextCursor || older?.loading) return
+    const turn = showing.current
+    setOlder({ loading: true, problem: null })
+    readOlderMessages(gateway, bot.current, { ...chat.current, id }, transcript).then(
+      (read) => {
+        if (turn !== showing.current) return
+        setTranscript(read)
+        setOlder({ loading: false, problem: null })
+        announce(read.nextCursor ? 'Older messages loaded' : 'Older messages loaded. This is the start of the chat.')
+      },
+      (error: unknown) => {
+        if (turn !== showing.current) return
+        const online = gateway.isDemo || !!gateway.onlineLink
+        setOlder({ loading: false, problem: online ? `Couldn’t load older messages: ${describeError(error)}` : earlierProblem(error, false) })
+      }
+    )
+  }
+  const hasOlder = !!transcript?.nextCursor
   const label = useModel(sessionLabels(gateway)).get(contact.id, id).name ?? null
-  const isEmpty = transcript?.items.length === 0
+  const isEmpty = transcript?.items.length === 0 && !hasOlder
   return (
     <SheetForm
       title={label ?? listed ?? earlierChatTitle(earlier)}
@@ -171,7 +210,11 @@ export function EarlierChatSheet({ gateway, contact, earlier, name: listed, clos
       <div className="flex flex-col gap-0.5 text-[12.5px] text-secondary-ink">
         <p>{earlierSpan(earlier, transcript)}</p>
         <p>Read only. {contact.name} no longer sees this chat.</p>
-        {transcript?.isCut && <p>Only its newest messages show here. Find, Copy and Export cover only these.</p>}
+        {hasOlder ? (
+          <p>Find, Copy and Export cover only the messages loaded so far.</p>
+        ) : (
+          transcript?.isCut && <p>Only its newest messages show here. Find, Copy and Export cover only these.</p>
+        )}
       </div>
       {transcript ? (
         <EarlierChatReader
@@ -182,6 +225,7 @@ export function EarlierChatSheet({ gateway, contact, earlier, name: listed, clos
           title={label}
           onUseContext={onUseContext}
           initialQuery={find}
+          older={hasOlder || older ? { hasMore: hasOlder, loading: older?.loading ?? false, problem: older?.problem ?? null, load: loadOlder } : null}
         />
       ) : problem ? (
         <div role="alert" className="flex flex-col items-start gap-2 text-[13px]">

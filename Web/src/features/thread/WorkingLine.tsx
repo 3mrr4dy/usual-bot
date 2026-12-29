@@ -4,7 +4,7 @@
  * same place while what's beside it changes, and the steps so far open under it.
  */
 import { ChevronRight } from 'lucide-react'
-import { createContext, type CSSProperties, useContext, useEffect, useRef, useState } from 'react'
+import { createContext, type CSSProperties, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AgentAvatar } from '@/components/avatar/AgentAvatar'
 import type { Contact } from '@/model/contact'
 import { shownSeconds, spokenSeconds } from '@/model/chat/replyTime'
@@ -12,6 +12,7 @@ import type { ToolStep } from '@/model/chat/transcriptItem'
 import { textDirection } from '@/lib/bidi'
 import { cn } from '@/lib/utils'
 import { useReducedMotion } from '@/features/shell/navigation'
+import { leaveCapsule } from '@/features/thread/arrivalMotion'
 import { StepList, useOpenedRun } from '@/features/thread/StepLines'
 import { thinkingWords, typingWords, type WorkingWords } from '@/features/thread/transcriptRows'
 import '@/features/thread/activity.css'
@@ -100,10 +101,13 @@ function SessionMark() {
   )
 }
 
-/** The same face waits, looks around and then types. A tool or network delay has its own explanation. */
+/** The Bot whose face waits here. A session has none, and a room says who itself. */
+const botOf = (contact: Contact | null) => (contact && !contact.id.startsWith('session:') ? contact : null)
+
+/** The same face waits and then types. A tool or network delay has its own explanation. */
 export function WorkingRow({ words, still = false }: { words: WorkingWords; still?: boolean }) {
   const contact = useContext(ChatContactContext)
-  const bot = contact && !contact.id.startsWith('session:') ? contact : null
+  const bot = botOf(contact)
   const session = contact !== null && bot === null
   const reduced = useReducedMotion()
   const waiting = words.text === thinkingWords
@@ -128,14 +132,34 @@ export function WorkingRow({ words, still = false }: { words: WorkingWords; stil
   )
 }
 
-/** The waiting line of a chat's running turn. `steps`: the tools used since the Bot last said something, which open under it. */
+/**
+ * The waiting line of a chat's running turn. `steps`: the tools used since the Bot last said something,
+ * which open under it. A Bot's line is a small bubble, as tall as one line of a message and where the
+ * message will be: the finished reply opens out of it (`arrivalMotion.ts`).
+ */
 export function WorkingLine({ words, steps, agentName, still }: { words: WorkingWords; steps: readonly ToolStep[] | null; agentName: string; still: boolean }) {
   const [opened, setOpened] = useOpenedRun(steps)
   const open = opened && steps !== null
+  const capsule = botOf(useContext(ChatContactContext)) !== null
+  const head = useRef<HTMLDivElement>(null)
+  // On its way out, while it can still be measured.
+  useLayoutEffect(() => {
+    const line = head.current
+    if (!capsule || !line) return
+    return () => leaveCapsule(line)
+  }, [capsule])
   return (
     <div data-open={open} className="activity-line flex w-full min-w-0 flex-col gap-1">
       {/* The button lies over the line instead of holding it, so the face isn't drawn again when the first step gives it something to open. */}
-      <div className={cn('group/head relative -ms-1.5 flex w-fit max-w-[calc(100%+0.375rem)] min-w-0 items-center gap-2 rounded-lg px-1.5', steps && 'hover:bg-bubble')}>
+      <div
+        ref={head}
+        className={cn(
+          'group/head relative flex w-fit min-w-0 items-center gap-2',
+          capsule
+            ? ['reply-capsule bubble-incoming max-w-full rounded-bubble bg-bubble py-[5px] ps-1.5', words.text === thinkingWords && !steps ? 'pe-1.5' : 'pe-3.5']
+            : ['-ms-1.5 max-w-[calc(100%+0.375rem)] rounded-lg px-1.5', steps && 'hover:bg-bubble']
+        )}
+      >
         <WorkingRow words={words} still={still} />
         {steps && (
           <>
@@ -145,7 +169,7 @@ export function WorkingLine({ words, steps, agentName, still }: { words: Working
               aria-expanded={open}
               aria-label={`${agentName}’s steps so far, ${steps.length}`}
               onClick={() => setOpened(!open)}
-              className="absolute inset-0 cursor-pointer rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:-inset-y-2"
+              className={cn('absolute inset-0 cursor-pointer outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:-inset-y-2', capsule ? 'rounded-bubble' : 'rounded-lg')}
             />
           </>
         )}

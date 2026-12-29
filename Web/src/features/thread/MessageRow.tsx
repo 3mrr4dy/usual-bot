@@ -19,7 +19,7 @@ import { useShell } from '@/features/shell/ShellContext'
 import type { TranscriptItem } from '@/model/chat/transcriptItem'
 import { cn } from '@/lib/utils'
 import { dateText, timeOf } from '@/features/thread/dateLabels'
-import { MessageActionsContext, messageMenu, moreReactions, quickReactions } from '@/features/thread/messageActions'
+import { MessageActionsContext, MessageBranchContext, messageMenu, moreReactions, quickReactions } from '@/features/thread/messageActions'
 
 /** The words picked inside `element`, if the selection is there. */
 export function selectionIn(element: HTMLElement | null): string {
@@ -72,6 +72,7 @@ export function MessageRow({
   children: ReactNode
 }) {
   const actions = useContext(MessageActionsContext)
+  const branch = useContext(MessageBranchContext)
   const { isPhone, showDialog } = useShell()
   const { readingId } = useReadAloud()
   const row = useRef<HTMLElement>(null)
@@ -102,7 +103,7 @@ export function MessageRow({
   // A finger's long press opens this menu, so it can't pick words: the menu starts the selection for it.
   const selectText = isPhone || touches() ? () => setTimeout(() => selectWords(content.current)) : null
   const entries = actions
-    ? messageMenu(actions, { said: item.date === null || (!selectText && besideShortcuts) ? null : dateText(new Date(item.date)), besideShortcuts, selectText, item, text, readsAloud: readsAloud && text.trim() !== '', isReading, selection, copy, readAloud: toggleReading, saveAsPrompt, pickReaction: () => setPicking('all') })
+    ? messageMenu(actions, { said: item.date === null || (!selectText && besideShortcuts) ? null : dateText(new Date(item.date)), besideShortcuts, selectText, item, branch, text, readsAloud: readsAloud && text.trim() !== '', isReading, selection, copy, readAloud: toggleReading, saveAsPrompt, pickReaction: () => setPicking('all') })
     : []
   const canReact = actions?.canReact(item) ?? false
   const reactions = item.reactions

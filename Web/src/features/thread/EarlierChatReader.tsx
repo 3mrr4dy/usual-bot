@@ -1,8 +1,9 @@
 /** An earlier chat's messages, read-only, with Find, Copy and Export over just this transcript. Opened by `showEarlierChat` (NewChat.tsx). */
-import { ChevronDown, ChevronUp, Copy, Download, Search, TextQuote } from 'lucide-react'
-import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react'
+import { ChevronDown, ChevronUp, Copy, Download, LoaderCircle, Search, TextQuote } from 'lucide-react'
+import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { IconButton } from '@/components/IconButton'
+import { Button } from '@/components/ui/button'
 import { copyText } from '@/features/shell/chatLinks'
 import { bubbleJoins } from '@/features/thread/bubbleGroups'
 import { dateLabels } from '@/features/thread/dateLabels'
@@ -17,6 +18,14 @@ import { MessageSearch } from '@/model/search/messageSearch'
 
 const sharingNote = 'Tool steps are left out. Check it for anything private before you share it.'
 
+export interface OlderMessages {
+  hasMore: boolean
+  loading: boolean
+  /** Why the last try failed. */
+  problem: string | null
+  load: () => void
+}
+
 export function EarlierChatReader({
   earlier,
   transcript,
@@ -24,7 +33,8 @@ export function EarlierChatReader({
   accent,
   title,
   initialQuery = '',
-  onUseContext
+  onUseContext,
+  older = null
 }: {
   earlier: EarlierChat
   transcript: EarlierTranscript
@@ -36,19 +46,41 @@ export function EarlierChatReader({
   initialQuery?: string
   /** Takes the words selected here, or the message Find is on. */
   onUseContext?: (text: string) => void
+  /** Messages before these, a page at a time and only when asked. `null` when these were all there was to read. */
+  older?: OlderMessages | null
 }) {
   const items = transcript.items
   const [query, setQuery] = useState(initialQuery)
-  const [current, setCurrent] = useState(0)
+  // By message, not place: older ones loaded above mustn't move Find to another.
+  const [picked, setPicked] = useState<number | null>(null)
   const list = useRef<HTMLDivElement>(null)
   const rows = useRef(new Map<number, HTMLDivElement>())
   const matches = useMemo(() => earlierMatches(query, items), [query, items])
   const matched = useMemo(() => new Set(matches), [matches])
   const labels = useMemo(() => dateLabels(items), [items])
+  const current = picked === null ? 0 : Math.max(0, matches.indexOf(picked))
   const shown = matches[current] ?? null
   const searching = MessageSearch.parse(foldEarlier(query)) !== null
   const count = !searching ? '' : matches.length ? `${current + 1} of ${matches.length}` : 'No matches'
 
+  // Before the scroll to a match below: what you were reading stays where it was when messages arrive above it.
+  const first = useRef(items[0]?.id)
+  const asked = useRef(false)
+  useLayoutEffect(() => {
+    const before = first.current
+    first.current = items[0]?.id
+    const box = list.current
+    if (box && before !== undefined && before !== items[0]?.id) {
+      const row = rows.current.get(before)
+      const scroller = scrollerOf(box)
+      if (row && scroller) scroller.scrollTop += row.getBoundingClientRect().top - box.getBoundingClientRect().top
+    }
+    // The button that had the focus can go with the last page, or once there's a match.
+    if (asked.current && box && (document.activeElement === document.body || document.activeElement === null)) box.focus({ preventScroll: true })
+    asked.current = false
+  }, [items])
+
+  useEffect(() => setPicked(shown), [shown, picked])
   useEffect(() => {
     if (shown !== null) rows.current.get(shown)?.scrollIntoView({ block: 'start' })
   }, [shown])
@@ -56,7 +88,7 @@ export function EarlierChatReader({
   const step = (by: number) => {
     if (!matches.length) return
     const next = (current + by + matches.length) % matches.length
-    setCurrent(next)
+    setPicked(matches[next])
     // Again even when it's the same one, after scrolling away from an only match.
     rows.current.get(matches[next])?.scrollIntoView({ block: 'start' })
   }
@@ -77,10 +109,15 @@ export function EarlierChatReader({
     else toast('Select some words, or find a message first.')
   }
 
-  if (items.length === 0) return <NoticeLine text="Nothing was said in this chat." />
+  const noneYet = searching && matches.length === 0 && !!older?.hasMore
+  const loadOlder = () => {
+    asked.current = true
+    older?.load()
+  }
+  if (items.length === 0 && !older?.hasMore) return <NoticeLine text="Nothing was said in this chat." />
   return (
     <>
-      <div className="sticky -top-4 z-10 -mx-5 -my-2 flex items-center gap-1 bg-floating px-5 py-2">
+      <div className="sticky -top-4 z-10 -mx-5 -my-2 flex flex-wrap items-center gap-1 bg-floating px-5 py-2">
         <div role="search" aria-label="Find in this earlier chat" className="flex min-w-0 flex-1 items-center gap-1">
           <label className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-full bg-selection px-3 focus-within:ring-2 focus-within:ring-ring/50 pointer-coarse:h-11">
             <Search className="size-3.5 shrink-0 text-secondary-ink" aria-hidden="true" />
@@ -95,7 +132,7 @@ export function EarlierChatReader({
               className="min-w-0 flex-1 bg-transparent text-[13px] text-ink outline-none placeholder:text-secondary-ink"
               onChange={(event) => {
                 setQuery(event.target.value)
-                setCurrent(0)
+                setPicked(null)
               }}
               onKeyDown={(event) => {
                 if (event.key === 'Enter') {
@@ -120,8 +157,10 @@ export function EarlierChatReader({
         {onUseContext && <IconButton label="Add to Message" tip="Add the selected words to your message" look="plain" size={32} icon={TextQuote} className="pointer-coarse:size-11!" onMouseDown={(event) => event.preventDefault()} onClick={addToMessage} />}
         <IconButton label="Copy Markdown" look="plain" size={32} icon={Copy} className="pointer-coarse:size-11!" onClick={() => void copy()} />
         <IconButton label="Export" tip="Export as Markdown" look="plain" size={32} icon={Download} className="pointer-coarse:size-11!" onClick={save} />
+        {noneYet && older && <OlderRow older={older} onLoad={loadOlder} hint="No matches in the messages loaded so far. Load older ones to look further back." />}
       </div>
-      <div ref={list} className="bot-chat flex flex-col gap-4" style={{ '--bot-accent': accent } as CSSProperties}>
+      {older && !noneYet && <OlderRow older={older} onLoad={loadOlder} />}
+      <div ref={list} tabIndex={-1} role="group" aria-label="Messages" className="bot-chat flex flex-col gap-4 outline-none [overflow-anchor:none]" style={{ '--bot-accent': accent } as CSSProperties}>
         {items.map((item, index) => {
           const joined = bubbleJoins(items, index, { dates: labels, newLine: null, showingTools: true })
           return (
@@ -148,6 +187,33 @@ export function EarlierChatReader({
       </div>
     </>
   )
+}
+
+/** Load Older Messages, above the oldest one here, or under Find with a hint when nothing matched yet. Keeps its height at the chat's start, so nothing below moves. */
+function OlderRow({ older, onLoad, hint }: { older: OlderMessages; onLoad: () => void; hint?: string }) {
+  return (
+    <div className="flex min-h-8 w-full flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-center text-[12.5px] text-secondary-ink pointer-coarse:min-h-11">
+      {hint && <p role="status">{hint}</p>}
+      {older.problem && <p role="alert" className="text-danger">{older.problem}</p>}
+      {older.hasMore ? (
+        // Not turned off while it loads, which would drop the focus.
+        <Button type="button" variant="outline" size="sm" aria-disabled={older.loading} aria-busy={older.loading} onClick={() => !older.loading && onLoad()} className="rounded-full pointer-coarse:h-11">
+          {older.loading && <LoaderCircle className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />}
+          {older.loading ? 'Loading older messages…' : older.problem ? 'Try Again' : 'Load Older Messages'}
+        </Button>
+      ) : (
+        <p>This is the start of the chat.</p>
+      )}
+    </div>
+  )
+}
+
+/** What scrolls the reader: the sheet it's in. */
+function scrollerOf(element: HTMLElement): HTMLElement | null {
+  for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+    if (/auto|scroll/.test(getComputedStyle(parent).overflowY)) return parent
+  }
+  return null
 }
 
 function download(content: string, name: string) {

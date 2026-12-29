@@ -25,6 +25,7 @@ import { contentSecurityPolicy, gatewayPathAllowed, refusal } from './security.j
 import { badIndex, maxIndexBodyBytes, mergeSessionIndex, parseIndexRequest, parseProfile, readSessionIndex } from './sessionIndex.js'
 import type { SavedGateway, StateStore } from './state.js'
 import { update } from './updates.js'
+import { syncLabels } from './sessionLabels.js'
 
 /** Headers that never pass between the page and a gateway in either direction. */
 // Hop-by-hop headers too: Node's fetch refuses `transfer-encoding`, `keep-alive`, `upgrade` and `expect`.
@@ -223,6 +224,12 @@ export function createApp(store: StateStore) {
       if (gateway) gateway.shared = { ...gateway.shared, ...body }
     })
     return c.body(null, 204)
+  })
+
+  // Opt-in standalone session labels. No messages or inferred names.
+  app.post('/api/gateways/:id/session-labels', bodyLimit({ maxSize: 256 * 1024 }), async c => {
+    const labels = await syncLabels(store, c.req.param('id'), await c.req.json<unknown>().catch(() => null))
+    return c.json({ labels })
   })
 
   // A profile's earlier Bot Chats, IDs and times only (server/sessionIndex.ts).

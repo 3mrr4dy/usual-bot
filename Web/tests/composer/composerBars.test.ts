@@ -1,11 +1,11 @@
 /** Port of ComposerBarTests.swift: the order of what shows above the message box, how it fits, and what the empty box says. */
 import { describe, expect, it } from 'vitest'
-import { type ChipWidths, fitRow } from '@/features/composer/activityFit'
-import { orderedBars } from '@/features/composer/ComposerBars'
+import { type ChipWidths, fitRow, planStack } from '@/features/composer/activityFit'
+import { orderedBars, stackedBars } from '@/features/composer/ComposerBars'
 import { composerPlaceholder } from '@/features/composer/Composer'
 import type { ChatThread } from '@/model/chat/ChatThread'
 
-describe('the row above the message box', () => {
+describe('what’s above the message box', () => {
   const kinds = (list: string[], lines: string[] = []) => orderedBars(list.map((kind) => ({ kind, chip: lines.includes(kind) ? { line: { text: kind } } : {} }))).map((bar) => bar.kind)
 
   it('puts work under way before the notices', () => {
@@ -21,9 +21,33 @@ describe('the row above the message box', () => {
   })
 })
 
+describe('the stack', () => {
+  const queue = { open: 120 }
+  const plan = (room: number, items: { open?: number }[]) => planStack({ room, strip: 38, chips: 34, gap: 6, items })
+
+  it('stands the notices at the top and the queue by the box', () => {
+    expect(stackedBars(['queue', 'paused', 'goal', 'backgroundTasks', 'planLimit', 'later'].map((kind) => ({ kind }))).map((bar) => bar.kind)).toEqual(['planLimit', 'paused', 'goal', 'backgroundTasks', 'later', 'queue'])
+  })
+
+  it('closes the queue to a line first, then turns the least pressing into chips', () => {
+    expect(plan(208, [queue, {}, {}])).toEqual({ shown: 3, expanded: true })
+    expect(plan(207, [queue, {}, {}])).toEqual({ shown: 3, expanded: false })
+    // Two strips, the chips and the gaps between: 122. One strip and the chips: 78.
+    expect(plan(125, [queue, {}, {}])).toEqual({ shown: 2, expanded: false })
+    expect(plan(121, [queue, {}, {}])).toEqual({ shown: 1, expanded: false })
+    expect(plan(60, [queue, {}, {}])).toEqual({ shown: 0, expanded: false })
+  })
+
+  it('never gives many things a strip each, and always gives one thing its own', () => {
+    expect(plan(900, Array.from({ length: 6 }, () => ({})))).toEqual({ shown: 4, expanded: true })
+    expect(plan(20, [queue])).toEqual({ shown: 1, expanded: false })
+    expect(plan(0, [queue])).toEqual({ shown: 1, expanded: true })
+  })
+})
+
 describe('fitting the row', () => {
   const chips: ChipWidths[] = Array.from({ length: 4 }, () => ({ full: 100, compact: 50 }))
-  const fit = (room: number, line = 0) => fitRow({ room, gap: 6, more: 40, line, chips })
+  const fit = (room: number) => fitRow({ room, gap: 6, more: 40, chips })
 
   it('drops words from the end first, then puts the last ones behind +N', () => {
     expect(fit(418)).toEqual({ compactFrom: 4, shown: 4 })
@@ -31,12 +55,6 @@ describe('fitting the row', () => {
     expect(fit(218)).toEqual({ compactFrom: 0, shown: 4 })
     // Three at 50, "+1" at 40 and three gaps.
     expect(fit(217)).toEqual({ compactFrom: 0, shown: 3 })
-  })
-
-  it('gives a line its room first, and leaves the rest a way in', () => {
-    expect(fit(300, 200)).toEqual({ compactFrom: 0, shown: 0 })
-    expect(fit(300, 900)).toEqual({ compactFrom: 0, shown: 0 })
-    expect(fit(424, 200)).toEqual({ compactFrom: 0, shown: 4 })
   })
 
   it('shows everything until the row has a width', () => {

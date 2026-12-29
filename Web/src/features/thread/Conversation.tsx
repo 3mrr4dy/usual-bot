@@ -20,6 +20,7 @@ import { newLineItem } from '@/model/chat/readState'
 import type { TranscriptItem } from '@/model/chat/transcriptItem'
 import { type Contact, profileOf } from '@/model/contact'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
+import { textDirection } from '@/lib/bidi'
 import { cn } from '@/lib/utils'
 import { appearedAnnouncement, type WaitingCards } from '@/features/thread/announcements'
 import { ApprovalCard } from '@/features/thread/cards/ApprovalCard'
@@ -153,8 +154,14 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
   const working = now && lost ? { text: reconnectingWords, since: now.since } : now
   const streams = progressive && running && !runsForABot && thread.state.showsWords
   const lastShown = streams ? items.findLast((item) => showsTools || !isToolActivity(item)) : undefined
+  /** The way your last message reads, which the reply's first words most likely do too. */
+  const asked = useMemo(() => {
+    const last = items.findLast((item) => item.content.kind === 'user')?.content
+    return last?.kind === 'user' ? textDirection(last.text.slice(0, 500)) : undefined
+  }, [items])
   const content = useRef<HTMLDivElement>(null)
   const drawn = useRef(false)
+  const drawnWords = useRef('')
   /** Its first words are on screen: a few that may still turn out to be a file's name don't show at once. */
   const [speaks, setSpeaks] = useState(false)
   if (speaks && !streams) setSpeaks(false)
@@ -162,7 +169,7 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
     drawn.current = true
     setSpeaks(true)
   }, [])
-  useSealedInPlace({ content, drawn, load, items, streams })
+  useSealedInPlace({ content, drawn, written: drawnWords, load, items, streams })
   // The tools used since the Bot last said something open under the waiting line; once it speaks, they're a line of their own there.
   const newest = items[items.length - 1]
   const currentRun = working && !writing && !speaks && showsTools && newest?.content.kind === 'activity' ? newest.content.steps : null
@@ -190,7 +197,7 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
   const live = runsForABot ? null : (
     <>
       {/* First, where the finished message will be. */}
-      {running && <StreamingReply thread={thread} agentName={agentName} joinsAbove={lastShown?.content.kind === 'assistant'} streams={streams} working={working} steps={currentRun} still={lost} session={session} onDrawn={onDrawn} />}
+      {running && <StreamingReply thread={thread} agentName={agentName} joinsAbove={lastShown?.content.kind === 'assistant'} streams={streams} working={working} steps={currentRun} still={lost} session={session} asked={asked} drawnWords={drawnWords} onDrawn={onDrawn} />}
       {showsTools && <ProgressLines todos={thread.state.live.countedTodos} helpers={thread.state.live.helpers} thread={thread} />}
     </>
   )

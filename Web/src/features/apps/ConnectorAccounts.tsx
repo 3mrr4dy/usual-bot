@@ -3,7 +3,7 @@ import { LoaderCircle } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { accountCount, ConnectButton } from '@/features/apps/ConnectorConnect'
+import { accountCount, ConnectButton, lapsedAccounts } from '@/features/apps/ConnectorConnect'
 import { SheetSection } from '@/features/profile/SheetForm'
 import { Confirm } from '@/features/settings/gateway/Confirm'
 import type { Connector, ConnectorAccount, ConnectorList } from '@/model/apps/ConnectorList'
@@ -21,8 +21,9 @@ export function ConnectorAccounts({ list, connector, agentName }: { list: Connec
   const [removing, setRemoving] = useState<string | null>(null)
   const nameOf = (account: ConnectorAccount) => account.alias || account.label || (accounts.length > 1 ? `Account ${accounts.indexOf(account) + 1}` : `${connector.name} account`)
   // Signing in again is only for one that needs it: Hermes answers a working one with "connected".
-  const signsInAgain = connector.isConnected && accounts.some((account) => !account.active)
-  const connecting = list.connecting.has(connector.slug)
+  const signsInAgain = connector.isConnected && lapsedAccounts(connector) > 0
+  const attempt = list.connecting.get(connector.slug)?.kind
+  const connecting = attempt !== undefined
   const unlisted = accounts.length === 0 && (connector.isConnected || accountCount(connector) > 0)
 
   return (
@@ -59,6 +60,12 @@ export function ConnectorAccounts({ list, connector, agentName }: { list: Connec
       {(!connector.isConnected || signsInAgain || connecting) && (
         <div className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-2">
           <ConnectButton connector={connector} list={list} title={signsInAgain ? 'Reconnect' : 'Connect'} size="sm" />
+          {attempt === 'waiting' && <span className="min-w-0 flex-1 text-[12.5px] leading-snug text-secondary-ink">Finish on the page that opened. If it’s closed or never opened, stop and try again.</span>}
+          {attempt === 'failed' && (
+            <Button type="button" variant="ghost" size="sm" onClick={() => void list.cancelConnecting(connector)}>
+              Dismiss
+            </Button>
+          )}
           {!connecting && !signsInAgain && (
             <span className="min-w-0 flex-1 text-[12.5px] leading-snug text-secondary-ink">Opens {connector.name}’s sign-in page. {agentName} can use it once you finish.</span>
           )}

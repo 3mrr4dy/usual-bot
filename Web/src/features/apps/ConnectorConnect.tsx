@@ -9,6 +9,17 @@ export function accountCount(connector: Connector): number {
   return Math.max(connector.accounts?.length ?? 0, connector.accountIds.length)
 }
 
+/** Accounts that stopped working: their sign-in ran out, or the vendor ended it. */
+export function lapsedAccounts(connector: Connector): number {
+  return connector.accounts?.filter((account) => !account.active).length ?? 0
+}
+
+/** How many accounts work now, over all the apps: one app can have several. */
+export function activeAccounts(connectors: readonly Connector[]): number {
+  // A connected app whose accounts Hermes doesn't list has at least the one.
+  return connectors.reduce((sum, { accounts, isConnected }) => sum + (accounts?.length ? accounts.filter((account) => account.active).length : isConnected ? 1 : 0), 0)
+}
+
 export function connectorStatus(list: ConnectorList, connector: Connector): { words: string | undefined; isProblem: boolean } {
   const connecting = list.connecting.get(connector.slug)
   if (connecting?.kind === 'starting') return { words: 'Getting the sign-in page…', isProblem: false }
@@ -16,6 +27,8 @@ export function connectorStatus(list: ConnectorList, connector: Connector): { wo
   if (connecting?.kind === 'failed') return { words: connecting.message, isProblem: true }
   if (connector.isConnected) {
     const count = accountCount(connector)
+    const lapsed = lapsedAccounts(connector)
+    if (lapsed > 0) return { words: count === 1 ? 'Needs signing in again' : `${lapsed} of ${count} accounts ${lapsed === 1 ? 'needs' : 'need'} signing in again`, isProblem: true }
     return { words: count > 1 ? `Connected · ${count} accounts` : 'Connected', isProblem: false }
   }
   return { words: connector.statusReason ?? connector.summary, isProblem: connector.statusReason !== undefined }

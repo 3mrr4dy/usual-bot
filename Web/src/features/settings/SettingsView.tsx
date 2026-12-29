@@ -13,6 +13,7 @@ import { Check, ChevronLeft, ChevronRight, Plus, Server } from 'lucide-react'
 import { Fragment, type ReactNode, useLayoutEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { settingsPath, useIsPhone, useShellNavigation, useShellRoute } from '@/features/shell/navigation'
+import { parseRoute } from '@/features/shell/routes'
 import { gatewayName, linkDotClass, NewsDot } from '@/features/sidebar/GatewayStatusButton'
 import { NotificationSettings } from '@/features/notifications/NotificationSettings'
 import { AboutSection } from '@/features/settings/About'
@@ -26,6 +27,7 @@ import { SearchField } from '@/features/settings/SearchField'
 import type { SettingsEntry } from '@/features/settings/settingsIndex'
 import { type SettingsPage, settingsPages } from '@/features/settings/settingsPages'
 import { SettingsResults } from '@/features/settings/SettingsSearch'
+import { SkillsSettings } from '@/features/settings/SkillsSettings'
 import { UsageSettings } from '@/features/usage/UsageSettings'
 import { VoiceSettings } from '@/features/voice/VoiceSettings'
 import { useWorthDoingCount, WorthDoingMark } from '@/features/settings/gateway/WorthDoingRow'
@@ -85,6 +87,8 @@ function content(page: SettingsPage, isPhone: boolean): ReactNode {
       return <BotsSettings />
     case 'connections':
       return <ConnectionsSettings />
+    case 'skills':
+      return <SkillsSettings />
     case 'usage':
       // Its own form: a Bot's numbers open inside it.
       return <UsageSettings />
@@ -93,14 +97,29 @@ function content(page: SettingsPage, isPhone: boolean): ReactNode {
   }
 }
 
+/**
+ * Opens a tab's page, going by the address as it is now. The router draws a new page a moment after
+ * the address changes, and until then a tab that still looks open (Bots, just after its Plugins row)
+ * would do nothing: Radix, and `openSettings`, take it for the page you're on.
+ */
+function useOpenTab(): (id: SettingsPage) => void {
+  const navigate = useNavigate()
+  const { state } = useLocation()
+  return (id) => {
+    const now = parseRoute(window.location.pathname)
+    if (now.kind !== 'settings' || (settingsPageOf(now.tab) ?? 'general') === id) return
+    navigate(settingsPath(id), { replace: true, state })
+  }
+}
+
 /** Keep the tabs mounted for arrow-key navigation. Each page opens at the top of its own form. */
 function SettingsWindow({ page, openEntry }: { page: SettingsPage; openEntry: (entry: SettingsEntry) => void }) {
   const [query, setQuery] = useState('')
-  const navigation = useShellNavigation()
+  const openTab = useOpenTab()
   const { search } = useLocation()
   const worthDoing = useWorthDoingCount(useActiveGateway())
   return (
-    <TabsPrimitive.Root orientation="vertical" value={page} onValueChange={(next) => navigation.openSettings(next)} className="settings-window flex h-full bg-pane text-ink">
+    <TabsPrimitive.Root orientation="vertical" value={page} onValueChange={(next) => openTab(next as SettingsPage)} className="settings-window flex h-full bg-pane text-ink">
       <div className="flex w-[216px] shrink-0 flex-col gap-2 overflow-y-auto p-3">
         <SearchField label="Search settings" value={query} onChange={setQuery} />
         {query.trim() !== '' && <SettingsResults query={query} isPhone={false} open={openEntry} />}
@@ -115,6 +134,9 @@ function SettingsWindow({ page, openEntry }: { page: SettingsPage; openEntry: (e
               )}
               <TabsPrimitive.Trigger
                 value={id}
+                // Radix says nothing for the tab it still shows as open; the others come through onValueChange.
+                onMouseDown={(event) => id === page && event.button === 0 && !event.ctrlKey && openTab(id)}
+                onFocus={() => id === page && openTab(id)}
                 className="flex min-h-9 cursor-pointer items-center gap-3 rounded-sm px-3 text-sm font-medium outline-none hover:bg-bubble focus-visible:ring-2 focus-visible:ring-ring active:bg-selection pointer-coarse:min-h-11"
               >
                 <Icon aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
@@ -199,6 +221,7 @@ function PhoneList({ openEntry }: { openEntry: (entry: SettingsEntry) => void })
               </PhoneRow>
               <PageRow page="bots" />
               <PageRow page="connections" />
+              <PageRow page="skills" />
               <PageRow page="plugins" />
               <PageRow page="usage" />
             </PhoneGroup>

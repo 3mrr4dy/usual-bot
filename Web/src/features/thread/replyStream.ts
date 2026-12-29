@@ -4,6 +4,7 @@
  * reasoning and anything that could still be a silence marker.
  */
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { lightenTail } from '@/features/thread/freshInk'
 import { isDeliveryMarker, parseBlocks, voiceMarker } from '@/features/thread/markdownBlocks'
 import type { TranscriptItem } from '@/model/chat/transcriptItem'
 import { widgetOpening } from '@/model/chat/widgetDirective'
@@ -60,12 +61,22 @@ const longestSpread = 480
 const longestGap = 1000
 /** A last word with nothing after it waits this long (ms) for the rest of it. */
 const settles = 90
+/** A joined script's letters change shape as the rest of a word comes, so its last word waits past the usual time between words, up to this (ms). */
+const settlesJoined = 400
+const joined = /[\p{Script=Arabic}\p{Script=Syriac}\p{Script=Mongolian}\p{Script=Nko}\p{Script=Adlam}]\p{M}*$/u
 /** Time between updates (ms), and on a machine that can't keep up with that. */
 const step = 32
 const slowStep = 80
+/** An update may take one part in this many of the time until the next, so typing and scrolling stay quick beside a long list. */
+const share = 4
 /** A word longer than this comes in parts, as an address does. */
 const longestWord = 24
 const spaceless = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u
+
+/** How long (ms) the last word of `target` waits for the rest of it, when words come `gap` apart. */
+export function settleTime(target: string, gap: number): number {
+  return joined.test(target.slice(-8)) ? Math.min(Math.max(gap * 1.5, settles), settlesJoined) : settles
+}
 
 /** Whether a word ends at `end`. Scripts without spaces can stop after any letter. */
 function endsWord(text: string, end: number): boolean {
@@ -111,10 +122,14 @@ export function useRevealed(target: string, instant: boolean): string {
   // Words that changed keep what they share. Another stretch of the reply starts with its first word, so its bubble never empties.
   const shown = target.startsWith(kept) ? kept : shared(kept, target) || revealed('', target, 1)
   const behind = shown.length < target.length
-  /** `credit`: characters that may come in now, below zero after a long word. `rate`: characters a ms. `due`: when all that has come should show. */
-  const pace = useRef({ shown, target, credit: 1, rate: slowest / 1000, due: 0, gap: shortestSpread, arrived: -Infinity, ran: -Infinity })
+  /** `credit`: characters that may come in now, below zero after a long word. `rate`: characters a ms. `due`: when all that has come should show. `began`, `cost`: when an update started, and how long they take. */
+  const pace = useRef({ shown, target, credit: 1, rate: slowest / 1000, due: 0, gap: shortestSpread, arrived: -Infinity, ran: -Infinity, began: 0, cost: 0 })
   useLayoutEffect(() => {
-    pace.current.shown = shown
+    const at = pace.current
+    at.shown = shown
+    // The words are in the page by now, and not yet painted.
+    if (at.began > 0) at.cost += (performance.now() - at.began - at.cost) * 0.5
+    at.began = 0
   }, [shown])
   useLayoutEffect(() => {
     const now = performance.now()
@@ -146,7 +161,7 @@ export function useRevealed(target: string, instant: boolean): string {
       before = now
       // Frames that come late are a machine that needs longer for each update.
       every = late > 50 ? slowStep : Math.max(step, every - 1)
-      if (now - drew >= every) {
+      if (now - drew >= Math.max(every, Math.min(at.cost * share, slowStep))) {
         drew = now
         const elapsed = Math.max(now - at.ran, 0)
         const left = at.due - at.ran
@@ -157,10 +172,11 @@ export function useRevealed(target: string, instant: boolean): string {
         // Nor does a long word that came in early hold back the last ones.
         if (elapsed >= left) at.credit = Math.max(at.credit, behindBy)
         // Nothing was drawn for a while, as in a hidden tab: what came meanwhile is there on return.
-        const words = instant || elapsed > longestGap ? at.target : at.credit > 0 ? revealed(at.shown, at.target, at.credit, now - at.arrived >= settles) : at.shown
+        const words = instant || elapsed > longestGap ? at.target : at.credit > 0 ? revealed(at.shown, at.target, at.credit, now - at.arrived >= settleTime(at.target, at.gap)) : at.shown
         if (words !== at.shown) {
           at.credit = instant || elapsed > longestGap ? 0 : at.credit - (words.length - at.shown.length)
           at.shown = words
+          at.began = performance.now()
           setKept(words)
         } else at.credit = Math.min(at.credit, 1)
       }
@@ -190,9 +206,10 @@ export function usePaused(words: string, writing: boolean, busy = false): boolea
 /**
  * The finished message takes the place of the one being written without coming in again
  * (`useArrivalMotion` settles every new reply). It runs in a parent of the transcript, so after the
- * motion starts and before the page is painted. `drawn`: words of the reply were on screen.
+ * motion starts and before the page is painted. `drawn`: words of the reply were on screen. `written`:
+ * those words, when the ones it ends with should settle into ink as the rest did.
  */
-export function useSealedInPlace({ content, drawn, load, items, streams }: { content: RefObject<HTMLElement | null>; drawn: RefObject<boolean>; load: number; items: readonly TranscriptItem[]; streams: boolean }) {
+export function useSealedInPlace({ content, drawn, written, load, items, streams }: { content: RefObject<HTMLElement | null>; drawn: RefObject<boolean>; written?: RefObject<string>; load: number; items: readonly TranscriptItem[]; streams: boolean }) {
   const before = useRef({ load, items })
   useLayoutEffect(() => {
     const last = before.current
@@ -203,7 +220,15 @@ export function useSealedInPlace({ content, drawn, load, items, streams }: { con
       const row = sealed && content.current?.querySelector(`[data-row-id="${sealed.id}"]`)
       // jsdom has no Web Animations. A CSS animation is the message's own, such as a spinner.
       if (row && typeof row.getAnimations === 'function') for (const motion of row.getAnimations({ subtree: true })) if (!('animationName' in motion)) motion.cancel()
+      if (row && written?.current && sealed.content.kind === 'assistant') {
+        const words = [...row.querySelectorAll<HTMLElement>('[data-message-words]')].at(-1)
+        const shown = written.current.trimEnd()
+        if (words && sealed.content.text.startsWith(shown)) lightenTail(words, sealed.content.text.trimEnd().length - shown.length)
+      }
     }
-    if (!streams) drawn.current = false
+    if (!streams) {
+      drawn.current = false
+      if (written) written.current = ''
+    }
   })
 }

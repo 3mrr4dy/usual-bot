@@ -9,6 +9,8 @@ import type { GatewayModel } from '@/model/gateway/GatewayModel'
 import { sessionsChange } from '@/model/gateway/sessionsChanged'
 import { GatewayStore } from '@/model/gateway/store'
 import { Observable } from '@/model/observable'
+import { labelOf, type WorkspaceLabel } from '@shared/sessionLabels'
+import { WorkspaceSync } from './workspaceSync'
 
 export interface WorkspaceRow {
   id: string
@@ -38,8 +40,10 @@ GatewayStore.onWipe((gateway) => {
   local.set(prefKey(gateway), null)
   local.set(choiceKey(gateway), null)
 })
-type Labels = Partial<Pick<WorkspaceRow, 'title' | 'pinned' | 'archived'>> & { createdHere?: boolean }
+type Labels = Partial<Pick<WorkspaceRow, 'title' | 'pinned' | 'archived'>> & { createdHere?: boolean; generated?: boolean }
 type Stored = Record<string, Labels>
+type Continuation = { cursor: string; seen: Set<string> }
+const listBatch = 5
 
 function entry(storedId: string, title: string, preview: string, updatedAt: number, profile: string): WorkspaceRow {
   return { id: rowKey(profile, storedId), storedId, title: title.trim() || preview.trim().slice(0, 80) || 'New session', preview, updatedAt, pinned: false, archived: false, running: false, profile }
@@ -74,10 +78,14 @@ export function workspaceOf(gateway: GatewayModel): SessionWorkspace {
 }
 
 export class SessionWorkspace extends Observable {
+  readonly sync: WorkspaceSync
   private entries = new Map<string, WorkspaceRow>()
   private unpublished = new Set<string>()
   private labels: Stored
   private generation = 0
+  private continuations = new Map<string, Continuation>()
+  private pages = listBatch
+  get hasMore() { return this.continuations.size > 0 }
   creating = false
   loading = false
   listError: string | null = null
@@ -120,6 +128,7 @@ export class SessionWorkspace extends Observable {
     super()
     const labels = gateway.isDemo ? null : local.getJSON<unknown>(prefKey(gateway.id), null)
     this.labels = isObject(labels) ? labels as Stored : {}
+    this.sync = new WorkspaceSync(gateway, () => this.forSync(), records => this.adopt(records), () => this.changed())
     if (!gateway.isDemo) this.profileChoice = local.get(choiceKey(gateway.id)) || owner
     // Local text can be recovered immediately, even if this is an offline hard
     // reload. Only an authenticated listing can make a row attachable.
@@ -156,6 +165,30 @@ export class SessionWorkspace extends Observable {
     })
   }
 
+  private forSync(): WorkspaceLabel[] {
+    return Object.entries(this.labels).flatMap(([key, value]) => {
+      if (!key.startsWith(prefix) || !isObject(value)) return []
+      const record = labelOf({ id: key.slice(prefix.length), title: value.generated ? undefined : value.title,
+        pinned: value.pinned, archived: value.archived })
+      return record ? [record] : []
+    })
+  }
+
+  private adopt(records: WorkspaceLabel[]) {
+    const latest = local.getJSON<unknown>(prefKey(this.gateway.id), null)
+    if (isObject(latest)) this.labels = latest as Stored
+    for (const { id, ...patch } of records) {
+      const key = sessionContact(id)
+      this.labels[key] = { ...this.labels[key], ...patch, ...(patch.title !== undefined ? { generated: false } : {}) }
+    }
+    if (records.length) local.setJSON(prefKey(this.gateway.id), this.labels)
+  }
+
+  /** A branch name can contain the original chat's preview. Never sync it automatically. */
+  nameBranch(id: string, title: string) {
+    this.change(id, { title, generated: true })
+  }
+
   change(id: string, patch: Labels) {
     if (!this.entries.has(id)) return
     const key = sessionContact(id)
@@ -163,12 +196,24 @@ export class SessionWorkspace extends Observable {
       const latest = local.getJSON<unknown>(prefKey(this.gateway.id), null)
       if (isObject(latest)) this.labels = latest as Stored
     }
-    this.labels[key] = { ...this.labels[key], ...patch }
+    this.labels[key] = { ...this.labels[key], ...patch, ...(patch.title !== undefined ? { generated: patch.generated === true } : {}) }
     if (!this.gateway.isDemo) local.setJSON(prefKey(this.gateway.id), this.labels)
+    if (!patch.generated && (patch.title !== undefined || patch.pinned !== undefined || patch.archived !== undefined)) {
+      this.sync.edit({ id, title: patch.title, pinned: patch.pinned, archived: patch.archived })
+    }
     this.changed()
   }
 
-  async refresh(selected?: string | null) {
+  async loadMore(selected: string | null) {
+    if (!this.hasMore || this.loading || this.creating) return
+    await this.readList(selected, this.loadedOn === this.gateway.connection)
+  }
+
+  refresh(selected?: string | null) {
+    return this.readList(selected, false)
+  }
+
+  private async readList(selected: string | null | undefined, append: boolean) {
     const { gateway } = this
     if (gateway.isDemo) return
     const link = gateway.onlineLink
@@ -180,6 +225,7 @@ export class SessionWorkspace extends Observable {
       return
     }
     this.loading = true
+    this.sync.onListRead()
     this.listError = null
     this.changed()
     const connection = gateway.connection
@@ -190,7 +236,11 @@ export class SessionWorkspace extends Observable {
       // Each profile has its own storage and live handle list. Publish the pair together.
       // A failed page must never clear a previously loaded list.
       const entries = new Map<string, WorkspaceRow>()
+      const next = new Map<string, Continuation>()
       const profiles = this.profiles
+      if (append) for (const [id, row] of this.entries) {
+        if (profiles.has(row.profile) && !row.unavailable) entries.set(id, row)
+      }
       const incomplete = new Set<string>()
       // A selected conversation can render as soon as its own profile answers.
       // Do not make it wait behind hundreds of older rows from another profile.
@@ -201,8 +251,13 @@ export class SessionWorkspace extends Observable {
           .filter(c => c.kind === 'agent' && profileOf(c) === profile && c.chatId).map(c => c.chatId))
         const readPages = async (scope: 'stored' | 'live') => {
           const res = new Map<string, WorkspaceRow>()
-          const seen = new Set<string>()
-          let cursor: string | undefined
+          const key = profile + ':' + scope
+          const continuation = append ? this.continuations.get(key) : undefined
+          if (append && !continuation) return res
+          if (continuation) next.set(key, continuation) // keep the cursor until all requests succeed
+          const seen = new Set(continuation?.seen)
+          let cursor = continuation?.cursor
+          let remaining = append ? listBatch : this.pages
           do {
             const reply = await link.request('session.list', {
               profile, scope, picker: true, include_hidden: false, limit: scope === 'live' ? 200 : 100, ...(cursor ? { cursor } : {})
@@ -217,9 +272,14 @@ export class SessionWorkspace extends Observable {
               }
             }
             cursor = str(field(reply, 'next_cursor'))
-            if (!cursor || seen.has(cursor)) break
+            if (!cursor || seen.has(cursor)) {
+              cursor = undefined
+              break
+            }
             seen.add(cursor)
-          } while (seen.size < 5)
+          } while (--remaining > 0)
+          if (cursor) next.set(key, { cursor, seen })
+          else next.delete(key)
           return res
         }
         // Either half can fail independently. Only two requests are ever outstanding.
@@ -234,7 +294,8 @@ export class SessionWorkspace extends Observable {
           for (const [id, row] of result.value) {
             const saved = entries.get(id)
             // Live summaries can omit the preview, title and last activity.
-            if (saved) {
+            if (saved && !saved.unavailable) {
+              if (append && saved.running && !row.running) continue
               if (row.title === 'New session' || row.title === row.preview) row.title = saved.title
               row.preview ||= saved.preview
               row.updatedAt = Math.max(saved.updatedAt, row.updatedAt)
@@ -267,6 +328,8 @@ export class SessionWorkspace extends Observable {
         }
       }
       if (this.last && !entries.has(this.last)) this.last = null
+      if (append && [...this.continuations].some(([key, page]) => next.get(key) !== page)) this.pages += listBatch
+      this.continuations = next
       this.entries = entries
       this.loadedOn = connection
     } catch (error) {
@@ -279,16 +342,17 @@ export class SessionWorkspace extends Observable {
     }
   }
 
-  async create(): Promise<string | null> {
+  /** On the profile picked for new sessions, or on `profile` without changing that choice. */
+  async create(profile = this.newProfile): Promise<string | null> {
     if (this.creating) return null
     const { gateway } = this
     const link = gateway.onlineLink
-    const profile = this.newProfile
     const connection = gateway.connection
     this.creating = true
     this.createError = null
     this.changed()
     try {
+      if (!this.profiles.has(profile)) throw new Error('This profile is no longer on the gateway.')
       let opened: Opened | undefined
       if (!gateway.isDemo) {
         if (!link) throw new Error('Reconnect before starting a session.')

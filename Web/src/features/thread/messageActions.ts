@@ -3,7 +3,7 @@
  * message. Set by the chat or room; reactions exist only in chats with one Bot (rooms have no
  * reaction call). Right-click (or touch and hold) includes the actions already beside the message on desktop.
  */
-import { Copy, EyeOff, Link, MessageSquareQuote, Pencil, Pin, PinOff, Reply, Forward, SmilePlus, RotateCw, Square, TextQuote, TextSelect, Undo2, Volume2 } from 'lucide-react'
+import { Copy, EyeOff, GitBranch, Link, MessageSquareQuote, Pencil, Pin, PinOff, Reply, Forward, SmilePlus, RotateCw, Square, TextQuote, TextSelect, Undo2, Volume2 } from 'lucide-react'
 import { createContext } from 'react'
 import { announce } from '@/components/announce'
 import { type MenuEntry, separator, tidy } from '@/components/menu'
@@ -50,8 +50,20 @@ export interface MessagePins {
 
 export const MessageActionsContext = createContext<MessageActions | null>(null)
 
+/** Branch from Here, in a session's messages. */
+export interface MessageBranch {
+  canBranch: (item: TranscriptItem) => boolean
+  /** Why it can't run right now; it shows greyed out with it. */
+  unavailable: () => string | null
+  open: (item: TranscriptItem) => void
+}
+
+/** Set around a session's conversation only: Bots and rooms have one chat each, so they have no branches. */
+export const MessageBranchContext = createContext<MessageBranch | null>(null)
+
 export interface MenuState {
   item: TranscriptItem
+  branch?: MessageBranch | null
   /** When it was said, over the menu: a finger has no hover to show it. */
   said: string | null
   /** React and Reply are already beside the desktop menu trigger. */
@@ -115,6 +127,12 @@ export function messageMenu(actions: MessageActions, state: MenuState): MenuEntr
     const pins = actions.pins
     const pinned = pins.isPinned(item)
     entries.push({ kind: 'item', label: pinned ? 'Unpin' : 'Pin', icon: pinned ? PinOff : Pin, onSelect: () => pins.toggle(item) })
+  }
+  if (state.branch?.canBranch(item)) {
+    const branch = state.branch
+    const reason = branch.unavailable()
+    entries.push({ kind: 'item', label: 'Branch from Here…', icon: GitBranch, disabled: reason !== null, onSelect: () => branch.open(item) })
+    if (reason) entries.push({ kind: 'note', label: reason })
   }
   const canEdit = actions.canEdit(item)
   const canRetry = actions.canRetry(item)

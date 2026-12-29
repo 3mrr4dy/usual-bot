@@ -1,8 +1,8 @@
 /**
  * Port of UsualUI/Thread/QueuedMessages.swift.
  *
- * The messages waiting to go, in their order, drawn for the popover that opens from the composer's
- * activity row, which brings the surface, edge and shadow: held ones first (Stop took
+ * The messages waiting to go, in their order, in their strip above the message box, or in the panel
+ * the strip opens when there's no room for them (`ActivityRow`), which brings the surface: held ones first (Stop took
  * them back, or the gateway holds them for it, and they wait for Resume), then the ones the gateway
  * sends when the reply ends. Each can be edited (back into the box, files too), sent now or removed.
  * Files can't steer a reply, so a message with files is sent now only when nothing runs.
@@ -10,8 +10,8 @@
 import { prefersStillness } from '@/lib/motion'
 import { ArrowUp, LoaderCircle, Paperclip, Pencil, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import { type RefObject, useLayoutEffect, useRef, useState } from 'react'
-import { useCloseActivity } from '@/features/composer/ActivityPanel'
+import { type RefObject, useContext, useLayoutEffect, useRef, useState } from 'react'
+import { ActivityPlace, useCloseActivity } from '@/features/composer/ActivityPanel'
 import { shownDirection } from '@/features/composer/composerBidi'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
@@ -57,6 +57,7 @@ const offlineHint = 'Unavailable until this chat reconnects'
 
 export function QueuedMessages({ thread }: { thread: ChatThread }) {
   const section = useRef<HTMLElement>(null)
+  const inStrip = useContext(ActivityPlace) === 'strip'
   // What you wrote offline shows in the chat instead (`OutboxBubbles`).
   const queued = thread.queuedOnGateway
   const keepFocus = useFocusInQueue(section)
@@ -74,20 +75,26 @@ export function QueuedMessages({ thread }: { thread: ChatThread }) {
       : { key: 'waiting', title: 'Queued', detail: 'Your gateway sends each when the reply before it ends.', messages: waiting, resumes: false }
   ].filter((group) => group.messages.length > 0)
   return (
-    <section ref={section} tabIndex={-1} aria-label="Queued messages" className="flex min-w-0 flex-col py-1.5 text-ink outline-none" {...keepFocus}>
+    <section ref={section} tabIndex={-1} aria-label="Queued messages" className={cn('flex min-w-0 flex-col text-ink outline-none', inStrip ? 'pt-1 pb-1.5' : 'py-1.5')} {...keepFocus}>
       {groups.map((group, index) => (
-        <div key={group.key} className={cn('flex min-w-0 flex-col', index > 0 && 'mt-1.5 border-t border-border pt-1.5')}>
-          <div className="flex items-center gap-3 px-4 pt-2 pb-2">
-            <div className="min-w-0 flex-1">
-              {/* Its name is the whole sentence, so the line under it isn't read twice. */}
-              <h3 aria-label={`${group.title}. ${group.detail}`} className="flex items-baseline gap-1.5 text-[13.5px] leading-5 font-semibold">
-                {group.title}
-                <span className="text-[12.5px] font-medium text-secondary-ink tabular-nums">{group.messages.length}</span>
+        <div key={group.key} className={cn('flex min-w-0 flex-col', index > 0 && (inStrip ? 'mt-1' : 'mt-1.5 border-t border-border pt-1.5'))}>
+          <div className={cn('flex items-center gap-3 px-4', inStrip ? 'min-h-7 pe-2' : 'py-2')}>
+            {inStrip ? (
+              <h3 aria-label={`${group.title}. ${group.detail}`} className="min-w-0 flex-1 truncate text-[12.5px] leading-5 text-secondary-ink">
+                <span className="font-semibold">{group.title}.</span> {group.detail}
               </h3>
-              <p aria-hidden="true" className="text-[12px] leading-4 text-secondary-ink">
-                {group.detail}
-              </p>
-            </div>
+            ) : (
+              <div className="min-w-0 flex-1">
+                {/* Its name is the whole sentence, so the line under it isn't read twice. */}
+                <h3 aria-label={`${group.title}. ${group.detail}`} className="flex items-baseline gap-1.5 text-[13.5px] leading-5 font-semibold">
+                  {group.title}
+                  <span className="text-[12.5px] font-medium text-secondary-ink tabular-nums">{group.messages.length}</span>
+                </h3>
+                <p aria-hidden="true" className="text-[12px] leading-4 text-secondary-ink">
+                  {group.detail}
+                </p>
+              </div>
+            )}
             {group.resumes && <Resume thread={thread} />}
           </div>
           <Rows thread={thread} messages={group.messages} shares={groups.length > 1} />
@@ -109,7 +116,7 @@ function Resume({ thread }: { thread: ChatThread }) {
           onClick={() => !disabled && thread.resumeQueue()}
           aria-label="Resume the held messages"
           aria-description={hint}
-          className="ui-press relative h-7 shrink-0 cursor-pointer rounded-full bg-primary px-3 text-[12.5px] font-semibold text-primary-foreground transition-[opacity,scale] duration-100 outline-none hover:opacity-85 focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-disabled:cursor-default aria-disabled:opacity-40 pointer-coarse:h-9 pointer-coarse:px-4 pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-1"
+          className="ui-press relative h-7 shrink-0 cursor-pointer rounded-full bg-primary px-3 text-[12.5px] font-semibold text-primary-foreground transition-[opacity,scale] duration-100 outline-none hover:opacity-85 focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-disabled:cursor-default aria-disabled:opacity-40 after:absolute after:inset-x-0 after:-inset-y-1 pointer-coarse:h-9 pointer-coarse:px-4 max-[500px]:h-9 max-[500px]:px-4"
         >
           Resume
         </button>
@@ -121,10 +128,11 @@ function Resume({ thread }: { thread: ChatThread }) {
 
 /** A long queue scrolls under its heading, so Resume stays in reach and the popover fits a phone. */
 function Rows({ thread, messages, shares }: { thread: ChatThread; messages: QueuedMessage[]; shares: boolean }) {
+  const inStrip = useContext(ActivityPlace) === 'strip'
   const list = useRef<HTMLUListElement>(null)
   useRowMotion(list)
   return (
-    <ul ref={list} className={cn('thin-scroll relative flex flex-col overflow-x-hidden overflow-y-auto overscroll-contain', shares ? 'max-h-[min(200px,24dvh)]' : 'max-h-[min(300px,40dvh)]')}>
+    <ul ref={list} className={cn('thin-scroll relative flex flex-col overflow-x-hidden overflow-y-auto overscroll-contain', inStrip ? (shares ? 'max-h-[88px]' : 'max-h-[136px]') : shares ? 'max-h-[min(200px,24dvh)]' : 'max-h-[min(300px,40dvh)]')}>
       {messages.map((message) => (
         <Row key={message.id} thread={thread} message={message} />
       ))}
@@ -136,6 +144,7 @@ type RowAction = 'edit' | 'send' | 'remove'
 
 function Row({ thread, message }: { thread: ChatThread; message: QueuedMessage }) {
   const close = useCloseActivity()
+  const inStrip = useContext(ActivityPlace) === 'strip'
   // A touch screen has no tooltip: pressing a button that can't act now says why under the message.
   const [asked, setAsked] = useState<RowAction | null>(null)
   const state = queuedRowState(thread, message)
@@ -152,7 +161,7 @@ function Row({ thread, message }: { thread: ChatThread; message: QueuedMessage }
     <RowButton icon={icon} label={label} {...actions[action]} onClick={() => (actions[action].disabled ? setAsked(asked === action ? null : action) : act())} />
   )
   return (
-    <li className="group/row relative shrink-0 py-2 ps-4 pe-2 transition-colors duration-100 not-first:before:absolute not-first:before:inset-x-4 not-first:before:top-0 not-first:before:h-px not-first:before:bg-border hover:bg-selection/45">
+    <li className={cn('group/row relative shrink-0 ps-4 pe-2', inStrip ? 'py-0.5 pointer-coarse:py-0 max-[500px]:py-0' : 'py-2 transition-colors duration-100 not-first:before:absolute not-first:before:inset-x-4 not-first:before:top-0 not-first:before:h-px not-first:before:bg-border hover:bg-selection/45')}>
       <div className="flex min-h-8 items-center gap-2">
         {message.isFromWidget ? (
           // What a widget asks is for the Bot, as when it's sent at once: only taking it back is yours.
@@ -162,7 +171,7 @@ function Row({ thread, message }: { thread: ChatThread; message: QueuedMessage }
         ) : (
           <span className="flex min-w-0 flex-1 flex-col gap-0.5" aria-label={queuedLabel(message, thread.isHeldByStop(message))}>
             {message.text !== '' && (
-              <span dir={shownDirection(message.text)} className={cn('line-clamp-2 text-[13.5px] leading-[1.4] wrap-anywhere', sending && 'text-secondary-ink')}>
+              <span dir={shownDirection(message.text)} title={inStrip ? message.text : undefined} className={cn(inStrip ? 'line-clamp-1' : 'line-clamp-2', 'text-[13.5px] leading-[1.4] wrap-anywhere', sending && 'text-secondary-ink')}>
                 {message.text}
               </span>
             )}
@@ -207,9 +216,9 @@ function RowButton({ icon: Icon, label, hint, disabled, onClick }: { icon: Lucid
           aria-description={hint}
           aria-disabled={disabled}
           onClick={onClick}
-          className="ui-press relative grid size-7 shrink-0 cursor-pointer place-items-center rounded-full text-secondary-ink transition-[color,background-color,scale] duration-100 outline-none hover:bg-ink/8 hover:text-ink focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset aria-disabled:cursor-default aria-disabled:text-secondary-ink/45 aria-disabled:hover:bg-transparent pointer-coarse:size-9 pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-1"
+          className="ui-press relative grid size-7 shrink-0 cursor-pointer place-items-center rounded-full text-secondary-ink transition-[color,background-color,scale] duration-100 outline-none hover:bg-ink/8 hover:text-ink focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset aria-disabled:cursor-default aria-disabled:text-secondary-ink/45 aria-disabled:hover:bg-transparent pointer-coarse:size-11 max-[500px]:size-11"
         >
-          <Icon className="size-3.5 pointer-coarse:size-4" strokeWidth={2} aria-hidden="true" />
+          <Icon className="size-3.5 pointer-coarse:size-4 max-[500px]:size-4" strokeWidth={2} aria-hidden="true" />
         </button>
       </TooltipTrigger>
       <TooltipContent side="top" className="max-w-60">

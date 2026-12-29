@@ -4,7 +4,7 @@
  *
  * The browser plays each motion once on the row already on the page (Web Animations), so nothing
  * is rendered again for it, no class or timer is left behind, and the words stay selectable. Only
- * opacity and transform move: the conversation's height, which it scrolls by, never does.
+ * opacity, transform and a clip move: the conversation's height, which it scrolls by, never does.
  */
 import { type RefObject, useLayoutEffect, useRef } from 'react'
 import type { TranscriptItem } from '@/model/chat/transcriptItem'
@@ -143,6 +143,79 @@ function settleReply(row: Element) {
   )
 }
 
+/** The bubble a Bot waited in, as it was when it left the page. */
+interface Capsule {
+  face: HTMLElement
+  faceLeft: number
+  faceTop: number
+  width: number
+  height: number
+  at: number
+}
+
+let left: Capsule | null = null
+
+/** A Bot's waiting line is about to go: keeps its size and face for the reply that takes its place. */
+export function leaveCapsule(line: HTMLElement) {
+  const face = line.querySelector<HTMLElement>('.reply-face')
+  if (!face || typeof line.animate !== 'function') return
+  const box = line.getBoundingClientRect()
+  const place = face.getBoundingClientRect()
+  left = { face: face.cloneNode(true) as HTMLElement, faceLeft: place.left - box.left, faceTop: place.top - box.top, width: box.width, height: box.height, at: performance.now() }
+}
+
+/** The waiting bubble that went in this same update, once. An older one belongs to nothing that arrives now. */
+function takeCapsule(): Capsule | null {
+  const capsule = left
+  left = null
+  return capsule && performance.now() - capsule.at < 100 ? capsule : null
+}
+
+/** A Bot's waiting bubble pops up from its own side. */
+function pop(element: Element, delay: number) {
+  const easing = CSS.supports('transition-timing-function', spring) ? spring : easeOut
+  play(element, [{ transform: 'translateY(6px) scale(0.6)', transformOrigin: '19px 100%' }, { transform: 'none', transformOrigin: '19px 100%' }], { duration: 480, easing, delay })
+  play(element, [{ opacity: 0 }, { opacity: 1 }], { duration: 140, easing: 'ease-out', delay })
+}
+
+/**
+ * The waiting bubble becomes the message: it opens to the message's size while the words come in
+ * and the face hops out of their way. Only the clip, opacity and transform move, and the message is
+ * never copied. False when the reply has no bubble of words to open.
+ */
+function openFrom(capsule: Capsule, row: HTMLElement): boolean {
+  const words = row.querySelector<HTMLElement>('.message-content [data-message-words]')
+  const content = words?.closest('.message-content')
+  if (!words || !content || typeof words.animate !== 'function') return false
+  const place = words.getBoundingClientRect()
+  const base = row.getBoundingClientRect()
+  const round = getComputedStyle(words).borderRadius || '19px'
+  const right = Math.max(0, place.width - capsule.width)
+  const bottom = Math.max(0, place.height - capsule.height)
+  play(words, [{ clipPath: `inset(0px ${right}px ${bottom}px 0px round 19px)` }, { clipPath: `inset(0px 0px 0px 0px round ${round})` }], { duration: 380, easing: easeOut })
+  for (const part of words.children) play(part, [{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: easeOut, delay: 90 })
+  // What stands around the bubble, like its tools and links, follows it.
+  for (let part: Element = words; part !== content && part.parentElement; part = part.parentElement) {
+    for (const beside of part.parentElement.children) if (beside !== part) play(beside, [{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out', delay: 200 })
+  }
+  const { face } = capsule
+  face.inert = true
+  Object.assign(face.style, { position: 'absolute', left: `${place.left - base.left + capsule.faceLeft}px`, top: `${place.top - base.top + capsule.faceTop}px`, zIndex: '1', pointerEvents: 'none' })
+  row.append(face)
+  const gone = () => face.remove()
+  face
+    .animate(
+      [
+        { opacity: 1, transform: 'none', easing: 'ease-out' },
+        { opacity: 1, transform: 'translateY(-7px) scale(1.06, 1.1)', offset: 0.35, easing: 'ease-in' },
+        { opacity: 0, transform: 'translateY(-2px) scale(0.4)' }
+      ],
+      { duration: 300, fill: 'forwards' }
+    )
+    .finished.then(gone, gone)
+  return true
+}
+
 export function useArrivalMotion({
   content,
   load,
@@ -167,6 +240,7 @@ export function useArrivalMotion({
   useLayoutEffect(() => {
     const last = before.current
     before.current = { load, items, sent, hasOutbox }
+    let capsule = takeCapsule()
     const root = content.current
     if (!root) return
     const opened = last === null || last.load !== load
@@ -179,7 +253,8 @@ export function useArrivalMotion({
       if (seen.current.has(element)) continue
       seen.current.add(element)
       if (still || element.matches('.row-rise')) continue
-      settle(element, wait)
+      if (element.querySelector('.reply-capsule')) pop(element, wait)
+      else settle(element, wait)
       settled = true
     }
     // Written offline: it isn't an item yet, and it stays where it is when it goes.
@@ -192,6 +267,7 @@ export function useArrivalMotion({
       const row = root.querySelector<HTMLElement>(`[data-row-id="${id}"]`)
       if (!row) continue
       if (motion === 'rise') send(row, root)
+      else if (capsule && openFrom(capsule, row)) capsule = null
       else settleReply(row)
       settled = true
     }
