@@ -45,9 +45,12 @@ struct NewRoomSheet: View {
         Form {
             Section {
                 // Left blank, the room takes its agents' names.
-                TextField("Name", text: $name, prompt: Text(suggestion.isEmpty ? "Room name" : suggestion))
-                    .textInputTint()
-                    .onSubmit(submit)
+                FormRowLabel("Name") {
+                    TextField("Name", text: $name, prompt: Text(suggestion.isEmpty ? "Room name" : suggestion))
+                        .textInputTint()
+                        .onSubmit(submit)
+                        .formRowField()
+                }
             }
             Section {
                 ForEach(agents) { row($0) }

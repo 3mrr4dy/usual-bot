@@ -317,7 +317,7 @@
                 .foregroundStyle(Theme.ink)
                 .zoomedFrame(width: Self.size, height: Self.size)
                 .contentShape(Circle())
-                .glassEffect(.regular.interactive(), in: Circle())
+                .controlBacking(in: Circle(), interactive: true)
         }
     }
 

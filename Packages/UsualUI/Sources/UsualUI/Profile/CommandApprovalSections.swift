@@ -70,13 +70,15 @@ import SwiftUI
                     HStack {
                         Text(problem).font(.callout).foregroundStyle(.secondary)
                         Spacer()
-                        Button("Retry") { Task { await apply(nil) } }.disabled(!online || setting.busy)
+                        Button("Try Again") { Task { await apply(nil) } }.disabled(!online || setting.busy)
                     }
                 }
             } header: {
                 HStack {
                     ProfileSectionHeader(title)
-                    if setting.busy { ProgressView().controlSize(.small) }
+                    if setting.busy {
+                        ProgressView().controlSize(.small).accessibilityLabel(Text("Checking command approvals"))
+                    }
                 }
             } footer: {
                 Text(note).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

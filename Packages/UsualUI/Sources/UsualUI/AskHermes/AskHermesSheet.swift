@@ -89,6 +89,7 @@ struct AskHermesSheet: View {
                 .frame(minHeight: 120)
                 .textInputTint()
                 .accessibilityLabel(Text("Message"))
+                .formRowField()
         } header: {
             Text("This goes to your main Bot. Change it if you like.")
         }
@@ -122,8 +123,12 @@ struct AskHermesSheet: View {
                             .font(.system(.callout, design: .monospaced))
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(10)
-                            .background(Theme.codeFill, in: RoundedRectangle(cornerRadius: 8))
+                            #if os(macOS)
+                                .formField(.readOnly)
+                            #else
+                                .padding(10)
+                                .background(Theme.codeFill, in: RoundedRectangle(cornerRadius: 8))
+                            #endif
                         CopyButton(command: command, label: "Copy")
                     }
                     .padding(.vertical, 4)

@@ -76,7 +76,7 @@ private struct ChatFindingBars: View {
                     .foregroundStyle(Theme.secondaryInk)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
-                    .glassEffect(.regular, in: Capsule())
+                    .controlBacking(in: Capsule())
                     .transition(.opacity)
             }
             if !pins.isEmpty {
@@ -238,7 +238,7 @@ private struct BackFromQuote: View {
             .accessibilityLabel(Text("Stay here"))
         }
         .foregroundStyle(Theme.ink)
-        .glassEffect(.regular.interactive(), in: Capsule())
+        .controlBacking(in: Capsule(), interactive: true)
         .accessibilityElement(children: .contain)
     }
 }
@@ -298,7 +298,7 @@ private struct PinnedBar: View {
         .padding(.leading, 12)
         .padding(.trailing, 6)
         .padding(.vertical, 5)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .controlBacking(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .accessibilityElement(children: .contain)
     }
 }

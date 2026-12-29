@@ -49,7 +49,7 @@ struct ReplyToolsMark: View {
         .tip(tools.label, hint: false)
         .accessibilityLabel(Text(verbatim: tools.label))
         .accessibilityHint(Text("Shows the tools used"))
-        .popover(isPresented: $isOpen, arrowEdge: .bottom) {
+        .clientPopover(isPresented: $isOpen, arrowEdge: .bottom) {
             ReplyToolsList(tools: tools)
                 .presentationCompactAdaptation(.popover)
         }

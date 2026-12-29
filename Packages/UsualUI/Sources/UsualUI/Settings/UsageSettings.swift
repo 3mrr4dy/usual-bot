@@ -15,8 +15,9 @@ struct UsageSettings: View {
                 if let openBotID {
                     Section {
                         Button("All Bots", systemImage: "chevron.left") { self.openBotID = nil }
-                            .buttonStyle(.clickable(.borderless))
+                            .buttonStyle(DesktopActionStyle())
                     }
+                    .settingsBare()
                     BotUsageSections(model: model, botID: openBotID)
                 } else {
                     overview(usage)
@@ -137,8 +138,9 @@ private struct UsagePage: ViewModifier {
         let usage = model.usage
         let online = model.link.isOnline
         content
-            .formStyle(.grouped)
-            .thinScroller()
+            #if os(iOS)
+                .formStyle(.grouped)
+            #endif
             .environment(\.botPictures, model.pictures)
             .task(id: RefreshKey(period: usage.period, online: online)) {
                 if online, usage.isStale { await usage.refresh() }
@@ -171,13 +173,11 @@ private struct PeriodSection: View {
 
     var body: some View {
         Section {
-            Picker("Period", selection: $usage.period) {
-                ForEach(UsageOverview.Period.allCases) { Text($0.title).tag($0) }
+            SegmentedPicker("Period", selection: $usage.period, options: UsageOverview.Period.allCases) {
+                Text($0.title)
             }
-            .clickable()
-            .pickerStyle(.segmented)
-            .labelsHidden()
         }
+        .settingsBare()
     }
 }
 

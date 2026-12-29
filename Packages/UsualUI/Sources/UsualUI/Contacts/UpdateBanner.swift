@@ -87,6 +87,6 @@ private struct BannerGlass: ViewModifier {
             .scaledFont(size: 13)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
-            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 16))
+            .controlBacking(in: RoundedRectangle(cornerRadius: 16))
     }
 }

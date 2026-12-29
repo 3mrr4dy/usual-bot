@@ -36,13 +36,9 @@ struct AppAddSheet: View {
                 // Shown once Hermes says it has a catalog, so 1.0 never flashes a tab it lacks.
                 if list.catalogPhase != .loading && !list.catalogRemoved {
                     Section {
-                        Picker("Add from", selection: $source) {
-                            Text("Catalog").tag(Source.catalog)
-                            Text("Custom").tag(Source.custom)
+                        SegmentedPicker("Add from", selection: $source, options: [.catalog, .custom]) {
+                            $0 == .catalog ? Text("Catalog") : Text("Custom")
                         }
-                        .clickable()
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
                     }
                 }
                 switch shown {
@@ -55,7 +51,7 @@ struct AppAddSheet: View {
                 }
                 if let problem = list.problem {
                     Section {
-                        Text(problem).foregroundStyle(Theme.danger)
+                        ProblemNote(problem)
                     }
                 }
             }
@@ -81,10 +77,14 @@ struct AppAddSheet: View {
         Section {
             switch list.catalogPhase {
             case .loading:
-                ProgressView().controlSize(.small).frame(maxWidth: .infinity)
+                RowsLoading()
             case .failed(let message):
-                Text("Couldn't load the catalog: \(message)")
-                    .foregroundStyle(Theme.danger)
+                #if os(macOS)
+                    ReloadNote(title: "Couldn't load the catalog", message: message) { await list.loadCatalog() }
+                #else
+                    Text("Couldn't load the catalog: \(message)")
+                        .foregroundStyle(Theme.danger)
+                #endif
             case .ready:
                 let shown = list.catalog.filter(matches)
                 if shown.isEmpty {
@@ -136,7 +136,9 @@ struct AppAddSheet: View {
                         VaultSecureField(
                             title: LocalizedStringKey(
                                 key.required ? key.prompt ?? key.name : "\(key.prompt ?? key.name) (optional)"),
-                            text: Binding(get: { values[key.name] ?? "" }, set: { values[key.name] = $0 }))
+                            text: Binding(get: { values[key.name] ?? "" }, set: { values[key.name] = $0 })
+                        )
+                        .formRowField()
                         Text(key.name)
                             .scaledFont(size: 11.5, design: .monospaced)
                             .foregroundStyle(Theme.secondaryInk)
@@ -155,19 +157,21 @@ struct AppAddSheet: View {
 
     @ViewBuilder private var custom: some View {
         Section {
-            VaultTextField(title: "Name, like docs", text: $draft.name, isLiteral: true)
-            Picker("Kind", selection: $draft.kind) {
-                Text("Web address").tag(MCPServerDraft.Kind.web)
-                Text("Program").tag(MCPServerDraft.Kind.program)
+            VaultTextField(title: "Name, like docs", text: $draft.name, isLiteral: true).formRowField()
+            FormRowLabel("Kind") {
+                SegmentedPicker("Kind", selection: $draft.kind, options: [.web, .program]) {
+                    $0 == .web ? Text("Web address") : Text("Program")
+                }
             }
-            .clickable()
-            .pickerStyle(.segmented)
             switch draft.kind {
             case .web:
                 VaultTextField(title: "Address, like https://example.com/mcp", text: $draft.url, isLiteral: true)
+                    .formRowField()
             case .program:
                 VaultTextField(title: "Command, like npx", text: $draft.command, isLiteral: true)
+                    .formRowField()
                 VaultTextField(title: "Arguments, separated by spaces", text: $draft.arguments, isLiteral: true)
+                    .formRowField()
             }
         } footer: {
             if draft.kind == .program {
@@ -176,15 +180,17 @@ struct AppAddSheet: View {
         }
         if draft.kind == .web {
             Section {
-                Picker("Sign-in", selection: $draft.auth) {
-                    Text("None").tag(MCPServerDraft.Auth.none)
-                    Text("Token").tag(MCPServerDraft.Auth.token)
-                    Text("Provider page").tag(MCPServerDraft.Auth.signIn)
+                FormRowLabel("Sign-in") {
+                    SegmentedPicker("Sign-in", selection: $draft.auth, options: [.none, .token, .signIn]) { auth in
+                        switch auth {
+                        case .none: Text("None")
+                        case .token: Text("Token")
+                        case .signIn: Text("Provider page")
+                        }
+                    }
                 }
-                .clickable()
-                .pickerStyle(.segmented)
                 if draft.auth == .token {
-                    VaultSecureField(title: "Token", text: $draft.token)
+                    VaultSecureField(title: "Token", text: $draft.token).formRowField()
                 }
             } footer: {
                 switch draft.auth {

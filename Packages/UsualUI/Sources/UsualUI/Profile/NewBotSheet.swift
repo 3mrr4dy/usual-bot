@@ -79,12 +79,19 @@ struct NewBotSheet: View {
                     .multilineTextAlignment(.center)
             }
             Section {
-                TextField("Name", text: $name, prompt: Text("Bot name"))
-                    .textInputTint()
-                    .onSubmit(submit)
-                TextField("What it's for", text: $about, prompt: Text("What it's for (optional)"), axis: .vertical)
-                    .textInputTint()
-                    .lineLimit(1...4)
+                FormRowLabel("Name") {
+                    TextField("Name", text: $name, prompt: Text("Bot name"))
+                        .textInputTint()
+                        .onSubmit(submit)
+                        .formRowField(
+                            !isCreating && made == nil && nameProblem != nil && !name.isEmpty ? .invalid : .normal)
+                }
+                FormRowLabel("What it's for") {
+                    TextField("What it's for", text: $about, prompt: Text("What it's for (optional)"), axis: .vertical)
+                        .textInputTint()
+                        .lineLimit(1...4)
+                        .formRowField()
+                }
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     // Not once Create is pressed: the Bot being made is listed then, so its own
@@ -98,7 +105,7 @@ struct NewBotSheet: View {
             if editing.backups.canRestore, made == nil {
                 Section {
                     Button("Restore from a Backup") { choosingBackup = true }
-                        .buttonStyle(.clickable(.borderless))
+                        .formRowButton()
                 } footer: {
                     Text("Makes a new Bot from a file saved with Back Up.")
                 }
@@ -110,7 +117,7 @@ struct NewBotSheet: View {
             }
             if let problem {
                 Section {
-                    Text(problem).foregroundStyle(Theme.danger)
+                    ProblemNote(problem)
                 }
             }
             if let reason = editing.unavailable, made == nil {

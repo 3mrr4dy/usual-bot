@@ -128,9 +128,10 @@ public struct ShareView: View {
                         .font(.footnote)
                         .foregroundStyle(Theme.needsYouInk)
                 }
-                TextField("Add a message", text: $note, axis: .vertical)
+                TextField("Add a message", text: $note, prompt: Text("Add a message"), axis: .vertical)
                     .textInputTint()
                     .lineLimit(1...5)
+                    .formRowField()
             }
             Section {
                 ForEach(targets?.contacts ?? []) { contact in
@@ -145,7 +146,7 @@ public struct ShareView: View {
                 if let contact = pickedContact { Text(footer(for: contact)) }
             }
         }
-        .formStyle(.grouped)
+        .clientForm()
     }
 
     private func footer(for contact: Contact) -> String {

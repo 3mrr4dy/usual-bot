@@ -37,6 +37,7 @@ struct ReportProblemView: View {
                     .textInputTint()
                     .frame(minHeight: 90)
                     .accessibilityLabel(Text("What happened"))
+                    .formRowField()
             } header: {
                 Text("What happened")
             } footer: {
@@ -47,7 +48,7 @@ struct ReportProblemView: View {
             leftOut
             send
         }
-        .formStyle(.grouped)
+        .clientForm()
         .thinScroller()
         .navigationTitle(Text("Report a Problem"))
         .task(id: request.id) {
@@ -76,6 +77,9 @@ struct ReportProblemView: View {
         if let picture {
             Section {
                 Toggle("Include this screenshot", isOn: $includesScreenshot)
+                    #if os(macOS)
+                        .toggleStyle(.desktopCheckbox)
+                    #endif
                 #if os(iOS)
                     // Dimmed, a screenshot of a dark screen looked the same as when it goes.
                     if includesScreenshot {

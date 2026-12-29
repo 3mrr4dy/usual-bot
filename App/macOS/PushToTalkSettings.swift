@@ -13,7 +13,7 @@
 
         var body: some View {
             Section {
-                Picker(
+                SettingsPicker(
                     "Hold to talk",
                     selection: Binding(get: { key.key }, set: { key.choose($0) })
                 ) {
@@ -24,7 +24,7 @@
                 }
                 .clickable()
                 if key.key != nil {
-                    Picker("Send to", selection: $recipient) {
+                    SettingsPicker("Send to", selection: $recipient) {
                         Text("Quick Message's last Bot").tag("")
                         if key.talk.pickIsMissing(recipient) {
                             Text("A Bot that's gone").tag(recipient)
@@ -42,6 +42,7 @@
             } footer: {
                 Text(footer)
             }
+            .settingsGroup(.pushToTalk)
             .onAppear { key.refresh() }
         }
 

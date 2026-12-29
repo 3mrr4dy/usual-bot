@@ -1,36 +1,67 @@
 import SwiftUI
 
 #if os(macOS)
-    /// Settings' rows on the Mac. One with a grey line under its name keeps its switch, menu or
-    /// button on the middle of both lines, as System Settings does: the Mac's own form puts it on the
-    /// name's line, about 10 pt above the middle. The line sits as close under the name as in the
-    /// View rows (`ViewChoice`). A row with only a name is left to the form.
+    /// Settings' rows on the Mac, as the web's: the name at the start with any grey line under it, and
+    /// the value, switch, menu or button at the end, on the middle of both lines.
     ///
-    /// Switches and menus come through here too: a form lays out a `Toggle` or `Picker` with a
-    /// label as labeled content. iPhone centres them already.
+    /// Switches and menus come through here too (`DesktopSwitch`, `SettingsPicker`).
     struct SettingsRowStyle: LabeledContentStyle {
-        func makeBody(configuration: Configuration) -> some View {
-            Group(subviews: configuration.label) { lines in
-                if lines.count > 1 {
-                    HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: Self.lineSpacing) {
-                            lines[0]
-                            ForEach(lines.dropFirst()) { line in
-                                line.font(.subheadline).foregroundStyle(Theme.secondaryInk)
+        func makeBody(configuration: Configuration) -> some View { Row(configuration: configuration) }
+
+        private struct Row: View {
+            let configuration: LabeledContentStyleConfiguration
+            @Environment(\.isEnabled) private var isEnabled
+
+            var body: some View {
+                HStack(spacing: 16) {
+                    VStack(alignment: .leading, spacing: SettingsRowStyle.lineSpacing) {
+                        Group(subviews: configuration.label) { lines in
+                            if let name = lines.first {
+                                name.foregroundStyle(Theme.ink)
+                                ForEach(lines.dropFirst()) { line in
+                                    line.scaledFont(size: 12).foregroundStyle(Theme.secondaryInk)
+                                }
                             }
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        configuration.content
-                            .fixedSize()
+                        .fixedSize(horizontal: false, vertical: true)
                     }
-                } else {
-                    LabeledContent(configuration).labeledContentStyle(.automatic)
+                    .opacity(isEnabled ? 1 : 0.5)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    configuration.content
+                        .foregroundStyle(Theme.secondaryInk)
+                        .multilineTextAlignment(.trailing)
                 }
             }
         }
 
-        /// Leaves 7 pt between the name's baseline and the top of the line, as the View rows do. The
-        /// form's own leaves 10.
-        static let lineSpacing: CGFloat = 1
+        static let lineSpacing: CGFloat = 2
     }
 #endif
+
+/// A row that opens a page in the browser.
+struct SettingsLink: View {
+    let title: Text
+    let destination: URL
+
+    var body: some View {
+        #if os(macOS)
+            Link(destination: destination) {
+                HStack(spacing: 12) {
+                    title.frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "arrow.up.forward")
+                        .scaledFont(size: 12)
+                        .foregroundStyle(Theme.secondaryInk)
+                        .accessibilityHidden(true)
+                }
+                .foregroundStyle(Theme.ink)
+                .frame(minHeight: 40)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.clickable)
+            .desktopFocusRing(in: RoundedRectangle(cornerRadius: 8), inside: true)
+            .clickable()
+        #else
+            Link(destination: destination) { title }.foregroundStyle(Theme.ink)
+        #endif
+    }
+}

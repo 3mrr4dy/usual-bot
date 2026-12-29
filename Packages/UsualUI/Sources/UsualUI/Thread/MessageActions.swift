@@ -541,7 +541,7 @@ struct MessageRow<Content: View>: View {
             switch icon {
             case .react:
                 barButton(reactSymbol, String(localized: "React")) { picking = true }
-                    .popover(isPresented: $picking, arrowEdge: .bottom) { picker(actions) }
+                    .clientPopover(isPresented: $picking, arrowEdge: .bottom) { picker(actions) }
             case .reply:
                 barButton("arrowshape.turn.up.left", String(localized: "Reply")) { actions.reply(item) }
             case .copy:

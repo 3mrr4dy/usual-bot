@@ -2,6 +2,10 @@ import Foundation
 import HermesKit
 import SwiftUI
 
+#if os(macOS)
+    import AppKit
+#endif
+
 /// The main window: the connect screen until signed in, then contacts and the selected thread.
 public struct RootView<ConnectOptions: View, GatewayMenu: View>: View {
     @Bindable var model: AppModel
@@ -92,10 +96,11 @@ public struct RootView<ConnectOptions: View, GatewayMenu: View>: View {
                 }
             #endif
             #if DEBUG
-                // USUALBOT_OPEN_SETTINGS=voice opens Settings on Voice, for stills.
+                // USUALBOT_OPEN_SETTINGS opens the named page for stills.
                 .task(id: model.isSignedIn) {
                     guard model.isSignedIn,
-                        ProcessInfo.processInfo.environment["USUALBOT_OPEN_SETTINGS"] == "voice"
+                        let page = ProcessInfo.processInfo.environment["USUALBOT_OPEN_SETTINGS"],
+                        SettingsPage(rawValue: page) != nil
                     else { return }
                     showSettings()
                 }
@@ -479,6 +484,8 @@ struct ContactsSplitView<Footer: View>: View {
         @AppStorage(AppModel.selectedContactKey) private var botSelection: Contact.ID?
         /// The sidebar is on Sessions, which keeps its own open chat (`SessionList.selectedID`).
         @AppStorage(AppModel.showsSessionsKey) private var sessionsSide = false
+        /// The sessions open as tabs. Another gateway's window starts with none.
+        @State private var sessionTabs = SessionTabs()
     #else
         @State private var selection: Contact.ID?
         @State private var showsProfile = false
@@ -732,9 +739,12 @@ struct ContactsSplitView<Footer: View>: View {
                     // Over the chat: as a side panel closes, the chat slides in from a little
                     // past the list's edge (`SlideClock`).
                     .zIndex(1)
-                detailPane
-                    .onPreferenceChange(TrayPopUpShown.self) { trayPopUpShown = $0 }
-                    .zIndex(trayPopUpShown ? 2 : 0)
+                SessionTabbedPane(
+                    model: sessions, tabs: sessionTabs, isShown: showsSessions, select: { selection = $0 },
+                    detail: detailPane
+                )
+                .onPreferenceChange(TrayPopUpShown.self) { trayPopUpShown = $0 }
+                .zIndex(trayPopUpShown ? 2 : 0)
             }
             // The rail's card for the chat under the pointer, over the conversation.
             .railHoverCards()
@@ -838,7 +848,10 @@ struct ContactsSplitView<Footer: View>: View {
     @ViewBuilder private func chatList(compact: Bool) -> some View {
         #if os(macOS)
             if showsSessions, let sessions {
-                SessionListView(model: sessions, compact: compact, selection: picking)
+                SessionListView(model: sessions, compact: compact, selection: picking) { id in
+                    sessionTabs.add(id)
+                    selection = id
+                }
             } else {
                 botList(compact: compact)
             }
@@ -988,15 +1001,25 @@ struct ContactsSplitView<Footer: View>: View {
             if !showsRail || canLeaveRail {
                 commands.sidebar = (showsRail ? "Expand Sidebar" : "Collapse Sidebar", toggleSidebar)
             }
-            if !ids.isEmpty {
-                commands.previousChat = { selection = ChatOrder.step(from: selection, by: -1, in: ids) }
-                commands.nextChat = { selection = ChatOrder.step(from: selection, by: 1, in: ids) }
+            // Among tabs, these go from tab to tab, as on the web.
+            let tabs = openTabs
+            let steps = tabs.count > 1 ? tabs : ids
+            if !steps.isEmpty {
+                commands.previousChat = { selection = ChatOrder.step(from: selection, by: -1, in: steps) }
+                commands.nextChat = { selection = ChatOrder.step(from: selection, by: 1, in: steps) }
             }
             let numbers = ChatOrder.numbered(ids)
             commands.numberedChats = shown.filter { numbers[$0.id] != nil }.map { chat in
                 (chat.name, { picking.wrappedValue = chat.id })
             }
             return commands
+        }
+
+        /// The session tabs on show, New Session's last.
+        private var openTabs: [Contact.ID] {
+            guard showsSessions, let sessions else { return [] }
+            return sessionTabs.open(listed: Set(sessions.sessions.rows.map(\.id)))
+                + (sessionTabs.isBlank ? [SessionRef.newID] : [])
         }
 
         /// The sidebar's chats in order, without those in folded sections or snoozed, and with the
@@ -1288,6 +1311,7 @@ struct ContactsSplitView<Footer: View>: View {
         #if os(macOS)
             if showsSessions {
                 NewSessionButton(room: barFit.newSessionRoom, size: barFit.button) {
+                    if NSEvent.modifierFlags.contains(.command) { sessionTabs.addBlank() }
                     selection = SessionRef.newID
                 }
             } else {

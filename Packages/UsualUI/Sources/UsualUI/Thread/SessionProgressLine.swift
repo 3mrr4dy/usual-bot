@@ -50,16 +50,16 @@ struct SessionProgress: Hashable {
     static func words(for tool: String) -> String {
         switch tool {
         case "delegate_task": String(localized: "Asking a helper…")
-        case "memory", "hindsight_retain", "hindsight_recall": String(localized: "Using memory…")
+        case "memory", "hindsight_retain", "hindsight_recall": String(localized: "Using memory…")  // ellipsis: tool in progress
         case "todo", "todo_list": String(localized: "Planning…")
         case "vision_analyze": String(localized: "Looking at an image…")
         case "image_generate": String(localized: "Making an image…")
         case "text_to_speech", "fish_speak": String(localized: "Making audio…")
         case "tool_search", "tool_describe": String(localized: "Looking for tools…")
-        case _ where tool.hasPrefix("mobile_"): String(localized: "Using your iPhone…")
+        case _ where tool.hasPrefix("mobile_"): String(localized: "Using your iPhone…")  // ellipsis: tool in progress
         default:
             ActivitySummary.category(of: tool) == .other
-                ? String(localized: "Using a tool…") : ActivitySummary.doing(tool) + "…"
+                ? String(localized: "Using a tool…") : ActivitySummary.doing(tool) + "…"  // ellipsis: tool in progress
         }
     }
 }

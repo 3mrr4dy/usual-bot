@@ -51,6 +51,7 @@ struct RoutineEditor: View {
                     TextField("Name", text: $draft.name, prompt: Text("Optional, like Morning brief"))
                         .textInputTint()
                         .labelsHidden()
+                        .formRowField()
                 }
                 whatToDo
                 when
@@ -62,8 +63,7 @@ struct RoutineEditor: View {
                 }
                 if let problem {
                     Section {
-                        Text(problem)
-                            .foregroundStyle(Theme.danger)
+                        ProblemNote(problem)
                             .textSelection(.enabled)
                     }
                 }
@@ -103,6 +103,7 @@ struct RoutineEditor: View {
                         }
                     }
                     .accessibilityLabel(Text("What to do"))
+                    .formRowField()
             }
         }
     }
@@ -150,6 +151,7 @@ struct RoutineEditor: View {
             }
             if choice.preset == .custom {
                 VaultTextField(title: "Like every 2h or weekdays at 9am", text: $custom, isLiteral: true)
+                    .formRowField()
                 Text(
                     "Also “every monday 9am”, “in 2h” to run once, or cron like “0 9 * * 1-5”."
                 )

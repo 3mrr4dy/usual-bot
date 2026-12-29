@@ -43,7 +43,7 @@ struct RoutineForm<Content: View>: View {
     #if os(macOS)
         private var inPanel: some View {
             content()
-                .formStyle(.grouped)
+                .clientForm()
                 .thinScroller()
                 .safeAreaInset(edge: .top, spacing: 0) {
                     title

@@ -239,7 +239,7 @@ struct CallSettingsPanel: View {
     }
 }
 
-/// Speed as a system slider: the value follows the knob, and each move writes `callSpeed`.
+/// Speed as a slider: the value follows the knob, and each move writes `callSpeed`.
 private struct CallSpeedSlider: View {
     @Binding var speed: Double
     let tint: Color
@@ -257,7 +257,8 @@ private struct CallSpeedSlider: View {
                     .scaledFont(size: titleSize)
                     .foregroundStyle(Theme.ink)
             }
-            Slider(
+            ThemedSlider(
+                title: "Speed",
                 value: Binding(
                     get: { speed },
                     set: { value in
@@ -265,9 +266,8 @@ private struct CallSpeedSlider: View {
                         speed = snapped
                         CallSettings.setSpeed(snapped)
                     }),
-                in: 0.75...2, step: 0.25
+                range: 0.75...2, step: 0.25, tint: tint
             )
-            .tint(tint)
             #if os(iOS)
                 .frame(height: 44)
                 .contentShape(Rectangle())
@@ -280,7 +280,7 @@ private struct CallSpeedSlider: View {
             .scaledFont(size: noteSize)
             .foregroundStyle(Theme.callPanelSecondary)
         }
-        // One adjustable element. The system slider's own value is a fraction, not "1.25 times".
+        // One adjustable element. The slider's own value is a fraction, not "1.25 times".
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("Speed"))
         .accessibilityValue(Text(CallSettings.spokenSpeed(speed)))

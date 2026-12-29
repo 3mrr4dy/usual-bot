@@ -1,15 +1,15 @@
 import HermesKit
 import SwiftUI
 
-/// The Plugins sheet, from the Mac sidebar's footer: one card with the Usual Bot plugin, a Bot's
-/// browser and a Bot's computer, each with its status and at most one button. The app installs
-/// and updates its own plugin; anything else goes to the main Bot as a goal through Ask Hermes,
-/// never as commands to copy.
+/// The Mac's Plugins, in a sheet from the sidebar's footer and as Settings' page: one card with the
+/// Usual Bot plugin, a Bot's browser and a Bot's computer, each with its status and at most one
+/// button. The app installs and updates its own plugin; anything else goes to the main Bot as a
+/// goal through Ask Hermes, never as commands to copy.
 struct PluginsSettings: View {
     let model: AppModel
-    /// Goes up each time the sheet's Check Again is pressed, which looks again.
+    /// Goes up each time Check Again is pressed, which looks again.
     var checks = 0
-    /// Closes the sheet, then opens Ask Hermes on this request.
+    /// Opens Ask Hermes on this request, once the sheet it's in has closed.
     let ask: (String) -> Void
 
     var body: some View {

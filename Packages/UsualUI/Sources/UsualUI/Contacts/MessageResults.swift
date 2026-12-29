@@ -89,7 +89,7 @@ struct FindingNotice: View {
         .padding(.leading, 14)
         .padding(.trailing, 8)
         .padding(.vertical, 8)
-        .glassEffect(.regular, in: Capsule())
+        .controlBacking(in: Capsule())
         .padding(.horizontal, 20)
         .accessibilityElement(children: .contain)
     }

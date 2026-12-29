@@ -44,16 +44,15 @@ struct RoutinesView: View {
                     ProfileFailure(message: message) { await list.refresh() }
                 case .ready:
                     if list.routines.isEmpty {
-                        Text(
-                            "No routines yet. A routine has \(agentName) do something on a schedule."
-                        )
-                        .foregroundStyle(.secondary)
+                        EmptyNote(
+                            symbol: "clock", title: "No routines",
+                            detail: "No routines yet. A routine has \(agentName) do something on a schedule.")
                     }
                     ForEach(list.routines) { routine in
                         RoutineRow(routine: routine, list: list) { show(.routine(routine.id)) }
                     }
                     if let problem = list.problem {
-                        Text(problem).foregroundStyle(Theme.danger)
+                        ProblemNote(problem)
                     }
                 }
             } header: {

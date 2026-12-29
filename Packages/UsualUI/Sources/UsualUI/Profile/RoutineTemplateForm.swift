@@ -53,8 +53,7 @@ struct RoutineTemplateForm: View {
                 if template.hasDelivery { results }
                 Section {
                     if let problem {
-                        Text(problem)
-                            .foregroundStyle(Theme.danger)
+                        ProblemNote(problem)
                             .textSelection(.enabled)
                     }
                 } footer: {
@@ -91,20 +90,14 @@ struct RoutineTemplateForm: View {
                 .clickable()
                 .pickerStyle(.menu)
             case .text:
-                #if os(iOS)
-                    // An iPhone form shows a field's prompt, not its label, so the label goes above.
+                // The field shows its prompt, not its label, so the label goes above.
+                Text(verbatim: field.label)
+                    .accessibilityHidden(true)
+                TextField(text: value, prompt: Text(verbatim: Self.sentence(field.help))) {
                     Text(verbatim: field.label)
-                        .accessibilityHidden(true)
-                    TextField(text: value, prompt: Text(verbatim: Self.sentence(field.help))) {
-                        Text(verbatim: field.label)
-                    }
-                    .textInputTint()
-                #else
-                    TextField(text: value, prompt: Text(verbatim: Self.sentence(field.help))) {
-                        Text(verbatim: field.label)
-                    }
-                    .textInputTint()
-                #endif
+                }
+                .textInputTint()
+                .formRowField(problem == nil ? .normal : .invalid)
             }
             if let problem {
                 Text(problem)

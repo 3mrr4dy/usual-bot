@@ -109,6 +109,9 @@ struct ThreadPane: View {
     #endif
 
     private var controls: ChatControls { sharedControls ?? ownControls }
+    #if os(macOS)
+        private let chatMenu = ChatMenuEntries()
+    #endif
     private var finder: ChatFinder { controls.finder }
     private var calling: Bool {
         get { controls.calling }
@@ -519,22 +522,12 @@ struct ThreadPane: View {
                 reply: reply)
             #if os(macOS)
                 // A chat's own window has no profile beside it, so the name opens what's there.
-                Menu {
-                    sessionProfileItem
-                    moreItems
-                } label: {
+                DesktopMenuButton(alignment: sessionTitle == nil ? .center : .start, entries: menuEntries) { _ in
                     pill
                 }
-                .menuStyle(.button)
-                // Not `.clickable`, which a menu ignores: AppKit then draws its grey box round it.
-                .buttonStyle(.plain)
-                .clickable()
-                .menuIndicator(.hidden)
+                .desktopFocusRing(in: Capsule())
                 .keepsWindowStill()
-                .contextMenu {
-                    sessionProfileItem
-                    moreItems
-                }
+                .contextMenu { moreItems }
             #else
                 pill
             #endif
@@ -542,7 +535,10 @@ struct ThreadPane: View {
     }
 
     private var moreItems: some View {
-        ChatMoreItems(contact: contact, thread: thread, toggleProfile: toggleProfile, controls: controls)
+        #if os(macOS)
+            let toggleProfile = sessionTitle == nil ? nil : toggleProfile
+        #endif
+        return ChatMoreItems(contact: contact, thread: thread, toggleProfile: toggleProfile, controls: controls)
     }
 
     /// iPhone: the buttons beside the name pill, Browser and Computer when there and More, as
@@ -557,20 +553,14 @@ struct ThreadPane: View {
 
     #if os(macOS)
         /// A session's title opens its menu, so its Bot's profile is an item there.
-        @ViewBuilder private var sessionProfileItem: some View {
-            if sessionTitle != nil, let toggleProfile {
-                Section(contact.name) {
-                    Button("View Profile", systemImage: "person.crop.circle", action: toggleProfile)
-                }
-            }
+        private func menuEntries() -> [DesktopMenuEntry] {
+            chatMenu.all(
+                contact, thread: thread, controls: controls, toggleProfile: sessionTitle == nil ? nil : toggleProfile)
         }
 
         private var moreMenu: some View {
-            HeaderMenu {
-                sessionProfileItem
-                moreItems
-            } look: {
-                HeaderIcon(systemName: "ellipsis")
+            HeaderMenu(alignment: .end, entries: menuEntries) { isOpen in
+                HeaderIcon(systemName: "ellipsis", isOn: isOpen)
             }
             .tip("More", hint: false)
             .accessibilityLabel(Text("More"))
@@ -606,13 +596,13 @@ struct ThreadPane: View {
         /// The chat's link, its window and its export. Nothing here publishes the chat.
         @ViewBuilder private var shareMenu: some View {
             if linking != nil || thread?.offersExport == true {
-                HeaderMenu {
-                    ChatCopyItems(contact: contact, thread: thread, controls: controls)
-                } look: {
+                HeaderMenu(alignment: .end) {
+                    chatMenu.share(contact, thread: thread, controls: controls)
+                } look: { isOpen in
                     Text("Share")
                         .scaledFont(size: 14, weight: .medium)
                         .zoomedFrame(width: 72, height: 36)
-                        .headerDisc()
+                        .headerDisc(isOn: isOpen)
                 }
                 .padding(.leading, 4)
                 .testFrame("share")
@@ -1234,26 +1224,29 @@ private struct ChatBars<Top: View, Leading: View, Actions: View, Bottom: View>: 
 struct ChatMoreItems: View {
     let contact: Contact
     let thread: ChatThread?
-    /// iPhone's View Profile; on the Mac a click on the name does that.
+    /// View Profile, on iPhone and for a session on the Mac; a click on a Bot's name there does that.
     var toggleProfile: (() -> Void)?
     let controls: ChatControls
-    @Environment(\.allowRules) private var allowRules
+    #if os(macOS)
+        private let menu = ChatMenuEntries()
+    #else
+        @Environment(\.allowRules) private var allowRules
 
-    private var offersAllowed: Bool {
-        thread != nil && allowRules != nil && contact.kind == .agent
+        private var offersAllowed: Bool {
+            thread != nil && allowRules != nil && contact.kind == .agent
+        }
+    #endif
+
+    init(contact: Contact, thread: ChatThread?, toggleProfile: (() -> Void)? = nil, controls: ChatControls) {
+        self.contact = contact
+        self.thread = thread
+        self.toggleProfile = toggleProfile
+        self.controls = controls
     }
 
     var body: some View {
         #if os(macOS)
-            ChatActions(contact: contact, thread: thread, controls: controls, look: .items)
-            Divider()
-            // A session follows its Bot's alerts.
-            if !SessionRef.isSession(contact.id) { ChatAlertsMenu(contact: contact) }
-            if offersAllowed {
-                Button("Approvals", systemImage: "checkmark.shield") { controls.showsAllowed = true }
-            }
-            Divider()
-            ChatCopyItems(contact: contact, thread: thread, controls: controls)
+            DesktopMenuItems(menu.all(contact, thread: thread, controls: controls, toggleProfile: toggleProfile))
         #else
             if let toggleProfile {
                 Button("View Profile", systemImage: "person.crop.circle", action: toggleProfile)

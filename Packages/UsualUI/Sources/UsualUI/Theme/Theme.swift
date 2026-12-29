@@ -394,12 +394,12 @@ extension Color {
     }
 }
 
-/// A switch in the system's own on colour (the Mac's accent, iPhone's green), with the pointing
-/// hand. The app's ink tint would draw it near white in dark mode, where on and off look alike.
+/// The app's switch: the web's on the Mac (`DesktopSwitch`), the system's in its own green on
+/// iPhone. The app's ink tint would draw it near white in dark mode, where on and off look alike.
 public struct SystemSwitchStyle: ToggleStyle {
     public func makeBody(configuration: Configuration) -> some View {
         #if os(macOS)
-            Toggle(configuration).toggleStyle(.switch).tint(Color(nsColor: .controlAccentColor)).clickable()
+            DesktopSwitch(configuration: configuration)
         #else
             Toggle(configuration).toggleStyle(.switch).tint(.green)
         #endif
@@ -434,7 +434,7 @@ extension View {
     /// near white behind the white words: Find's words became a white block after Return.
     func glassBehind(_ glass: Glass = .regular, in shape: some Shape) -> some View {
         #if os(macOS)
-            background { shape.fill(.clear).glassEffect(glass, in: shape) }
+            desktopLayer(.popup, in: shape)
         #else
             glassEffect(glass, in: shape)
         #endif

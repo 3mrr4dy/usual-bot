@@ -20,9 +20,13 @@ struct InboxList: View {
                 case .loading where isOnline:
                     ProfileLoading()
                 case .failed(let message):
-                    Text(message).foregroundStyle(Theme.secondaryInk)
-                default:
-                    Text("No results yet.").foregroundStyle(Theme.secondaryInk)
+                    ReloadNote(title: "Couldn't load results", message: message, retry: refresh)
+                case .loading:
+                    // Not "No results": nobody has been able to look.
+                    EmptyNote(
+                        symbol: "wifi.slash", title: "Offline", detail: "Results show when the gateway is back.")
+                case .ready:
+                    EmptyNote(symbol: "tray", title: "Inbox is empty", detail: "No results yet.")
                 }
             }
             ForEach(inbox.results) { result in
@@ -149,14 +153,9 @@ struct InboxResultView: View {
     @ViewBuilder private var content: some View {
         switch chat.phase {
         case .loading:
-            ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(.vertical, 20)
+            RowsLoading().padding(.vertical, 20)
         case .failed(let message):
-            VStack(alignment: .leading, spacing: 6) {
-                Text(message).foregroundStyle(Theme.secondaryInk)
-                Button("Try Again") { Task { await chat.load() } }
-                    .buttonStyle(.clickable(.bordered))
-            }
-            .scaledFont(size: 13)
+            ReloadNote(title: "Couldn't load this result", message: message) { await chat.load() }
         case .ready:
             ForEach(chat.state.items) { item in
                 ItemView(item: item, agentName: agentName)
@@ -176,9 +175,8 @@ struct InboxResultView: View {
     private var replyBar: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let problem = chat.problem {
-                Text(problem)
+                ProblemNote(problem)
                     .scaledFont(size: 12.5)
-                    .foregroundStyle(Theme.danger)
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack(alignment: .bottom, spacing: 8) {
@@ -218,7 +216,11 @@ struct InboxResultView: View {
         guard canSend else { return }
         let text = reply
         reply = ""
-        Task { await chat.reply(text) }
+        Task {
+            await chat.reply(text)
+            // Back in the field when it didn't go, unless you've started another.
+            if chat.problem != nil, reply.isEmpty { reply = text }
+        }
     }
 }
 

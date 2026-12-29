@@ -2,6 +2,12 @@
 #if os(macOS)
     import SwiftUI
 
+    struct DesktopShadow: Sendable {
+        let y: CGFloat
+        let blur: CGFloat
+        let opacity: Double
+    }
+
     enum DesktopTokens {
         static let window = Color(light: 0xF6F4F0, dark: 0x0E0E0E)
         static let pane = Color(light: 0xFFFEFC, dark: 0x121212)
@@ -29,6 +35,14 @@
         static let foundFill = Color(light: 0xFFF3BF, dark: 0x3D3410)
         static let foundBorder = Color(light: 0xF2C94C, dark: 0x8A7320)
         static let segment = Color(light: 0xFFFFFF, dark: 0x3A3A3A)
+        static let field = Color(light: 0xFFFFFF, dark: 0x1F1F1F)
+        static let input = Color(light: 0xE2DDD4, dark: 0x454545)
+        static let switchOn = Color(light: 0x0073D6, dark: 0x0073D6)
+        static let switchOff = Color(light: 0xDCD7CE, dark: 0x3A3A3A)
+        static let primary = Color(light: 0x111111, dark: 0xF0F0F0)
+        static let primaryForeground = Color(light: 0xFFFFFF, dark: 0x111111)
+        static let dangerFill = Color(light: 0xC9291C, dark: 0xD1362B)
+        static let scrim = Color(light: 0x000000, dark: 0x000000, lightOpacity: 0.5, darkOpacity: 0.6)
         static let agentColors: [RGB] = [0x7580ff, 0x2ebd85, 0xffa724, 0xff6161, 0xa06bff, 0x24aef5].map(RGB.init)
         static let sidebar: CGFloat = 250
         static let sidebarMin: CGFloat = 220
@@ -44,5 +58,34 @@
         static let columnMax: CGFloat = 768
         static let headerHeight: CGFloat = 54
         static let nameMax: CGFloat = 420
+        static let floatRadius: CGFloat = 16
+        static let floatPad: CGFloat = 6
+        static let floatRowRadius = floatRadius - floatPad
+        static let popoverFloating = Color(light: 0xFFFFFF, dark: 0x1F1F1F)
+        static let popoverSurface = Color(light: 0xFFFEFC, dark: 0x282828)
+        static let popoverBubble = Color(light: 0xF3F0EA, dark: 0x2A2A2A)
+        static let popoverSelection = Color(light: 0xEBE7E0, dark: 0x303030)
+        static let popoverBorder = Color(light: 0xE8E3DB, dark: 0x393939)
+        static let popoverEdge = Color(light: 0x000000, dark: 0x393939, lightOpacity: 0.08, darkOpacity: 1)
+        static let dialogFloating = Color(light: 0xFFFFFF, dark: 0x141414)
+        static let dialogSurface = Color(light: 0xFFFEFC, dark: 0x1F1F1F)
+        static let dialogBubble = Color(light: 0xF3F0EA, dark: 0x232323)
+        static let dialogSelection = Color(light: 0xEBE7E0, dark: 0x262626)
+        static let dialogBorder = Color(light: 0xE8E3DB, dark: 0x2A2A2A)
+        static let dialogEdge = Color(light: 0x000000, dark: 0x2A2A2A, lightOpacity: 0.08, darkOpacity: 1)
+        static let popDuration: Double = 0.15
+        static let dialogDuration: Double = 0.18
+        static let ease: (Float, Float, Float, Float) = (0.16, 1, 0.3, 1)
+        static let fieldHeight: CGFloat = 38
+        static let tabHeight: CGFloat = 30
+        static let tooltipRadius: CGFloat = 10
+        static let popoverLight0 = DesktopShadow(y: 2, blur: 3, opacity: 0.05)
+        static let popoverLight1 = DesktopShadow(y: 10, blur: 15, opacity: 0.12)
+        static let popoverDark0 = DesktopShadow(y: 2, blur: 3, opacity: 0.24)
+        static let popoverDark1 = DesktopShadow(y: 12, blur: 16, opacity: 0.4)
+        static let dialogLight0 = DesktopShadow(y: 4, blur: 6, opacity: 0.08)
+        static let dialogLight1 = DesktopShadow(y: 24, blur: 32, opacity: 0.2)
+        static let dialogDark0 = DesktopShadow(y: 4, blur: 6, opacity: 0.24)
+        static let dialogDark1 = DesktopShadow(y: 24, blur: 32, opacity: 0.48)
     }
 #endif

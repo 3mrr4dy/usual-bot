@@ -80,11 +80,12 @@ public struct FirstBotView: View {
                             .textInputTint()
                             .focused($nameFocused)
                             .onSubmit(submit)
+                            .formField(showsNameProblem ? .invalid : .normal)
                         TextField("Role", text: $role, prompt: Text("What it's for"), axis: .vertical)
                             .textInputTint()
                             .lineLimit(1...3)
+                            .formField()
                     }
-                    .textFieldStyle(.roundedBorder)
                 } else {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(name).scaledFont(size: 19, weight: .semibold)
@@ -116,9 +117,7 @@ public struct FirstBotView: View {
                         .disabled(nameProblem != nil)
                 }
                 .buttonStyle(.clickable(.bordered))
-                // Not once Create is pressed: the Bot being made is listed then, so its own name
-                // reads as taken.
-                if !isCreating, made == nil, let nameProblem, !name.isEmpty {
+                if showsNameProblem, let nameProblem {
                     Text(nameProblem).scaledFont(size: 13).foregroundStyle(Theme.danger)
                 }
             }
@@ -126,6 +125,10 @@ public struct FirstBotView: View {
         .padding(16)
         .background(Theme.pane, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
+
+    /// Not once Create is pressed: the Bot being made is listed then, so its own name reads as
+    /// taken.
+    private var showsNameProblem: Bool { !isCreating && made == nil && nameProblem != nil && !name.isEmpty }
 
     @ViewBuilder private var avatar: some View {
         Group {
@@ -146,7 +149,7 @@ public struct FirstBotView: View {
                 Text(note).foregroundStyle(Theme.ink)
             }
             if let problem {
-                Text(problem).foregroundStyle(Theme.danger)
+                ProblemNote(problem)
             }
             if let reason = editing.unavailable, made == nil {
                 Text(reason).foregroundStyle(Theme.secondaryInk)

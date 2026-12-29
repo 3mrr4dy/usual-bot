@@ -18,11 +18,8 @@ struct SheetBack {
     let perform: () -> Void
 }
 
-/// Every sheet's frame, from the system's own parts: `content` is a `Form`, grouped here, which
-/// scrolls itself, and the buttons are toolbar items in the cancellation and confirmation slots.
-/// iPhone draws them in its glass bar, the confirmation prominent; the Mac puts them at the
-/// bottom right, with Esc and Return. A destructive action's role colours it red. `busy` names
-/// what's under way, such as "Creating…".
+/// A Mac dialog keeps its actions visible while the form scrolls. The iPhone sheet keeps its
+/// navigation bar. Disable interactive dismissal while saving on both.
 struct SheetForm<Content: View, Extra: View>: View {
     let title: Text
     var back: SheetBack? = nil
@@ -35,90 +32,69 @@ struct SheetForm<Content: View, Extra: View>: View {
     @ViewBuilder var content: () -> Content
 
     var body: some View {
-        NavigationStack {
-            content()
-                #if os(macOS)
-                    // And outside its zoom; set inside the stack, which sets its own.
-                    .keepsWindowZoom()
-                #endif
-                .formStyle(.grouped)
-                .thinScroller()
-                .navigationTitle(title)
-                #if os(iOS)
-                    .navigationBarTitleDisplayMode(.inline)
-                #endif
-                .toolbar { bar }
-        }
-        // A sheet sits outside the window's tint.
-        .tint(Theme.ink)
-        .interactiveDismissDisabled(busy != nil)
-    }
-
-    @ToolbarContentBuilder private var bar: some ToolbarContent {
-        #if os(iOS)
-            // One leading slot: Back where there's somewhere to go back to, else Cancel. A swipe
-            // down still closes the sheet.
-            ToolbarItem(placement: .cancellationAction) {
-                if let back {
-                    backButton(back)
-                } else if let cancel {
-                    cancelButton(cancel)
-                }
-            }
-        #else
-            // Back at the bottom left, across from Cancel and the action. A sheet's bar draws no
-            // `.navigation` item: Back put there was invisible, and its Esc went with it.
-            if let back {
-                ToolbarItem(placement: .destructiveAction) { backButton(back).labelStyle(.titleOnly) }
-            }
-            ToolbarItem(placement: .cancellationAction) {
-                if let cancel {
-                    cancelButton(cancel)
-                } else if back == nil, let action {
-                    // Esc closes a sheet with no Cancel, as its action does.
-                    Button("Close", action: action.perform)
-                        .keyboardShortcut(.cancelAction)
-                        .hidden()
-                        .accessibilityHidden(true)
-                }
-            }
-        #endif
         #if os(macOS)
-            if hasExtra {
-                ToolbarItem(placement: .destructiveAction) { extra().clickable() }
-            }
-            if let busy {
-                ToolbarItem(placement: .status) {
-                    HStack(spacing: 6) {
+            VStack(spacing: 0) {
+                HStack(spacing: 12) {
+                    if let back { backButton(back).labelStyle(.iconOnly).buttonStyle(DesktopPillStyle()) }
+                    title.desktopType(.title).accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 0)
+                    if let busy {
                         ProgressView().controlSize(.small)
-                        Text(busy).foregroundStyle(.secondary)
+                        Text(busy).desktopType(.detail)
                     }
-                    .accessibilityElement(children: .combine)
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 16)
+                DesktopRule()
+                content().clientForm().keepsWindowZoom()
+                if cancel != nil || action != nil || hasExtra {
+                    DesktopRule()
+                    HStack(spacing: 8) {
+                        if hasExtra { extra().disabled(busy != nil) }
+                        Spacer(minLength: 0)
+                        if let cancel { cancelButton(cancel).buttonStyle(DesktopPillStyle()) }
+                        if let action {
+                            mainButton(action)
+                                .buttonStyle(DesktopFilledButtonStyle(tone: .primary))
+                        }
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 12)
+                    .background(DesktopTokens.dialogSurface)
                 }
             }
-        #endif
-        if let action {
-            ToolbarItem(placement: placement(action)) {
-                #if os(iOS)
-                    if busy != nil {
-                        ProgressView()
-                    } else {
-                        mainButton(action)
-                    }
-                #else
-                    mainButton(action)
-                #endif
+            .desktopSheet()
+            .interactiveDismissDisabled(busy != nil)
+            .onExitCommand {
+                guard busy == nil else { return }
+                if let cancel {
+                    cancel()
+                } else if let back {
+                    back.perform()
+                } else if let action, action.isEnabled && action.isDefault && action.role != .destructive {
+                    action.perform()
+                }
             }
-        }
-    }
-
-    /// The Mac may make a confirmation item the default button, so an action Return mustn't press
-    /// (Delete Bot) takes the destructive slot there.
-    private func placement(_ action: SheetAction) -> ToolbarItemPlacement {
-        #if os(macOS)
-            action.isDefault ? .confirmationAction : .destructiveAction
         #else
-            .confirmationAction
+            NavigationStack {
+                content()
+                    .formStyle(.grouped)
+                    .thinScroller()
+                    .navigationTitle(title)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            if let back { backButton(back) } else if let cancel { cancelButton(cancel) }
+                        }
+                        if let action {
+                            ToolbarItem(placement: .confirmationAction) {
+                                if busy != nil { ProgressView() } else { mainButton(action) }
+                            }
+                        }
+                    }
+            }
+            .tint(Theme.ink)
+            .interactiveDismissDisabled(busy != nil)
         #endif
     }
 

@@ -18,7 +18,7 @@ struct SkillsView: View {
                     ProfileFailure(message: message) { await list.refresh() }
                 case .ready:
                     if list.skills.isEmpty {
-                        Text("No skills yet.").foregroundStyle(.secondary)
+                        EmptyNote(symbol: "wand.and.stars", title: "No skills", detail: "No skills yet.")
                     }
                     #if os(macOS)
                         // The Mac's grouped form builds every row as the tab opens, which held a
@@ -36,7 +36,7 @@ struct SkillsView: View {
                         }
                     #endif
                     if let problem = list.problem {
-                        Text(problem).foregroundStyle(Theme.danger)
+                        ProblemNote(problem)
                     }
                 }
             } footer: {

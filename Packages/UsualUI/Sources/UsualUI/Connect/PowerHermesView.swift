@@ -28,17 +28,22 @@ struct PowerHermesView: View {
                         .padding(.bottom, 18)
                     if let free = setup.freeModel { card(free) }
                     if let problem {
-                        Text(problem)
+                        ProblemNote(problem)
                             .scaledFont(size: 14)
-                            .foregroundStyle(Theme.danger)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.top, 14)
                     }
                     if !isOnline {
-                        Text("You're offline. Try again when Hermes is back.")
-                            .scaledFont(size: 14)
-                            .foregroundStyle(Theme.secondaryInk)
-                            .padding(.top, 14)
+                        let offline = Text("You're offline. Try again when Hermes is back.")
+                        #if os(macOS)
+                            DesktopNotice(text: offline, symbol: "wifi.slash", isProblem: false)
+                                .padding(.top, 14)
+                        #else
+                            offline
+                                .scaledFont(size: 14)
+                                .foregroundStyle(Theme.secondaryInk)
+                                .padding(.top, 14)
+                        #endif
                     }
                 }
                 .padding(.horizontal, 18)

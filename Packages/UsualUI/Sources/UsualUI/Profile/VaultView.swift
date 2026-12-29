@@ -57,7 +57,7 @@ struct VaultView: View {
             .clickable()
             let shown = list.items.filter(filter.includes)
             if shown.isEmpty {
-                Text(filter.emptyText).foregroundStyle(.secondary)
+                EmptyNote(symbol: "key", title: "Nothing here", detail: filter.emptyText)
             }
             ForEach(shown) { item in
                 VaultItemRow(
@@ -65,7 +65,7 @@ struct VaultView: View {
                     edit: canEdit(item) ? { editing = item } : nil, remove: { removing = item })
             }
             if let problem = list.problem {
-                Text(problem).foregroundStyle(Theme.danger)
+                ProblemNote(problem, announces: adding == nil && editing == nil && unlocking == nil)
             } else if list.editing == .needsUpdate && list.items.contains(where: \.isEditable) {
                 Text(VaultList.editingNeedsUpdate).foregroundStyle(.secondary)
             }
@@ -279,7 +279,7 @@ private struct VaultUnlockSheet: View {
         ) {
             Form {
                 Section {
-                    VaultSecureField(title: "Master password", text: $password)
+                    VaultSecureField(title: "Master password", text: $password).formRowField()
                 } footer: {
                     Text("It stays unlocked for a while on the gateway. The master password isn't kept.")
                 }
@@ -288,7 +288,7 @@ private struct VaultUnlockSheet: View {
                 }
                 if let problem = list.problem {
                     Section {
-                        Text(problem).foregroundStyle(Theme.danger)
+                        ProblemNote(problem)
                     }
                 }
             }

@@ -83,7 +83,7 @@ struct RunningSection: View {
                 for process in processes { thread.stopProcess(process.id) }
             }
             // Only the word takes the tap, not the whole row.
-            .buttonStyle(.clickable(.borderless))
+            .formRowButton()
             .fixedSize()
             .disabled(!thread.isAttached)
             .tip(thread.isAttached ? "" : String(localized: "Reconnect to stop it"), hint: false)

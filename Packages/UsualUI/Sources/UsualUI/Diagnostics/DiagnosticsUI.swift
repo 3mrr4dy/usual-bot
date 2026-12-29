@@ -356,7 +356,7 @@ private struct DiagnosticsNote: ViewModifier {
                         .foregroundStyle(Theme.ink)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
-                        .glassEffect(.regular, in: Capsule())
+                        .controlBacking(in: Capsule())
                         .padding(.top, FindingNotice.top)
                         .transition(.opacity)
                         .allowsHitTesting(false)

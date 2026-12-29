@@ -340,7 +340,7 @@
             .buttonStyle(QuotePillStyle(isOpen: field.opened == index))
             .pointerStyle(.link)
             .frame(width: rect.width, height: rect.height)
-            .popover(isPresented: isOpen(index, isFirst: isFirst), arrowEdge: .top) {
+            .clientPopover(isPresented: isOpen(index, isFirst: isFirst), arrowEdge: .top) {
                 QuoteCard(quote: place.mark.quote) {
                     field.remove(place.mark, in: $text)
                     focus()

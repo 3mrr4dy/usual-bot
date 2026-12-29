@@ -36,6 +36,9 @@ struct LibraryReading {
         @State private var chat: Contact.ID?
         @State private var query = ""
         @State private var selection: Set<LibraryItem.ID> = []
+        @State private var anchor: LibraryItem.ID?
+        @FocusState private var searching: Bool
+        @FocusState private var navigating: Bool
         /// The local copy Quick Look shows.
         @State private var preview: URL?
         @State private var opening: LibraryItem.ID?
@@ -51,68 +54,144 @@ struct LibraryReading {
             let shown = listed.filter { item in
                 (kind == nil || item.kind == kind) && (chat == nil || item.contactID == chat) && item.matches(query)
             }
-            NavigationStack {
-                List(selection: $selection) {
-                    if let note = note(held, names: byID) {
-                        Section {
-                            Text(verbatim: note)
-                                .scaledFont(size: 12.5)
-                                .foregroundStyle(Theme.secondaryInk)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 12) {
+                    Text("Library").desktopType(.title).accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    Button("Done") { dismiss() }
+                        .buttonStyle(DesktopFilledButtonStyle(tone: .primary))
+                }
+                .padding(.horizontal, 20).padding(.vertical, 14)
+                TextField("Search names and links", text: $query)
+                    .textInputTint()
+                    .focused($searching)
+                    .formField()
+                    .padding(.horizontal, 18)
+                    .onSubmit {
+                        if let first = shown.first { pick(first.id, in: shown) }
+                    }
+                    .onKeyPress(.downArrow) {
+                        guard let first = shown.first else { return .ignored }
+                        pick(first.id, in: shown)
+                        return .handled
+                    }
+                filters(listed)
+                DesktopRule()
+                results(shown, byID: byID, note: note(held, names: byID))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .overlay {
+                        if isBuilt {
+                            empty(listed: listed, shown: shown)
+                        } else {
+                            DesktopSkeleton(rows: 6).padding(22).frame(maxHeight: .infinity, alignment: .top)
                         }
                     }
-                    Section {
-                        ForEach(shown) { item in
+                problemLine
+            }
+            .quickLookPreview($preview)
+            .zoomedFrame(width: 620, height: 600)
+            .desktopSheet()
+            .onExitCommand {
+                if !query.isEmpty { query = ""; searching = true } else { dismiss() }
+            }
+            .onKeyPress(keys: ["f"], phases: .down) { press in
+                guard press.modifiers == .command else { return .ignored }
+                searching = true
+                return .handled
+            }
+            .onChange(of: shown.map(\.id)) { _, ids in
+                selection.formIntersection(ids)
+                if let anchor, !ids.contains(anchor) { self.anchor = nil }
+            }
+            .task(id: reading.revision()) { await rebuild() }
+            .onDisappear { openTask?.cancel() }
+        }
+
+        private func results(_ items: [LibraryItem], byID: [Contact.ID: Contact], note: String?) -> some View {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(spacing: 2) {
+                        if let note, !items.isEmpty {
+                            DesktopNotice(text: Text(verbatim: note), symbol: "info.circle", isProblem: false)
+                                .padding(.bottom, 8)
+                        }
+                        ForEach(items) { item in
                             if let contact = byID[item.contactID] {
-                                LibraryRow(
-                                    item: item, chat: contact, opening: opening == item.id, roomFile: reading.roomFile
-                                )
-                                .accessibilityActions { actions(for: item) }
+                                result(item, chat: contact, items: items)
                             }
                         }
                     }
+                    .padding(12)
                 }
-                .contextMenu(forSelectionType: LibraryItem.ID.self) { ids in
-                    if let item = single(ids, in: shown) { actions(for: item) }
-                } primaryAction: { ids in
-                    if let item = single(ids, in: shown) { open(item) }
+                .thinScroller()
+                .focusable()
+                .focusEffectDisabled()
+                .focused($navigating)
+                .onChange(of: anchor) { _, id in
+                    if navigating, let id { proxy.scrollTo(id) }
                 }
-                #if os(macOS)
-                    // Space for Quick Look, as in the Finder.
-                    .onKeyPress(.space) {
-                        guard let item = single(selection, in: shown), item.kind != .link else { return .ignored }
-                        quickLook(item)
+                .onKeyPress(keys: [.upArrow, .downArrow, .home, .end, .return, .space], phases: [.down, .repeat]) {
+                    guard navigating, !items.isEmpty else { return .ignored }
+                    if $0.key == .return || $0.key == .space {
+                        guard let item = single(selection, in: items) else { return .ignored }
+                        if $0.key == .return { open(item) } else if item.kind != .link { quickLook(item) }
                         return .handled
                     }
-                #endif
-                .overlay {
-                    if isBuilt {
-                        empty(listed: listed, shown: shown)
-                    } else {
-                        ProgressView().controlSize(.small)
-                    }
+                    let index = items.firstIndex { $0.id == anchor }
+                    let next =
+                        switch $0.key {
+                        case .home: 0
+                        case .end: items.count - 1
+                        case .upArrow: max(0, (index ?? items.count) - 1)
+                        default: min(items.count - 1, (index ?? -1) + 1)
+                        }
+                    pick(items[next].id, in: items, modifiers: $0.modifiers)
+                    return .handled
                 }
-                .safeAreaInset(edge: .top, spacing: 0) { filters(listed) }
-                .safeAreaInset(edge: .bottom, spacing: 0) { problemLine }
-                .searchable(text: $query, prompt: Text("Search names and links"))
-                .navigationTitle("Library")
-                #if os(iOS)
-                    .navigationBarTitleDisplayMode(.inline)
-                #endif
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { dismiss() }
-                            .clickable()
-                            .keyboardShortcut(.cancelAction)
-                    }
-                }
-                .quickLookPreview($preview)
             }
-            .tint(Theme.ink)
-            #if os(macOS)
-                .zoomedFrame(width: 620, height: 600)
-            #endif
-            .task(id: reading.revision()) { await rebuild() }
-            .onDisappear { openTask?.cancel() }
+        }
+
+        private func result(_ item: LibraryItem, chat: Contact, items: [LibraryItem]) -> some View {
+            let picked = selection.contains(item.id)
+            let shape = RoundedRectangle(cornerRadius: DesktopTokens.radius)
+            return LibraryRow(item: item, chat: chat, opening: opening == item.id, roomFile: reading.roomFile)
+                .padding(.horizontal, 12).padding(.vertical, 5)
+                .background(picked ? DesktopTokens.dialogSelection : .clear, in: shape)
+                .hoverHighlight(in: shape)
+                .overlay {
+                    if navigating && anchor == item.id {
+                        shape.strokeBorder(Theme.newLine.opacity(0.68), lineWidth: 1.5).allowsHitTesting(false)
+                    }
+                }
+                .contentShape(shape)
+                .onTapGesture(count: 2) { open(item) }
+                .simultaneousGesture(TapGesture().onEnded { pick(item.id, in: items, modifiers: currentModifiers()) })
+                .contextMenu { actions(for: item) }
+                .accessibilityAddTraits(picked ? [.isButton, .isSelected] : .isButton)
+                .accessibilityAction { open(item) }
+                .accessibilityActions { actions(for: item) }
+                .id(item.id)
+        }
+
+        private func currentModifiers() -> EventModifiers {
+            if NSEvent.modifierFlags.contains(.shift) { return .shift }
+            if NSEvent.modifierFlags.contains(.command) { return .command }
+            return []
+        }
+
+        private func pick(_ id: LibraryItem.ID, in items: [LibraryItem], modifiers: EventModifiers = []) {
+            if modifiers.contains(.command) {
+                if selection.remove(id) == nil { selection.insert(id) }
+            } else if modifiers.contains(.shift), let anchor,
+                let first = items.firstIndex(where: { $0.id == anchor }),
+                let last = items.firstIndex(where: { $0.id == id })
+            {
+                selection.formUnion(items[min(first, last)...max(first, last)].map(\.id))
+            } else {
+                selection = [id]
+            }
+            anchor = id
+            navigating = true
         }
 
         /// Reads the Library again after the chats changed. A reply arriving changes them many times
@@ -130,15 +209,14 @@ struct LibraryReading {
         /// Kind on the left, chat on the right.
         private func filters(_ listed: [LibraryItem]) -> some View {
             HStack(spacing: 12) {
-                Picker("Kind", selection: $kind) {
-                    Text("All").tag(LibraryItem.Kind?.none)
-                    Text("Images").tag(LibraryItem.Kind?.some(.image))
-                    Text("Files").tag(LibraryItem.Kind?.some(.file))
-                    Text("Links").tag(LibraryItem.Kind?.some(.link))
+                DesktopTabs(title: "Kind", values: [nil, .image, .file, .link], selection: $kind) { item in
+                    switch item {
+                    case .none: Text("All")
+                    case .image: Text("Images")
+                    case .file: Text("Files")
+                    case .link: Text("Links")
+                    }
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
                 Spacer(minLength: 0)
                 Picker("Chat", selection: $chat) {
                     Text("All Chats").tag(Contact.ID?.none)
@@ -153,39 +231,25 @@ struct LibraryReading {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
-            .background(.bar)
+            .background(DesktopTokens.dialogFloating)
         }
 
         @ViewBuilder private var problemLine: some View {
             if let problem {
-                HStack(spacing: 8) {
-                    Text(verbatim: problem)
-                    Spacer(minLength: 0)
-                    Button("Dismiss", systemImage: "xmark") { self.problem = nil }
-                        .labelStyle(.iconOnly)
-                        .buttonStyle(.clickable(.borderless))
-                        .macTip("Dismiss", hint: false)
-                }
-                .scaledFont(size: 12.5)
-                .foregroundStyle(Theme.ink)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-                .background(.bar)
-                .accessibilityElement(children: .contain)
+                DesktopNotice(text: Text(verbatim: problem), dismiss: { self.problem = nil })
+                    .padding(12)
             }
         }
 
         @ViewBuilder private func empty(listed: [LibraryItem], shown: [LibraryItem]) -> some View {
             if listed.isEmpty {
-                ContentUnavailableView(
-                    "Nothing Here Yet", systemImage: "photo.on.rectangle.angled",
-                    description: Text("Files, images and links from chats and rooms show here."))
-            } else if shown.isEmpty, !query.trimmingCharacters(in: .whitespaces).isEmpty {
-                ContentUnavailableView.search(text: query)
+                DesktopState(
+                    symbol: "photo.on.rectangle.angled", title: Text("Nothing here yet"),
+                    detail: Text("Files, images and links from chats and rooms show here."))
             } else if shown.isEmpty {
-                ContentUnavailableView(
-                    "No Matches", systemImage: "line.3.horizontal.decrease",
-                    description: Text("Choose All or All Chats to see more."))
+                DesktopState(
+                    symbol: "magnifyingglass", title: Text("No matches"),
+                    detail: Text("Try another search or choose All Chats."))
             }
         }
 

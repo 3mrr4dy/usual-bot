@@ -58,7 +58,7 @@ struct AppsView: View {
     @ViewBuilder private var servers: some View {
         if list.needsApply { ApplyNote(list: list, agentName: agentName) }
         if list.servers.isEmpty {
-            Text("No apps yet.").foregroundStyle(.secondary)
+            EmptyNote(symbol: "square.grid.2x2", title: "No apps", detail: "No apps yet.")
         }
         ForEach(list.servers) { server in
             AppRow(server: server, list: list) { selected = server }
@@ -67,7 +67,7 @@ struct AppsView: View {
             Text(notice).foregroundStyle(.secondary)
         }
         if let problem = list.problem {
-            Text(problem).foregroundStyle(Theme.danger)
+            ProblemNote(problem, announces: !isAdding && selected == nil)
         }
     }
 

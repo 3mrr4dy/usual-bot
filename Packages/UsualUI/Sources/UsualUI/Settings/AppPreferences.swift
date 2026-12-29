@@ -52,6 +52,9 @@ private struct PreferencesStyle: ViewModifier {
             #if os(macOS)
                 .modifier(MacZoom(size: zooms ? Zoom.size(zoom) : .large))
                 .environment(\.windowZoom, zooms ? Zoom.size(zoom) : .large)
+                .progressViewStyle(DesktopProgressStyle())
+                .toggleStyle(.systemSwitch)
+                .background(Theme.pane.ignoresSafeArea())
             #endif
             // The pointing hand over buttons that pick no style; the rest wrap theirs in
             // `.clickable(_:)`.

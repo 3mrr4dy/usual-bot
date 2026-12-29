@@ -139,6 +139,7 @@ struct RoomSettingsSheet: View {
                         )
                         .textInputTint()
                         .labelsHidden()
+                        .formRowField()
                     } header: {
                         Text("Purpose")
                     }
@@ -151,6 +152,7 @@ struct RoomSettingsSheet: View {
                             .scrollIndicators(draft.notes.isEmpty ? .never : .automatic)
                             .zoomedFrame(minHeight: 96)
                             .accessibilityLabel(Text("Notes"))
+                            .formRowField()
                     } header: {
                         Text("Notes")
                     } footer: {

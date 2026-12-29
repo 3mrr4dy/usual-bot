@@ -88,7 +88,7 @@ struct GrokBotSteps: View {
                 }
             }
             Button("Add Files", systemImage: "plus") { choosing = true }
-                .buttonStyle(.clickable(.borderless))
+                .formRowButton()
                 .foregroundStyle(Theme.ink)
         }
         .padding(.top, 4)

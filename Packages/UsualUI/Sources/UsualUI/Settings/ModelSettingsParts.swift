@@ -22,10 +22,10 @@ struct DefaultModelSection: View {
                 Text("Sign in or add a key below, then choose a model here.")
                     .foregroundStyle(Theme.secondaryInk)
             } else {
-                Picker("Provider", selection: $provider) {
+                SettingsPicker("Provider", selection: $provider) {
                     ForEach(setup.providers) { Text($0.name).tag($0.slug) }
                 }
-                Picker("Model", selection: $model) {
+                SettingsPicker("Model", selection: $model) {
                     ForEach(models, id: \.self) { Text($0).tag($0) }
                 }
                 if let choice, choice != setup.current {
@@ -210,6 +210,7 @@ private struct AccountRow: View {
                 TextField("Code or page address", text: $pasted)
                     .textInputTint()
                     .autocorrectionDisabled()
+                    .settingsField()
                 Button("Send") {
                     let code = pasted
                     pasted = ""
@@ -253,7 +254,7 @@ struct KeysSection: View {
                 }
             }
             if setup.checksKeys, !unset.isEmpty {
-                Picker("Add a key for", selection: $adding) {
+                SettingsPicker("Add a key for", selection: $adding) {
                     Text("Choose").tag(ModelSetup.Key.ID?.none)
                     ForEach(unset) { Text($0.providerName).tag(Optional($0.id)) }
                 }
@@ -288,6 +289,7 @@ struct KeysSection: View {
         .textContentType(.password)
         .autocorrectionDisabled()
         .textInputTint()
+        .settingsField()
         .disabled(checking)
         HStack(spacing: 12) {
             Button {

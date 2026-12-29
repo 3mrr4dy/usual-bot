@@ -28,7 +28,7 @@
             .overlay(alignment: .topTrailing) {
                 if !unread.isEmpty { mark(failed: failed) }
             }
-            .popover(isPresented: $isOpen, arrowEdge: .bottom) {
+            .clientPopover(isPresented: $isOpen, arrowEdge: .bottom) {
                 SideQuestionsList(thread: thread, chatID: chatID) { isOpen = false }
             }
             .tip(summary, hint: false)
@@ -155,7 +155,6 @@
                 .fixedSize(horizontal: false, vertical: true)
             }
             .zoomedFrame(width: 360)
-            .background(Theme.floating)
             .focusable()
             .focusEffectDisabled()
             .focused($focused)
@@ -240,6 +239,7 @@
                         ProgressView().controlSize(.small)
                         Text("Thinking on the side…").scaledFont(size: 13).foregroundStyle(Theme.secondaryInk)
                     }
+                    .accessibilityElement(children: .combine)
                 case .answered(let text):
                     MarkdownView(text).frame(maxWidth: .infinity, alignment: .leading)
                     action(copied ? "Copied" : "Copy") {

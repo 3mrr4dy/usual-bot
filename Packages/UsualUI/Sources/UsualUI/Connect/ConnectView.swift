@@ -89,6 +89,7 @@ struct ConnectView<Options: View>: View {
                     #endif
                     .focused($addressFocused)
                     .onSubmit(signIn)
+                    .formRowField()
                 } header: {
                     // "Or" only after another way in above it.
                     if typing {
@@ -99,7 +100,7 @@ struct ConnectView<Options: View>: View {
                 } footer: {
                     if let problem = model.problem {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(problem).foregroundStyle(Theme.danger)
+                            ProblemNote(problem)
                             if let code = model.problemCode { ErrorCodeLine(code: code) }
                         }
                     }
@@ -124,7 +125,7 @@ struct ConnectView<Options: View>: View {
                 }
             }
         }
-        .formStyle(.grouped)
+        .clientForm()
         .thinScroller()
         #if os(macOS)
             .readsSetupCodeDrops(model)

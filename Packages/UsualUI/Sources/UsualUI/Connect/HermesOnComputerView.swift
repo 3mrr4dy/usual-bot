@@ -48,7 +48,7 @@
                     }
                 }
             }
-            .formStyle(.grouped)
+            .clientForm()
             .scrollDismissesKeyboard(.interactively)
             .zoomedFrame(maxWidth: 480)
             .frame(maxWidth: .infinity)

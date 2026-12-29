@@ -47,6 +47,20 @@ struct AllRoutinesView: View {
     var body: some View {
         Form {
             Section {
+                #if os(macOS)
+                    DesktopTabs(title: "Show", values: shownInbox == nil ? [.list, .week] : [.list, .week, .inbox],
+                        selection: Binding(get: { shownMode }, set: { mode = $0 })
+                    ) { tab in
+                        switch tab {
+                        case .list: Text("List")
+                        case .week: Text("Week")
+                        case .inbox:
+                            if let count = shownInbox?.inbox.unreadCount, count > 0 {
+                                Text("Inbox (\(count))")
+                            } else { Text("Inbox") }
+                        }
+                    }
+                #else
                 Picker("Show", selection: $mode) {
                     Text("List").tag(Mode.list)
                     Text("Week").tag(Mode.week)
@@ -57,6 +71,7 @@ struct AllRoutinesView: View {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
+                #endif
                 if !isOnline {
                     Label(
                         "Offline. These may be out of date.",
@@ -84,7 +99,7 @@ struct AllRoutinesView: View {
                 }
             }
         }
-        .formStyle(.grouped)
+        .clientForm()
         // The side panel keeps 390 points. At the window's 520 the list takes what is left, so
         // the picture viewer over the window is laid out at the window's width.
         .frame(minWidth: 0, maxWidth: .infinity)

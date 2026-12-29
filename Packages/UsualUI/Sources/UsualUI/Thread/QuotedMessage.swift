@@ -422,7 +422,7 @@ struct QuoteChips: View {
                             }
                         }
                     #else
-                        .popover(isPresented: isEditing(index), arrowEdge: .top) {
+                        .clientPopover(isPresented: isEditing(index), arrowEdge: .top) {
                             if quotes.indices.contains(index) {
                                 ReplyField(excerpt: quote.excerpt, note: $quotes[index].note) { editing = nil }
                                 .presentationCompactAdaptation(.popover)

@@ -297,6 +297,10 @@ struct MarkdownTableView: View {
                 laidOut(text, row: row, column: column, isLastRow: isLastRow).contentShape(Rectangle())
             }
             .buttonStyle(.clickable)
+            #if os(macOS)
+                .hoverHighlight(in: RoundedRectangle(cornerRadius: DesktopTokens.floatPad))
+                .desktopFocusRing(in: RoundedRectangle(cornerRadius: DesktopTokens.floatPad), inside: true)
+            #endif
             // On the button itself: an empty header's button otherwise had no name or value at all.
             .accessibilityLabel(Text(verbatim: Self.headerName(text, column: column)))
             .accessibilityValue(sortedValue(sort?.column == column))
@@ -333,6 +337,15 @@ struct MarkdownTableView: View {
                 maxWidth: .infinity, maxHeight: .infinity,
                 alignment: Alignment(horizontal: alignment.frame, vertical: .top)
             )
+            #if os(macOS)
+                .background {
+                    if isHeader {
+                        (sorted ? Theme.newLine.opacity(0.09) : Theme.ink.opacity(0.045))
+                    } else if row.isMultiple(of: 2) {
+                        Theme.ink.opacity(0.022)
+                    }
+                }
+            #endif
             .overlay(alignment: .bottom) {
                 if !isLastRow {
                     Rectangle()

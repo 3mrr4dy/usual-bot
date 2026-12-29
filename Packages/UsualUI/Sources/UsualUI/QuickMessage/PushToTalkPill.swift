@@ -28,7 +28,7 @@ public struct PushToTalkPill: View {
         .padding(.horizontal, 18)
         .padding(.vertical, 12)
         .frame(width: 420)
-        .glassEffect(.regular, in: Capsule())
+        .controlBacking(in: Capsule())
         .tint(Theme.ink)
         .animation(.smooth(duration: 0.2), value: talk.phase)
         .accessibilityElement(children: .combine)

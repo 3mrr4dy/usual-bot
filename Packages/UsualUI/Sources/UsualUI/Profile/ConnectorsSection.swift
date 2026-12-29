@@ -30,7 +30,7 @@ struct ConnectorsSection: View {
                     Text(notice).foregroundStyle(.secondary)
                 }
                 if let problem = list.problem {
-                    Text(problem).foregroundStyle(Theme.danger)
+                    ProblemNote(problem)
                 }
             } header: {
                 ProfileSectionHeader("Connected accounts")

@@ -103,11 +103,12 @@ struct WrittenDownPage: View {
                     )
                     .lineLimit(4...12)
                     .textInputTint()
+                    .formRowField()
                     ForEach(progress.writtenFiles) { file in
                         BringOverFileRow(name: file.name) { progress.writtenFiles.removeAll { $0.id == file.id } }
                     }
                     Button("Add File", systemImage: "plus") { choosing = true }
-                        .buttonStyle(.clickable(.borderless))
+                        .formRowButton()
                         .foregroundStyle(Theme.ink)
                 } footer: {
                     Text("Your main Bot sets it up here, with routines paused.")

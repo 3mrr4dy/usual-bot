@@ -82,8 +82,8 @@
     }
 
     extension View {
-        /// Unseen until the pointer is over the header or the keyboard is on it, and always there
-        /// for VoiceOver.
+        /// Unseen until the pointer is over the header, the keyboard is on it or its menu is open,
+        /// and always there for VoiceOver.
         func showsWithHeader() -> some View { modifier(ShowsWithHeader()) }
 
         /// The header's round and capsule controls: a thin wash over the pane, solid so the words
@@ -96,11 +96,14 @@
         @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
         @FocusState private var isFocused: Bool
+        /// The menu it opened is showing, with the pointer on that.
+        @State private var isOpen = false
 
         func body(content: Content) -> some View {
-            let shows = isHovered || isFocused || voiceOver
+            let shows = isHovered || isFocused || isOpen || voiceOver
             content
                 .focused($isFocused)
+                .onPreferenceChange(DesktopFloatIsOpen.self) { isOpen = $0 }
                 .opacity(shows ? 1 : 0)
                 .allowsHitTesting(shows)
                 .animation(DesktopControls.fade(reduceMotion, 0.14), value: shows)
@@ -142,25 +145,17 @@
         }
     }
 
-    /// A menu that looks like the header's buttons. A menu with a drawn label takes the plain
-    /// style and its own pointing hand (see known issues).
-    struct HeaderMenu<Items: View, Look: View>: View {
-        @ViewBuilder let items: Items
-        @ViewBuilder let look: Look
+    /// A menu that looks like the header's buttons, lit while it's open.
+    struct HeaderMenu<Look: View>: View {
+        let alignment: DesktopFloatPlacement.Alignment
+        let entries: @MainActor () -> [DesktopMenuEntry]
+        @ViewBuilder let look: (Bool) -> Look
 
         var body: some View {
-            Menu {
-                items
-            } label: {
-                look
-            }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .desktopFocusRing(in: Capsule())
-            .clickable()
-            .keepsWindowStill()
+            DesktopMenuButton(alignment: alignment, entries: entries, look: look)
+                .fixedSize()
+                .desktopFocusRing(in: Capsule())
+                .keepsWindowStill()
         }
     }
 

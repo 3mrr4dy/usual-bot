@@ -173,8 +173,22 @@ struct ReplyImage: View {
                 .buttonStyle(.clickable)
                 .accessibilityHint(Text("Open \(name)"))
             case .failed(let reason):
-                AttachmentTile(kind: .image, name: name)
-                    .tip(reason)
+                #if os(macOS)
+                    HStack(spacing: 8) {
+                        AttachmentTile(kind: .image, name: name)
+                            .accessibilityValue(Text(verbatim: reason))
+                            .tip(reason)
+                        Button("Try Again") {
+                            phase = .loading
+                            Task { await load() }
+                        }
+                        .buttonStyle(.clickable(.bordered))
+                    }
+                    .accessibilityElement(children: .contain)
+                #else
+                    AttachmentTile(kind: .image, name: name)
+                        .tip(reason)
+                #endif
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

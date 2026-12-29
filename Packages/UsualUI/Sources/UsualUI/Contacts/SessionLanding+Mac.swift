@@ -193,26 +193,21 @@
     }
 
     /// Which Bot a new session is with, as quiet text in its message box, like a chat's model
-    /// (`ComposerModelButton`). Nothing with only one to choose. A button and a popover: the
-    /// system draws a menu's label its own way, as a filled block.
+    /// (`ComposerModelButton`). Nothing with only one to choose.
     struct SessionBotButton: View {
         let model: AppModel
         let isStarting: Bool
-        @State private var isOpen = false
         @State private var isHovered = false
         @Environment(\.composerButtonSize) private var height
         @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-        private var lit: Bool { (isHovered || isOpen) && !isStarting }
 
         var body: some View {
             let bots = model.contacts.filter { $0.kind == .agent }.sorted(by: Contact.rosterOrder)
             let chosen = model.newSessionProfile
             let name = bots.first { Self.profile($0) == chosen }?.name ?? chosen
             if bots.count > 1 {
-                Button {
-                    isOpen = true
-                } label: {
+                DesktopMenuButton(entries: { entries(bots, chosen: chosen) }) { isOpen in
+                    let lit = (isHovered || isOpen) && !isStarting
                     HStack(spacing: 4) {
                         UpToWidth(maximum: Theme.zoomed(180, for: dynamicTypeSize)) {
                             Text(verbatim: name).lineLimit(1).truncationMode(.tail)
@@ -226,47 +221,21 @@
                     .background(Theme.ink.opacity(lit ? 0.07 : 0), in: Capsule())
                     .contentShape(Capsule())
                 }
-                .buttonStyle(.clickable)
+                .desktopFocusRing(in: Capsule())
                 .disabled(isStarting)
                 .onHover { isHovered = $0 }
-                .popover(isPresented: $isOpen, arrowEdge: .bottom) { list(bots, chosen: chosen) }
                 .tip("Which Bot this session is with")
                 .accessibilityLabel(Text("Bot: \(name)"))
             }
         }
 
-        private func list(_ bots: [Contact], chosen: String) -> some View {
-            ScrollView {
-                VStack(spacing: 1) {
-                    ForEach(bots) { bot in
-                        let isChosen = Self.profile(bot) == chosen
-                        Button {
-                            isOpen = false
-                            if !isChosen { model.chooseSessionBot(bot) }
-                        } label: {
-                            HStack(spacing: 12) {
-                                OneLine(bot.name).scaledFont(size: 13).foregroundStyle(Theme.ink)
-                                Image(systemName: "checkmark")
-                                    .scaledFont(size: 11, weight: .semibold)
-                                    .foregroundStyle(Theme.secondaryInk)
-                                    .opacity(isChosen ? 1 : 0)
-                                    .accessibilityHidden(true)
-                            }
-                            .padding(.horizontal, 10)
-                            .zoomedFrame(minHeight: 30)
-                            .hoverHighlight(in: RoundedRectangle(cornerRadius: 7))
-                            .contentShape(RoundedRectangle(cornerRadius: 7))
-                        }
-                        .buttonStyle(.clickable)
-                        .accessibilityAddTraits(isChosen ? .isSelected : [])
-                    }
+        private func entries(_ bots: [Contact], chosen: String) -> [DesktopMenuEntry] {
+            bots.map { bot in
+                let isChosen = Self.profile(bot) == chosen
+                return .action(bot.name, isChecked: isChosen) {
+                    if !isChosen { model.chooseSessionBot(bot) }
                 }
-                .padding(6)
             }
-            .scrollBounceBehavior(.basedOnSize)
-            .zoomedFrame(width: 220)
-            .frame(maxHeight: 320)
-            .fixedSize(horizontal: false, vertical: true)
         }
 
         private static func profile(_ bot: Contact) -> String { bot.details?.profile ?? bot.id }

@@ -58,14 +58,9 @@ struct RoutineRunView: View {
                 ItemView(item: item, agentName: agentName)
             }
         } else if let problem {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(problem).foregroundStyle(Theme.secondaryInk)
-                Button("Try Again") { Task { await load() } }
-                    .buttonStyle(.clickable(.bordered))
-            }
-            .scaledFont(size: 13)
+            ReloadNote(title: "Run didn't load", message: problem) { await load() }
         } else {
-            ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(.vertical, 20)
+            RowsLoading().padding(.vertical, 20)
         }
     }
 

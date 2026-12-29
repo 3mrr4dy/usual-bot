@@ -158,7 +158,7 @@ struct TableViewer: View {
             }
         }
         .padding(4)
-        .glassEffect(.regular, in: Capsule())
+        .controlBacking(in: Capsule())
         .background(Self.pillBacking, in: Capsule())
         // One shape for the pill: a near miss between two buttons is the pill's.
         .contentShape(Capsule())

@@ -166,7 +166,7 @@ private struct AllowedSections: View {
             Text("Rules can be removed once the gateway is back.").foregroundStyle(.secondary)
         }
         if let problem = list.problem {
-            Text(problem).foregroundStyle(Theme.danger)
+            ProblemNote(problem)
         }
     }
 
@@ -184,8 +184,8 @@ private struct AllowedSections: View {
     }
 
     private func removeButton(_ rule: AlwaysAllowList.Rule) -> some View {
-        Button("Remove") { removing = rule }
-            .buttonStyle(.clickable(.borderless))
+        Button("Remove", role: .destructive) { removing = rule }
+            .formRowButton()
             .foregroundStyle(Theme.danger)
             .disabled(!isOnline || isRemoving)
             .accessibilityLabel(Text("Remove “\(rule.pattern)”"))

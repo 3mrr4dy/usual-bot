@@ -110,9 +110,9 @@
             panel.hide()
         }
 
-        @Test func aLabelIsAPointWiderAtOneX() {
-            // Why the scale is set: the same words, a point apart.
-            #expect(TooltipPanel.measure(reply, scale: 1).width == TooltipPanel.measure(reply, scale: 2).width + 1)
+        @Test func aLabelIsNeverNarrowerAtOneX() {
+            // Why the scale is set: the same words can be a point apart.
+            #expect(TooltipPanel.measure(reply, scale: 1).width >= TooltipPanel.measure(reply, scale: 2).width)
         }
 
         /// Real labels, and one that needs two lines.

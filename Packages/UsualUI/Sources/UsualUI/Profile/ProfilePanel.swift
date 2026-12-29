@@ -453,7 +453,7 @@ struct ProfileForm<Content: View>: View {
             if let top { top }
             content()
         }
-        .formStyle(.grouped)
+        .clientForm()
         .thinScroller()
         .toggleStyle(.systemSwitch)
     }
@@ -503,7 +503,11 @@ extension ProfileSectionHeader where Action == EmptyView {
 /// A page's list while it loads.
 struct ProfileLoading: View {
     var body: some View {
-        ProgressView().controlSize(.small).frame(maxWidth: .infinity)
+        #if os(macOS)
+            DesktopSkeleton()
+        #else
+            ProgressView().controlSize(.small).frame(maxWidth: .infinity)
+        #endif
     }
 }
 
@@ -513,9 +517,15 @@ struct ProfileFailure: View {
     let retry: () async -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(message).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Button("Try Again") { Task { await retry() } }.buttonStyle(.clickable(.bordered))
-        }
+        #if os(macOS)
+            DesktopState(symbol: "arrow.clockwise", title: Text("Couldn’t load this page"), detail: Text(verbatim: message)) {
+                Task { await retry() }
+            }
+        #else
+            VStack(alignment: .leading, spacing: 8) {
+                Text(message).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Button("Try Again") { Task { await retry() } }.buttonStyle(.clickable(.bordered))
+            }
+        #endif
     }
 }

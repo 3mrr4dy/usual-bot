@@ -97,7 +97,7 @@ struct BackgroundTasksBar: View {
                 .accessibilityHidden(true)
             }
             .statusWordsButton()
-            .popover(isPresented: $isOpen, arrowEdge: .top) { details }
+            .clientPopover(isPresented: $isOpen, arrowEdge: .top) { details }
             .statusSurface()
             // One button, not the spinner inside it.
             .accessibilityElement(children: .ignore)

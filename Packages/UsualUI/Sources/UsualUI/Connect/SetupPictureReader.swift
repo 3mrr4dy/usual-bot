@@ -21,8 +21,7 @@
                 .buttonStyle(.clickable(.borderless))
                 .foregroundStyle(Theme.secondaryInk)
                 if let problem {
-                    Text(problem)
-                        .foregroundStyle(Theme.danger)
+                    ProblemNote(problem)
                         .multilineTextAlignment(.center)
                 }
             }

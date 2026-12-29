@@ -20,7 +20,7 @@ struct ModelButton: View {
             .accessibilityHint(Text("Model for this chat"))
             .accessibilityLabel(Text("Model: \(ModelControls.short(model.name))"))
             .accessibilityHint(Text("Shows the models you can switch this chat to"))
-            .popover(isPresented: $isOpen, arrowEdge: .bottom) {
+            .clientPopover(isPresented: $isOpen, arrowEdge: .bottom) {
                 ModelList(
                     thread: thread, agentName: agentName, agentDefault: agentDefault, picking: picking
                 ) { isOpen = false }

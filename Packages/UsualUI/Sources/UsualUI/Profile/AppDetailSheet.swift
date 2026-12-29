@@ -46,7 +46,7 @@ struct AppDetailSheet: View {
                 }
                 if let problem = list.problem {
                     Section {
-                        Text(problem).foregroundStyle(Theme.danger)
+                        ProblemNote(problem)
                     }
                 }
                 #if os(iOS)

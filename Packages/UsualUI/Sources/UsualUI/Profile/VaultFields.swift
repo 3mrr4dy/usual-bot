@@ -2,7 +2,7 @@ import SwiftUI
 
 /// A masked field for a password, master password, card detail or code. Its text is never shown
 /// and stays out of the system's autocorrection. The field's style comes from where it is: a form's
-/// row, or `.roundedBorder` on a card.
+/// row, as `.formRowField()` or a card's `.cardField()` draws it.
 struct VaultSecureField: View {
     let title: LocalizedStringKey
     @Binding var text: String

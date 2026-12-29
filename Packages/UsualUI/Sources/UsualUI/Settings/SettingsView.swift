@@ -4,39 +4,17 @@ import SwiftUI
 /// Preferences for this device, and Settings › Gateway: what works on the gateway and what's
 /// worth doing there.
 public struct SettingsView: View {
-    private enum Page: String, CaseIterable, Identifiable {
-        case general, notifications, voice, privacy, gateway, usage
-        var id: Self { self }
-        var title: LocalizedStringKey {
-            switch self {
-            case .general: "General"
-            case .notifications: "Notifications"
-            case .voice: "Voice"
-            case .privacy: "Privacy"
-            case .gateway: "Gateway"
-            case .usage: "Usage"
-            }
-        }
-        var icon: String {
-            switch self {
-            case .general: "gearshape"
-            case .notifications: "bell"
-            case .voice: "waveform"
-            case .privacy: "lock"
-            case .gateway: "server.rack"
-            case .usage: "chart.bar"
-            }
-        }
-    }
-
     private let model: AppModel
     private let desktopControls: AnyView?
     /// The app's own connection settings, such as iPhone's built-in Tailscale.
     private let connectionControls: AnyView?
     #if os(macOS)
-        @State private var page = Page.general
+        @State private var page = SettingsPage.general
+        @State private var target: SettingsTarget?
+        /// Goes up each time Plugins' Check Again is pressed.
+        @State private var pluginChecks = 0
     #else
-        @State private var phonePath: [Page] = []
+        @State private var phonePath: [SettingsPage] = []
     #endif
     @Environment(\.dismiss) private var dismiss
 
@@ -48,32 +26,27 @@ public struct SettingsView: View {
 
     public var body: some View {
         #if os(macOS)
-            // The system's Settings window: a tab for each page, each a grouped form.
-            TabView(selection: $page) {
-                ForEach(Page.allCases) { page in
-                    Tab(value: page) {
-                        content(page)
-                    } label: {
-                        Label(page.title, systemImage: page.icon)
-                    }
-                    // Something's worth doing on the gateway.
-                    .badge(page == .gateway ? model.worthDoingCount : 0)
-                }
+            SettingsShell(
+                page: $page, target: $target, isSignedIn: model.isSignedIn,
+                hasModels: model.modelSetup.phase != .unsupported, worthDoing: model.worthDoingCount
+            ) { page in
+                content(page)
             }
             // Check Hermes… in the app menu.
             .onChange(of: model.requestedCheckup, initial: true) { _, requested in
                 guard requested else { return }
                 page = .gateway
+                target = SettingsTarget(group: .checkup)
                 model.requestedCheckup = false
             }
             #if DEBUG
                 .onAppear {
-                    if ProcessInfo.processInfo.environment["USUALBOT_OPEN_SETTINGS"] == "voice" { page = .voice }
+                    let asked = ProcessInfo.processInfo.environment["USUALBOT_OPEN_SETTINGS"] ?? ""
+                    if let asked = SettingsPage(rawValue: asked) { page = asked }
                 }
             #endif
-            .frame(width: 640, height: 560)
-            // The app's ink, as in the main window, not the system's blue; switches take the
-            // system's own colour (`SystemSwitchStyle`).
+            // The app's ink, as in the main window, not the system's blue; switches keep
+            // their own (`SystemSwitchStyle`).
             .tint(Theme.ink)
             .toggleStyle(.systemSwitch)
             .labeledContentStyle(SettingsRowStyle())
@@ -89,11 +62,11 @@ public struct SettingsView: View {
                     Section {
                         gatewayRows
                         // Grok keeps usage with the account; here the gateway is the account.
-                        NavigationLink(value: Page.usage) {
+                        NavigationLink(value: SettingsPage.usage) {
                             // The gateway card's columns, so the symbol sits under its circle and
                             // the title under its name.
                             HStack(spacing: Self.symbolSpacing) {
-                                Image(systemName: Page.usage.icon)
+                                Image(systemName: SettingsPage.usage.icon)
                                     .font(.system(size: 18))
                                     .frame(width: Self.symbolWidth)
                                     .accessibilityHidden(true)
@@ -103,7 +76,7 @@ public struct SettingsView: View {
                         }
                     }
                     Section {
-                        ForEach([Page.general, .notifications, .voice, .privacy]) { page in
+                        ForEach([SettingsPage.general, .notifications, .voice, .privacy]) { page in
                             NavigationLink(value: page) { Text(page.title).foregroundStyle(Theme.ink) }
                         }
                     }
@@ -111,7 +84,7 @@ public struct SettingsView: View {
                 }
                 .navigationTitle("Settings")
                 .navigationBarTitleDisplayMode(.inline)
-                .navigationDestination(for: Page.self) { page in
+                .navigationDestination(for: SettingsPage.self) { page in
                     content(page).navigationTitle(page.title)
                 }
                 .toolbar {
@@ -147,14 +120,14 @@ public struct SettingsView: View {
         /// Each gateway: the one in use opens Gateway, another switches to it. Then Add Gateway.
         @ViewBuilder private var gatewayRows: some View {
             if model.gateways.isEmpty || !model.isSignedIn {
-                NavigationLink(value: Page.gateway) {
+                NavigationLink(value: SettingsPage.gateway) {
                     gatewayCard(
                         name: String(localized: "Not connected"), status: connectionStatus, dot: model.link.dotColor)
                 }
             } else {
                 ForEach(model.gateways) { gateway in
                     if gateway.id == model.activeGateway?.id {
-                        NavigationLink(value: Page.gateway) {
+                        NavigationLink(value: SettingsPage.gateway) {
                             gatewayCard(
                                 name: gateway.displayName, status: connectionStatus, dot: model.link.dotColor,
                                 isChecked: model.gateways.count > 1, worthDoing: model.worthDoingCount)
@@ -243,7 +216,7 @@ public struct SettingsView: View {
         }
     #endif
 
-    @ViewBuilder private func content(_ page: Page) -> some View {
+    @ViewBuilder private func content(_ page: SettingsPage) -> some View {
         if page == .usage {
             // Its own form: a Bot's numbers open inside it.
             UsageSettings(model: model)
@@ -252,20 +225,20 @@ public struct SettingsView: View {
         }
     }
 
-    private func form(_ page: Page) -> some View {
+    private func form(_ page: SettingsPage) -> some View {
         Form {
             switch page {
             case .general:
                 GeneralSettings()
                 if model.isSignedIn {
-                    HiddenBotsSection(model: model)
+                    HiddenBotsSection(model: model).settingsGroup(.hiddenBots)
                 }
-                BrowserSettings()
-                LabsSection()
-                DiagnosticsSection()
+                BrowserSettings().settingsGroup(.browser)
+                LabsSection().settingsGroup(.labs)
+                DiagnosticsSection().settingsGroup(.diagnostics)
                 if let desktopControls { desktopControls }
                 #if os(macOS)
-                    about
+                    about.settingsGroup(.about)
                 #endif
             case .notifications:
                 NotificationSettings(
@@ -278,19 +251,30 @@ public struct SettingsView: View {
             case .voice:
                 VoiceSettings(model: model)
             case .privacy:
-                PrivacySettings(lock: model.lock)
+                PrivacySettings(lock: model.lock).settingsGroup(.appLock)
                 // iPhone only: the Mac answers no Bot's phone tools.
                 if model.phone.isAvailable, model.isSignedIn {
                     PhoneAccessSettings(phone: model.phone, bots: model.contacts + model.hiddenBots)
                 }
             case .gateway:
                 GatewaySettings(model: model, connectionControls: connectionControls)
+            case .plugins:
+                #if os(macOS)
+                    PluginsSettings(model: model, checks: pluginChecks) { model.askHermes($0) }
+                    if model.isSignedIn {
+                        Section { Button("Check Again") { pluginChecks += 1 } }.settingsBare()
+                    }
+                #else
+                    EmptyView()
+                #endif
             case .usage:
                 EmptyView()
             }
         }
-        .formStyle(.grouped)
-        .thinScroller()
+        #if os(iOS)
+            // The Mac's cards are the shell's (`SettingsCardsStyle`).
+            .formStyle(.grouped)
+        #endif
     }
 
     private var connectionStatus: String { GatewaySettings.status(of: model) }
@@ -299,23 +283,22 @@ public struct SettingsView: View {
         Section("About Usual Bot") {
             LabeledContent("Version", value: version)
             if let newest = model.update.newest {
-                Link(
-                    newest.version.isEmpty || newest.isSameVersion
-                        ? String(localized: "Update")
-                        : String(localized: "Update to \(newest.version)"),
-                    destination: newest.testFlight
-                )
-                .foregroundStyle(Theme.ink)
+                SettingsLink(
+                    title: Text(
+                        newest.version.isEmpty || newest.isSameVersion
+                            ? String(localized: "Update")
+                            : String(localized: "Update to \(newest.version)")),
+                    destination: newest.testFlight)
             }
-            Link(
-                "User Guide",
+            SettingsLink(
+                title: Text("User Guide"),
                 destination: URL(string: "https://github.com/usual-labs/usual-bot/blob/main/docs/guides/user-guide.md")!
             )
-            .foregroundStyle(Theme.ink)
-            Link("Source Code", destination: URL(string: "https://github.com/usual-labs/usual-bot")!)
-                .foregroundStyle(Theme.ink)
-            Link("Licenses and Credits", destination: URL(string: "https://github.com/usual-labs/usual-bot#license")!)
-                .foregroundStyle(Theme.ink)
+            SettingsLink(
+                title: Text("Source Code"), destination: URL(string: "https://github.com/usual-labs/usual-bot")!)
+            SettingsLink(
+                title: Text("Licenses and Credits"),
+                destination: URL(string: "https://github.com/usual-labs/usual-bot#license")!)
             ReportProblemButton()
             Text("Not made by, affiliated with or endorsed by Nous Research.")
                 .font(.footnote).foregroundStyle(.secondary)
@@ -346,8 +329,9 @@ private struct GeneralSettings: View {
         } header: {
             Text("View")
         }
+        .settingsGroup(.view)
         Section {
-            Picker("Theme", selection: $appearance) {
+            SettingsPicker("Theme", selection: $appearance) {
                 Text("Follow System").tag("system")
                 Text("Light").tag("light")
                 Text("Dark").tag("dark")
@@ -355,7 +339,7 @@ private struct GeneralSettings: View {
             .clickable()
             #if os(macOS)
                 // Through `Zoom.set`, as ⌘+ and ⌘−: the rows out of sight catch up after it.
-                Picker(selection: Binding(get: { zoom }, set: { Zoom.set(&zoom, to: $0) })) {
+                SettingsPicker(selection: Binding(get: { zoom }, set: { Zoom.set(&zoom, to: $0) })) {
                     ForEach(Zoom.levels.indices, id: \.self) { level in
                         Text(verbatim: Zoom.percent(level)).tag(level)
                     }
@@ -383,6 +367,7 @@ private struct GeneralSettings: View {
         } header: {
             Text("Appearance")
         }
+        .settingsGroup(.appearance)
         // A line under each control, rather than one footer for all of them.
         Section {
             Toggle(isOn: $showsRoutineResults) {
@@ -393,7 +378,6 @@ private struct GeneralSettings: View {
                     Text("Otherwise each is one line you tap to read.")
                 #endif
             }
-            .toggleStyle(.systemSwitch)
             Toggle(isOn: $showsXPosts) {
                 Text("Show posts from X")
                 #if os(macOS)
@@ -402,9 +386,8 @@ private struct GeneralSettings: View {
                     Text("A link to a post on X shows the post. This iPhone asks X for it, so X sees your address.")
                 #endif
             }
-            .toggleStyle(.systemSwitch)
             #if os(macOS)
-                Picker(selection: $commandReturn) {
+                SettingsPicker(selection: $commandReturn) {
                     Text("Return").tag(false)
                     Text("⌘Return").tag(true)
                 } label: {
@@ -416,5 +399,6 @@ private struct GeneralSettings: View {
         } header: {
             Text("Chat")
         }
+        .settingsGroup(.chat)
     }
 }

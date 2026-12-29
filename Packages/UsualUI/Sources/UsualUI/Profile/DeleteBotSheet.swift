@@ -56,13 +56,14 @@ struct DeleteBotSheet: View {
                     #if os(iOS)
                         .textInputAutocapitalization(.never)
                     #endif
+                    .formRowField()
                     .disabled(isDeleting)
                     .accessibilityLabel(Text("Type the Bot's name, \(contact.name), to confirm"))
             } header: {
                 Text("Type \(contact.name) to confirm")
             } footer: {
                 if let problem {
-                    Text(problem).foregroundStyle(Theme.danger)
+                    ProblemNote(problem)
                 }
             }
         }

@@ -1,4 +1,5 @@
 #if os(macOS)
+    import AppKit
     import HermesKit
     import SwiftUI
 
@@ -9,6 +10,8 @@
         let model: AppModel
         let compact: Bool
         @Binding var selection: Contact.ID?
+        /// Opens a session in a tab of its own (`SessionTabs`).
+        let openTab: (Contact.ID) -> Void
 
         @State private var search = ""
         @State private var renaming: Contact.ID?
@@ -213,8 +216,14 @@
                     // away from the Mac or behind another app, for the NEW line and your other devices.
                     unread: isSelected ? 0 : contact?.unreadCount ?? 0,
                     hasDraft: !isSelected && !model.drafts[row.id].isEmpty, now: now,
-                    open: { selection = row.id }, rename: { renaming = row.id }, marks: model.sessionMarks)
+                    open: { open(row.id) }, openTab: { openTab(row.id) },
+                    rename: { renaming = row.id }, marks: model.sessionMarks)
             }
+        }
+
+        /// With ⌘ held, in a tab of its own, as a browser opens a link.
+        private func open(_ id: Contact.ID) {
+            if NSEvent.modifierFlags.contains(.command) { openTab(id) } else { selection = id }
         }
 
         private func activity(_ row: SessionRow, _ contact: Contact?) -> Contact.Activity {
@@ -249,7 +258,7 @@
         // MARK: - The rail
 
         private var railNewSession: some View {
-            railItem(SessionRef.newID) {
+            railItem(SessionRef.newID, open: { selection = SessionRef.newID }) {
                 Image(systemName: "plus")
                     .scaledFont(size: 16, weight: .medium)
                     .foregroundStyle(Theme.ink)
@@ -263,7 +272,7 @@
             let contact = model.sessionContact(for: row.id)
             let activity = self.activity(row, contact)
             let unread = selection == row.id ? 0 : contact?.unreadCount ?? 0
-            return railItem(row.id) {
+            return railItem(row.id, open: { open(row.id) }) {
                 if let contact {
                     AgentAvatar(contact: contact.showing(activity), size: 36)
                         .overlay(alignment: .topTrailing) {
@@ -277,12 +286,12 @@
             .accessibilityValue(SessionRowView.spoken(activity, unread: unread))
         }
 
-        private func railItem(_ id: Contact.ID, @ViewBuilder label: () -> some View) -> some View {
+        private func railItem(
+            _ id: Contact.ID, open: @escaping () -> Void, @ViewBuilder label: () -> some View
+        ) -> some View {
             let isSelected = selection == id
             let shape = RoundedRectangle(cornerRadius: DesktopTokens.radius)
-            return Button {
-                selection = id
-            } label: {
+            return Button(action: open) {
                 label()
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
@@ -290,7 +299,7 @@
                     .hoverHighlight(in: shape)
                     .contentShape(shape)
             }
-            .buttonStyle(OpensOnPress { selection = id })
+            .buttonStyle(OpensOnPress(open: open))
             .desktopFocusRing(in: shape, inside: true)
             .accessibilityAddTraits(isSelected ? .isSelected : [])
         }
@@ -370,11 +379,16 @@
         let hasDraft: Bool
         let now: Date
         let open: () -> Void
+        let openTab: () -> Void
         let rename: () -> Void
         let marks: SessionMarks
 
         @State private var isHovering = false
+        /// Its menu is showing, with the pointer on that: the ⋯ stays.
+        @State private var isMenuOpen = false
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        private var showsMore: Bool { isHovering || isMenuOpen }
 
         var body: some View {
             Button(action: open) {
@@ -384,9 +398,9 @@
                             .row, weight: unread > 0 ? .medium : nil,
                             color: row.isArchived && !isSelected ? Theme.secondaryInk : nil)
                     // At the row's end whichever way its name reads; the ⋯ takes its place.
-                    note.opacity(isHovering ? 0 : 1).zoomedFrame(minWidth: 24, alignment: .trailing)
+                    note.opacity(showsMore ? 0 : 1).zoomedFrame(minWidth: 24, alignment: .trailing)
                 }
-                .sessionRowBox(isSelected: isSelected, isHovering: isHovering)
+                .sessionRowBox(isSelected: isSelected, isHovering: showsMore)
             }
             .buttonStyle(OpensOnPress(open: open))
             .desktopFocusRing(in: RoundedRectangle(cornerRadius: DesktopControls.rowRadius), inside: true)
@@ -394,43 +408,48 @@
             .accessibilityLabel(Text(verbatim: [row.name, bot].compactMap(\.self).joined(separator: ", ")))
             .accessibilityValue(Self.spoken(activity, unread: unread))
             .accessibilityAddTraits(isSelected ? .isSelected : [])
-            .accessibilityActions { actions }
+            .accessibilityActions { DesktopMenuItems(actions()) }
             .overlay(alignment: .trailing) {
-                Menu {
-                    actions
-                } label: {
+                DesktopMenuButton(alignment: .end, entries: actions) { isOpen in
                     Image(systemName: "ellipsis")
                         .scaledFont(size: 14)
                         .foregroundStyle(Theme.ink)
                         .zoomedFrame(width: 32, height: 32)
+                        .background { if isOpen { Circle().fill(Theme.selection) } }
                         .hoverHighlight(in: Circle())
                         .contentShape(Circle())
                 }
-                .menuStyle(.button)
-                .buttonStyle(.clickable)
-                .menuIndicator(.hidden)
                 .fixedSize()
                 .padding(.trailing, 4)
-                .opacity(isHovering ? 1 : 0)
-                .animation(DesktopControls.fade(reduceMotion), value: isHovering)
-                .allowsHitTesting(isHovering)
+                .opacity(showsMore ? 1 : 0)
+                .animation(DesktopControls.fade(reduceMotion), value: showsMore)
+                .allowsHitTesting(showsMore)
                 .accessibilityHidden(true)
+                .onPreferenceChange(DesktopFloatIsOpen.self) { isMenuOpen = $0 }
             }
-            .contextMenu { actions }
+            .contextMenu { DesktopMenuItems(actions()) }
             .onHover { isHovering = $0 }
         }
 
-        @ViewBuilder private var actions: some View {
-            Button("Rename", systemImage: "pencil", action: rename)
+        private func actions() -> [DesktopMenuEntry] {
+            var entries: [DesktopMenuEntry] = [
+                .action(
+                    String(localized: "Open in New Tab"), systemImage: "plus.rectangle.on.rectangle", action: { openTab() }),
+                .action(String(localized: "Rename"), systemImage: "pencil", action: { rename() })
+            ]
             if !row.isArchived {
-                Button(row.isPinned ? "Unpin" : "Pin", systemImage: row.isPinned ? "pin.slash" : "pin") {
-                    marks.setPinned(!row.isPinned, row.id)
-                }
+                entries.append(
+                    .action(
+                        row.isPinned ? String(localized: "Unpin") : String(localized: "Pin"),
+                        systemImage: row.isPinned ? "pin.slash" : "pin"
+                    ) { marks.setPinned(!row.isPinned, row.id) })
             }
-            Button(
-                row.isArchived ? "Restore" : "Archive",
-                systemImage: row.isArchived ? "arrow.uturn.backward" : "archivebox"
-            ) { marks.setArchived(!row.isArchived, row.id) }
+            entries.append(
+                .action(
+                    row.isArchived ? String(localized: "Restore") : String(localized: "Archive"),
+                    systemImage: row.isArchived ? "arrow.uturn.backward" : "archivebox"
+                ) { marks.setArchived(!row.isArchived, row.id) })
+            return entries
         }
 
         /// One thing at most: that it needs you, what's unread, that it's working, or when it was.

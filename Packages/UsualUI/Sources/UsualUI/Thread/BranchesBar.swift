@@ -20,7 +20,7 @@ struct BranchesBar: View {
             }
             .buttonStyle(DesktopChipStyle(isOpen: isOpen))
             .desktopFocusRing(in: Capsule())
-            .popover(isPresented: $isOpen, arrowEdge: .top) {
+            .clientPopover(isPresented: $isOpen, arrowEdge: .top) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(branches) { branch in

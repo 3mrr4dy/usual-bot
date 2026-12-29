@@ -64,16 +64,15 @@ struct VaultAddSheet: View {
             Form {
                 Section {
                     if item == nil {
-                        Picker("Kind", selection: $kind) {
-                            Text("Login").tag(VaultDraft.Kind.login)
-                            Text("Card").tag(VaultDraft.Kind.payment)
-                            Text("Address").tag(VaultDraft.Kind.address)
+                        SegmentedPicker("Kind", selection: $kind, options: [.login, .payment, .address]) { kind in
+                            switch kind {
+                            case .login: Text("Login")
+                            case .payment: Text("Card")
+                            case .address: Text("Address")
+                            }
                         }
-                        .clickable()
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
                     }
-                    VaultTextField(title: "Name", text: $form.label)
+                    VaultTextField(title: "Name", text: $form.label).formRowField()
                 }
                 Section {
                     switch kind {
@@ -91,7 +90,7 @@ struct VaultAddSheet: View {
                 }
                 if let problem = list.problem {
                     Section {
-                        Text(problem).foregroundStyle(Theme.danger)
+                        ProblemNote(problem)
                     }
                 }
             }
@@ -108,44 +107,50 @@ struct VaultAddSheet: View {
 
     @ViewBuilder private var login: some View {
         VaultTextField(title: "Site, like https://example.com", text: $form.origin, isLiteral: true)
-        Picker("Sign in with", selection: $form.identifierType) {
-            Text("Email").tag(VaultDraft.IdentifierType.email)
-            Text("Phone").tag(VaultDraft.IdentifierType.phone)
-            Text("Username").tag(VaultDraft.IdentifierType.username)
+            .formRowField()
+        SegmentedPicker("Sign in with", selection: $form.identifierType, options: [.email, .phone, .username]) { type in
+            switch type {
+            case .email: Text("Email")
+            case .phone: Text("Phone")
+            case .username: Text("Username")
+            }
         }
-        .clickable()
-        .pickerStyle(.segmented)
-        .labelsHidden()
         VaultTextField(title: "Email, phone or username", text: $form.identifier, isLiteral: true)
+            .formRowField()
         if item == nil {
-            VaultSecureField(title: "Password", text: $form.password)
+            VaultSecureField(title: "Password", text: $form.password).formRowField()
             VaultSecureField(title: "Authenticator key (optional)", text: $form.authenticatorKey)
+                .formRowField()
         } else {
             VaultSecureField(title: "Password", text: $form.password, prompt: "Password (leave empty to keep it)")
+                .formRowField()
             VaultSecureField(
                 title: "Authenticator key", text: $form.authenticatorKey,
-                prompt: keyPrompt)
+                prompt: keyPrompt
+            )
+            .formRowField()
         }
     }
 
     @ViewBuilder private var card: some View {
-        VaultSecureField(title: "Card number", text: $form.cardNumber)
-        VaultTextField(title: "Name on card (optional)", text: $form.cardholder)
+        VaultSecureField(title: "Card number", text: $form.cardNumber).formRowField()
+        VaultTextField(title: "Name on card (optional)", text: $form.cardholder).formRowField()
         HStack(spacing: 8) {
-            VaultTextField(title: "MM", text: $form.expMonth, isLiteral: true)
-            VaultTextField(title: "YYYY", text: $form.expYear, isLiteral: true)
-            VaultSecureField(title: "CVC", text: $form.cvc)
+            VaultTextField(title: "MM", text: $form.expMonth, isLiteral: true).formRowField()
+            VaultTextField(title: "YYYY", text: $form.expYear, isLiteral: true).formRowField()
+            VaultSecureField(title: "CVC", text: $form.cvc).formRowField()
         }
         VaultTextField(title: "Billing postal code (optional)", text: $form.postalCode, isLiteral: true)
+            .formRowField()
     }
 
     @ViewBuilder private var address: some View {
-        VaultTextField(title: "Address", text: $form.line1)
-        VaultTextField(title: "Address line 2 (optional)", text: $form.line2)
-        VaultTextField(title: "City", text: $form.city)
-        VaultTextField(title: "State or region (optional)", text: $form.state)
-        VaultTextField(title: "Postal code", text: $form.postalCode, isLiteral: true)
-        VaultTextField(title: "Country", text: $form.country)
+        VaultTextField(title: "Address", text: $form.line1).formRowField()
+        VaultTextField(title: "Address line 2 (optional)", text: $form.line2).formRowField()
+        VaultTextField(title: "City", text: $form.city).formRowField()
+        VaultTextField(title: "State or region (optional)", text: $form.state).formRowField()
+        VaultTextField(title: "Postal code", text: $form.postalCode, isLiteral: true).formRowField()
+        VaultTextField(title: "Country", text: $form.country).formRowField()
     }
 
     private var draft: VaultDraft {

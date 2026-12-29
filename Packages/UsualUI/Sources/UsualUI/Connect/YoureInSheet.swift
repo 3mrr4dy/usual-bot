@@ -33,7 +33,7 @@ struct YoureInSheet: View {
             }
             worthDoing
         }
-        .formStyle(.grouped)
+        .clientForm()
         .thinScroller()
         .safeAreaInset(edge: .bottom) {
             Button(action: start) {

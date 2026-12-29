@@ -45,7 +45,7 @@ struct HermesList<Options: View>: View {
                 Text("No Hermes answered on your tailnet.").foregroundStyle(Theme.secondaryInk)
                 Spacer(minLength: 8)
                 Button("Look Again", action: finder.look)
-                    .buttonStyle(.clickable(.borderless))
+                    .formRowButton()
             }
         }
     }

@@ -46,7 +46,7 @@
                     .frame(maxWidth: .infinity)
                 }
             }
-            .formStyle(.grouped)
+            .clientForm()
             .thinScroller()
             .zoomedFrame(maxWidth: 480)
             .frame(maxWidth: .infinity)
@@ -89,7 +89,7 @@
                 case .ready(let local):
                     Text("Hermes is ready on this Mac.")
                     Button("Connect") { connect(to: local) }
-                        .buttonStyle(.clickable(.borderless))
+                        .formRowButton()
                         .foregroundStyle(Theme.ink)
                 case .withoutSignIn:
                     ProgressView().controlSize(.small)

@@ -55,9 +55,14 @@ struct RestoreBotForm: View {
         ) {
             Form {
                 Section {
-                    TextField("Name", text: $name, prompt: Text("Bot name"))
-                        .textInputTint()
-                        .onSubmit(restore)
+                    FormRowLabel("Name") {
+                        TextField("Name", text: $name, prompt: Text("Bot name"))
+                            .textInputTint()
+                            .onSubmit(restore)
+                            .formRowField(
+                                !isRestoring && made == nil && nameProblem != nil && !name.isEmpty
+                                    ? .invalid : .normal)
+                    }
                 } footer: {
                     VStack(alignment: .leading, spacing: 6) {
                         // Not once Restore is pressed: the Bot being made is listed then, so its
@@ -75,7 +80,7 @@ struct RestoreBotForm: View {
                 }
                 if let problem {
                     Section {
-                        Text(problem).foregroundStyle(Theme.danger)
+                        ProblemNote(problem)
                     }
                 }
                 if let reason = editing.unavailable, made == nil {

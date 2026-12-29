@@ -18,18 +18,31 @@ struct GatewaySettings: View {
         @State private var showsSetupCode = false
         /// The Model page, in place of this one: the Mac's settings pane has no navigation stack.
         @State private var showsModel = false
+        @Environment(\.settingsTarget) private var target
+        /// The last one followed. A form gives `onChange` to each section, and one that appears later
+        /// would follow it again: Back would reopen the Model page.
+        @State private var followed: SettingsTarget?
     #endif
 
     var body: some View {
         #if os(macOS)
-            if showsModel, model.isSignedIn {
-                Section {
-                    Button("Gateway", systemImage: "chevron.left") { showsModel = false }
-                        .buttonStyle(.clickable(.borderless))
+            Group {
+                if showsModel, model.isSignedIn {
+                    Section {
+                        Button("Gateway", systemImage: "chevron.left") { showsModel = false }
+                            .buttonStyle(DesktopActionStyle())
+                    }
+                    .settingsBare()
+                    ModelSections(setup: model.modelSetup, isOnline: model.isOnline)
+                } else {
+                    page
                 }
-                ModelSections(setup: model.modelSetup, isOnline: model.isOnline)
-            } else {
-                page
+            }
+            // Search opens the Model page itself, and anything else on the page under it.
+            .onChange(of: target, initial: true) {
+                guard let target, target != followed else { return }
+                followed = target
+                showsModel = target.group == .model
             }
         #else
             page
@@ -45,8 +58,8 @@ struct GatewaySettings: View {
                     showsModel = true
                 #endif
             }
-            AskHermesSection(model: model)
-            BringOverSection(model: model)
+            AskHermesSection(model: model).settingsGroup(.askHermes)
+            BringOverSection(model: model).settingsGroup(.bringOver)
             // The Hermes Cloud machines this Hermes lists, when it's signed in to Nous.
             CloudMachinesSection(model: model)
             gatewayRows(gateway)
@@ -70,6 +83,7 @@ struct GatewaySettings: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
         }
+        .settingsGroup(.checkup)
         .task(id: model.activeGateway?.id) {
             await model.loadGatewayDetails()
             if !model.checkup.hasChecked {
@@ -190,6 +204,7 @@ struct GatewaySettings: View {
             } footer: {
                 if !model.canAddGateway { Text("Two gateways at most.") }
             }
+            .settingsGroup(.gateways)
         #endif
         Section {
             if let saved = model.activeGateway {
@@ -198,6 +213,7 @@ struct GatewaySettings: View {
                         .labelsHidden()
                         .multilineTextAlignment(.trailing)
                         .textInputTint()
+                        .settingsField(maxWidth: 260)
                 }
                 Toggle("Notifications", isOn: notifies(saved))
                 if model.pushPluginNeedsUpdate {
@@ -236,6 +252,7 @@ struct GatewaySettings: View {
         } footer: {
             if model.gateways.count > 1 { Text("Its name and notifications are for this device only.") }
         }
+        .settingsGroup(.connection)
         if let connectionControls { connectionControls }
         Section {
             Button("Sign Out", role: .destructive) { confirmsSignOut = true }

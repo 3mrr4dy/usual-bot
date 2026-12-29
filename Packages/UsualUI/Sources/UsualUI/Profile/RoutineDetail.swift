@@ -190,9 +190,8 @@ struct RoutineDetail: View {
                     .foregroundStyle(Theme.secondaryInk)
             }
             if let deleteProblem {
-                Text(deleteProblem)
+                ProblemNote(deleteProblem)
                     .scaledFont(size: 12.5)
-                    .foregroundStyle(Theme.danger)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -232,10 +231,14 @@ struct RoutineDetail: View {
                     RunRow(run: run) { page = .run(run) }
                 }
             } else if let runsProblem {
-                Text(runsProblem).foregroundStyle(Theme.secondaryInk)
-                Button("Try Again") { Task { await loadRuns(routine) } }
+                #if os(macOS)
+                    ReloadNote(title: "Couldn't load runs", message: runsProblem) { await loadRuns(routine) }
+                #else
+                    Text(runsProblem).foregroundStyle(Theme.secondaryInk)
+                    Button("Try Again") { Task { await loadRuns(routine) } }
+                #endif
             } else {
-                ProgressView().controlSize(.small).frame(maxWidth: .infinity)
+                RowsLoading()
             }
         } header: {
             Text("Runs")

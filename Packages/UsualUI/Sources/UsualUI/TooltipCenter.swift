@@ -269,13 +269,16 @@
         }
     }
 
-    /// A small solid label, legible over anything: `floating` with a hairline and a soft shadow.
+    /// A small solid label, legible over anything: the surface the menus have, with a hairline and a
+    /// soft shadow.
     private struct TooltipLabel: View {
         let content: TooltipContent
         /// Text lays out to whole pixels, so a label is a point narrower or wider at 2x than at 1x.
         /// Set rather than inherited: a hosting view outside a window and one inside it can
         /// otherwise disagree, and the label measured before it's shown wouldn't fit once drawn.
         let scale: CGFloat
+        static let fontSize: CGFloat = 13
+        @Environment(\.colorSchemeContrast) private var contrast
 
         var body: some View {
             HStack(alignment: .firstTextBaseline, spacing: 6 * content.zoom) {
@@ -290,16 +293,17 @@
                         .fixedSize()
                 }
             }
-            .font(.system(size: 12 * content.zoom))
+            .font(.system(size: Self.fontSize * content.zoom))
             .multilineTextAlignment(.leading)
-            .padding(.vertical, 4 * content.zoom)
-            .padding(.horizontal, 8 * content.zoom)
+            .padding(.vertical, 6 * content.zoom)
+            .padding(.horizontal, 10 * content.zoom)
             .background {
-                RoundedRectangle(cornerRadius: 7 * content.zoom, style: .continuous)
-                    .fill(Theme.floating)
+                RoundedRectangle(cornerRadius: DesktopTokens.tooltipRadius * content.zoom, style: .continuous)
+                    .fill(DesktopFloat.surface)
                     .overlay {
-                        RoundedRectangle(cornerRadius: 7 * content.zoom, style: .continuous)
-                            .strokeBorder(Theme.border, lineWidth: 1)
+                        RoundedRectangle(cornerRadius: DesktopTokens.tooltipRadius * content.zoom, style: .continuous)
+                            .strokeBorder(
+                                contrast == .increased ? Theme.secondaryInk : DesktopFloat.edge, lineWidth: 1)
                     }
                     .shadow(color: .black.opacity(0.16), radius: 6, y: 2)
             }
@@ -311,7 +315,7 @@
         /// The widest word's width at the label's size, rounded up, and no wider than a label
         /// grows: a longer word, such as a link, wraps where it must.
         static func longestWord(_ content: TooltipContent) -> CGFloat {
-            let font = NSFont.systemFont(ofSize: 12 * content.zoom)
+            let font = NSFont.systemFont(ofSize: fontSize * content.zoom)
             let widest =
                 content.text.split(whereSeparator: \.isWhitespace).map {
                     (String($0) as NSString).size(withAttributes: [.font: font]).width

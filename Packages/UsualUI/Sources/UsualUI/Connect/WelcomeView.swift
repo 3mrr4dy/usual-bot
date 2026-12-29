@@ -46,7 +46,7 @@ struct WelcomeView: View {
                 }
             }
         }
-        .formStyle(.grouped)
+        .clientForm()
         .thinScroller()
         #if os(macOS)
             .readsSetupCodeDrops(model)

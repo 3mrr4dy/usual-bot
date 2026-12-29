@@ -28,12 +28,12 @@ struct BackUpSection: View {
                         Text("Making a backup…").foregroundStyle(Theme.secondaryInk)
                         Spacer(minLength: 8)
                         Button("Cancel") { packing?.cancel() }
-                            .buttonStyle(.clickable(.borderless))
+                            .formRowButton()
                     }
                     .accessibilityElement(children: .combine)
                 } else {
                     Button("Back Up") { start(editing) }
-                        .buttonStyle(.clickable(.borderless))
+                        .formRowButton()
                         .disabled(editing.unavailable != nil)
                         .accessibilityHint(Text("Saves \(contact.name) to one file"))
                 }

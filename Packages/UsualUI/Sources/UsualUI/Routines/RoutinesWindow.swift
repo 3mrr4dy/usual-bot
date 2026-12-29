@@ -45,9 +45,11 @@ import SwiftUI
                     // A reply's session is let go of with the window.
                     .onDisappear { closeResult() }
                 } else {
-                    ContentUnavailableView(
-                        "Not signed in", systemImage: "clock",
-                        description: Text("Sign in from the main window to see routines."))
+                    DesktopState(
+                        symbol: "clock", title: Text("Not signed in"),
+                        detail: Text("Sign in from the main window to see routines.")
+                    )
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
             .pictureViewer(

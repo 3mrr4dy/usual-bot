@@ -47,6 +47,7 @@ struct NotificationSettings: View {
         } header: {
             Text("Alerts")
         }
+        .settingsGroup(.alerts)
         // On the top section: a list loads lower ones only when they scroll into view, and the
         // row above needs the permission straight away.
         .task { await refresh() }
@@ -57,7 +58,9 @@ struct NotificationSettings: View {
             PushSection(
                 push: push, bots: bots,
                 choices: PushSettings.Choices(messages: messages, needsYou: needsYou, previews: previews, sound: sound),
-                isOffHere: isOffHere, needsUpdate: needsUpdate)
+                isOffHere: isOffHere, needsUpdate: needsUpdate
+            )
+            .settingsGroup(.push)
         }
         Section("System permission") {
             LabeledContent("Notifications", value: permissionLabel)
@@ -79,6 +82,7 @@ struct NotificationSettings: View {
             }
             if let problem { Text(problem).foregroundStyle(Theme.danger) }
         }
+        .settingsGroup(.permission)
         Section {
             Text("Focus and system settings can also silence alerts.")
                 .foregroundStyle(Theme.secondaryInk)

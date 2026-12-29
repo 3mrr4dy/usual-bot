@@ -14,7 +14,7 @@ struct PrivacySettings: View {
             Toggle(isOn: isOn) { Text(Self.title(method)) }
                 .disabled(lock.isAsking || (!lock.isOn && !isAvailable))
             if lock.isOn {
-                Picker("Lock", selection: $lock.delay) {
+                SettingsPicker("Lock", selection: $lock.delay) {
                     Text("Immediately").tag(AppLock.Delay.immediately)
                     Text("After 1 Minute").tag(AppLock.Delay.oneMinute)
                     Text("After 15 Minutes").tag(AppLock.Delay.fifteenMinutes)

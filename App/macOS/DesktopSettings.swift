@@ -10,6 +10,7 @@
         @State private var loginStatus = SMAppService.mainApp.status
         @State private var loginProblem: String?
         @Environment(\.scenePhase) private var scenePhase
+        @Environment(\.colorSchemeContrast) private var contrast
 
         var body: some View {
             Section {
@@ -27,6 +28,7 @@
             } footer: {
                 Text("Usual Bot stays in the menu bar after you close its window.")
             }
+            .settingsGroup(.mac)
             Section {
                 // The recorder is AppKit and has no text baseline, so a labeled row sits the
                 // name about 6 pt above the button. Centre them on one line instead.
@@ -34,7 +36,13 @@
                     Text("Keyboard shortcut")
                     Spacer(minLength: 12)
                     ShortcutRecorder(shortcut: controller.keyboardShortcut)
-                        .frame(width: 180, height: 28)
+                        .frame(width: 180, height: 36)
+                        .background {
+                            // The web's field: an edge and no fill.
+                            RoundedRectangle(cornerRadius: RecorderButton.radius, style: .continuous)
+                                .strokeBorder(
+                                    contrast == .increased ? Theme.secondaryInk : Theme.border, lineWidth: 1)
+                        }
                 }
                 HStack {
                     Button("Restore Default") { controller.keyboardShortcut.restoreDefault() }
@@ -54,6 +62,7 @@
                     "Click it, then press new keys with ⌃, ⌥ or ⌘. ⌥Space is the default."
                 )
             }
+            .settingsGroup(.quickMessage)
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { loginStatus = SMAppService.mainApp.status }
             }
@@ -103,11 +112,11 @@
         var captured: ((HotKey.Combo) -> Void)?
         var invalid: ((String) -> Void)?
         private var recording = false
+        static let radius: CGFloat = 10
 
         init() {
             super.init(frame: .zero)
-            bezelStyle = .rounded
-            borderShape = .capsule
+            isBordered = false
             target = self
             action = #selector(startRecording)
             setAccessibilityLabel(String(localized: "Quick Message keyboard shortcut"))
@@ -116,6 +125,13 @@
 
         required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
         override var acceptsFirstResponder: Bool { true }
+
+        // The box is drawn behind it, so the focus ring follows that and not the words.
+        override var focusRingMaskBounds: NSRect { bounds }
+        override func drawFocusRingMask() {
+            NSBezierPath(roundedRect: bounds, xRadius: Self.radius, yRadius: Self.radius).fill()
+        }
+        override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
 
         override func viewWillMove(toWindow newWindow: NSWindow?) {
             NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: nil)
@@ -136,7 +152,10 @@
             let paragraph = NSMutableParagraphStyle()
             paragraph.alignment = .center
             paragraph.baseWritingDirection = .leftToRight
-            attributedTitle = NSAttributedString(string: title, attributes: [.paragraphStyle: paragraph])
+            attributedTitle = NSAttributedString(string: title, attributes: [
+                    .paragraphStyle: paragraph, .font: NSFont.systemFont(ofSize: 13, weight: .medium),
+                    .foregroundColor: recording ? NSColor.secondaryLabelColor : NSColor.labelColor,
+                ])
         }
 
         @objc private func startRecording() {

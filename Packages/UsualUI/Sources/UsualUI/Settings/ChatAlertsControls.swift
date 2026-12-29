@@ -36,7 +36,11 @@ struct ChatAlertsSection: View {
                     TimelineView(.everyMinute) { context in
                         LabeledContent {
                             Button("Unmute") { save { try await push.mute(contact.id, for: nil) } }
-                                .buttonStyle(.clickable(.borderless))
+                                #if os(macOS)
+                                    .buttonStyle(.clickable(.bordered))
+                                #else
+                                    .buttonStyle(.clickable(.borderless))
+                                #endif
                         } label: {
                             #if os(iOS)
                                 // No symbol, so it starts where Notify Me does.
@@ -69,9 +73,17 @@ struct ChatAlertsSection: View {
                         Menu {
                             muteLengths(push)
                         } label: {
-                            Label("Mute", systemImage: "bell.slash")
+                            HStack(spacing: 6) {
+                                Image(systemName: "bell.slash")
+                                Text("Mute")
+                                Image(systemName: "chevron.down").imageScale(.small).accessibilityHidden(true)
+                            }
                         }
-                        .clickable()
+                        .menuStyle(.button)
+                        .buttonStyle(DesktopFilledButtonStyle(tone: .soft))
+                        .menuIndicator(.hidden)
+                        .fixedSize()
+                        .desktopFocusRing(in: Capsule())
                     #endif
                 }
                 if let problem {

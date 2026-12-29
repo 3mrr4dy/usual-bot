@@ -41,7 +41,8 @@
             .buttonStyle(.clickable)
             .disabled(unavailable != nil)
             .onHover { isHovered = $0 }
-            .modelListPopover(isPresented: $isOpen, thread: thread, agentName: agentName)
+            .modelListPopover(
+                isPresented: $isOpen, thread: thread, agentName: agentName, edge: .top, alignment: .trailing)
             .tip(unavailable ?? String(localized: "Model for this chat"), hint: false)
             .accessibilityLabel(Text("Model: \(name)"))
             .accessibilityHint(
@@ -61,6 +62,8 @@
         @State private var isHovered = false
         /// Its questions are asked outside the popover, which closes as one opens.
         @State private var picking = ModelPicking()
+        /// The list of models, over these controls.
+        @State private var isListOpen = false
         @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
         private var name: String { ModelControls.short(model.name) }
@@ -96,7 +99,7 @@
             .buttonStyle(.clickable)
             .keepsWindowStill()
             .onHover { isHovered = $0 }
-            .popover(isPresented: $isOpen, arrowEdge: .bottom) { controls }
+            .desktopPopover(isPresented: $isOpen, alignment: .trailing) { controls }
             .modelPickingAlerts(picking, thread: thread)
             .onChange(of: asks) { if asks { isOpen = false } }
             .tip("Model, thinking and context for this session", hint: false)
@@ -119,10 +122,7 @@
                 HStack {
                     Text("Model")
                     Spacer(minLength: 12)
-                    ModelButton(
-                        thread: thread, model: model, agentName: agentName, agentDefault: nil, picking: picking
-                    )
-                    .disabled(thread.modelSwitchUnavailable != nil)
+                    listButton
                 }
                 if let reason = thread.modelSwitchUnavailable { note(reason) }
                 if thread.takesReasoning(model) {
@@ -136,6 +136,27 @@
             .padding(16)
             .zoomedFrame(width: 344)
             .task { await thread.loadModelsAndUsage() }
+        }
+
+        private var listButton: some View {
+            Button {
+                isListOpen = true
+            } label: {
+                HStack(spacing: 6) {
+                    Text(verbatim: name).truncationMode(.middle)
+                    Image(systemName: "chevron.up.chevron.down").scaledFont(size: 9, weight: .medium)
+                }
+            }
+            .buttonStyle(DesktopPillStyle(tone: .soft))
+            .desktopFocusRing(in: Capsule())
+            .disabled(thread.modelSwitchUnavailable != nil)
+            .accessibilityLabel(Text("Model: \(name)"))
+            .accessibilityHint(Text("Shows the models you can switch this chat to"))
+            .desktopPopover(isPresented: $isListOpen, alignment: .trailing) {
+                ModelList(thread: thread, agentName: agentName, agentDefault: nil, picking: picking) {
+                    isListOpen = false
+                }
+            }
         }
 
         private func note(_ words: String) -> some View {

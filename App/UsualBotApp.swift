@@ -471,6 +471,8 @@ struct UsualBotApp: App {
             }
             // Its own "Settings…" item: Usual Bot › Settings in `UsualBotCommands` is the one.
             .commandsRemoved()
+            .windowResizability(.contentMinSize)
+            .defaultSize(width: 900, height: 640)
         #endif
     }
 

@@ -37,26 +37,43 @@ private struct Clickable: ViewModifier {
 }
 
 /// A button style with the pointing hand on the Mac: `.clickable` is `.plain`, and
-/// `.clickable(.bordered)` wraps any other style. Like any style it reaches every button inside
-/// what it's set on, so `RootView` sets `.clickable(.automatic)` for buttons that pick no style.
+/// `.clickable(.bordered)` wraps any other style. On the Mac a bordered or glass one is drawn as the
+/// web's (`DesktopFilledButtonStyle`). `.automatic` stays the system's, which toolbars, alerts and
+/// menus lay out themselves, and so does tinted glass, whose colour is its caller's. Like any style
+/// it reaches every button inside what it's set on, so `RootView` sets `.clickable(.automatic)` for
+/// buttons that pick no style.
 public struct ClickableButtonStyle<Base: PrimitiveButtonStyle>: PrimitiveButtonStyle {
     let base: Base
 
     public func makeBody(configuration: Configuration) -> some View {
         #if os(macOS)
-            ZoomedButton(configuration: configuration, zooms: Self.drawsOwnLabel).buttonStyle(base).clickable()
+            if let tone = Self.desktopTone {
+                Button(configuration)
+                    .buttonStyle(DesktopFilledButtonStyle(tone: tone))
+                    .desktopFocusRing(in: Capsule())
+            } else {
+                ZoomedButton(configuration: configuration, zooms: Self.drawsOwnLabel).buttonStyle(base).clickable()
+            }
         #else
             Button(configuration).buttonStyle(base).clickable()
         #endif
     }
 
-    /// The Mac's bordered and glass buttons set their label's font themselves, whatever the
-    /// window's font.
-    private static var drawsOwnLabel: Bool {
-        Base.self == BorderedButtonStyle.self || Base.self == BorderedProminentButtonStyle.self
-            || Base.self == DefaultButtonStyle.self || Base.self == GlassButtonStyle.self
-            || Base.self == GlassProminentButtonStyle.self
-    }
+    #if os(macOS)
+        /// How the Mac draws this one itself; `nil` where the system does.
+        static var desktopTone: DesktopFilledButtonStyle.Tone? {
+            if Base.self == BorderedButtonStyle.self { return .soft }
+            if Base.self == BorderedProminentButtonStyle.self { return .primary }
+            if Base.self == GlassButtonStyle.self { return .floating }
+            return nil
+        }
+
+        /// The Mac's own bordered and glass buttons set their label's font themselves, whatever the
+        /// window's font.
+        private static var drawsOwnLabel: Bool {
+            Base.self == DefaultButtonStyle.self || Base.self == GlassProminentButtonStyle.self
+        }
+    #endif
 }
 
 #if os(macOS)

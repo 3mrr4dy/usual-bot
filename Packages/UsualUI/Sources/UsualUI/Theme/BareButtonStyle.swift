@@ -20,6 +20,11 @@ struct BareButtonStyle: ButtonStyle {
         let filled: Bool
         let custom: Color?
         @Environment(\.isEnabled) private var isEnabled
+        #if os(macOS)
+            @State private var isOver = false
+            @Environment(\.accessibilityReduceMotion) private var reduceMotion
+            @Environment(\.colorSchemeContrast) private var contrast
+        #endif
         /// A set colour, not `.fill`: that one follows the label's style, and a menu's label (Attach)
         /// came out darker than a button's.
         #if os(iOS)
@@ -31,6 +36,20 @@ struct BareButtonStyle: ButtonStyle {
         var body: some View {
             configuration.label
                 .padding(inset)
+                #if os(macOS)
+                    // A wash under the pointer, over the circle where there is one.
+                    .background {
+                        Circle().fill(Theme.ink.opacity(isOver && isEnabled ? 0.06 : 0))
+                        .animation(DesktopControls.fade(reduceMotion), value: isOver)
+                    }
+                    .overlay {
+                        if filled {
+                            Circle().strokeBorder(DesktopFormControls.edge(contrast), lineWidth: 1)
+                            .allowsHitTesting(false)
+                        }
+                    }
+                    .onHover { isOver = $0 }
+                #endif
                 .background { if filled { Circle().fill(custom ?? Self.fill) } }
                 .contentShape(Circle())
                 .opacity(!isEnabled ? 0.4 : configuration.isPressed ? 0.6 : 1)

@@ -146,12 +146,10 @@
         @ViewBuilder let content: Content
 
         var body: some View {
-            let shape = RoundedRectangle(cornerRadius: 10)
+            let shape = RoundedRectangle(cornerRadius: DesktopTokens.floatRadius)
             VStack(spacing: 0) { content }
                 .padding(.vertical, 6)
-                .background(Theme.popUpWash, in: shape)
-                .glassEffect(.regular.tint(Theme.window.opacity(0.65)), in: shape)
-                .overlay { shape.strokeBorder(Theme.cardOnGlassEdge, lineWidth: 1).allowsHitTesting(false) }
+                .desktopLayer(.popup, in: shape)
         }
     }
 

@@ -272,7 +272,7 @@ struct WidgetCard: View {
                     .fixedSize(horizontal: false, vertical: true)
                 if let tryAgain {
                     Button("Try Again", action: tryAgain)
-                        .buttonStyle(.clickable(.borderless))
+                        .formRowButton()
                         .scaledFont(size: 12.5, weight: .medium)
                         .foregroundStyle(Theme.ink)
                         .padding(.top, 4)

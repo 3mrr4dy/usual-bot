@@ -16,7 +16,7 @@ struct VoiceSettings: View {
 
     var body: some View {
         Section {
-            Picker("Voice", selection: voiceChoice) {
+            SettingsPicker("Voice", selection: voiceChoice) {
                 ForEach(voice.voiceChoices, id: \.self) { choice in
                     Text(AllBotsVoice.displayVoice(choice)).tag(choice)
                 }
@@ -24,14 +24,14 @@ struct VoiceSettings: View {
             .clickable()
             .disabled(!gatewayOpen)
             differs(voice.voiceDiffers, kind: .voice)
-            Picker("Speed", selection: $speed) {
+            SettingsPicker("Speed", selection: $speed) {
                 ForEach(CallSettings.speeds, id: \.self) { speed in
                     Text(speed.formatted(.number.precision(.fractionLength(0...2))) + "×").tag(speed)
                 }
             }
             .clickable()
             .disabled(voice.writing != nil)
-            Picker("Dictation", selection: dictationChoice) {
+            SettingsPicker("Dictation", selection: dictationChoice) {
                 Text("On-device").tag(Choice.onDevice)
                 if voice.offersAutomaticDictation || dictationChoice.wrappedValue == .automatic {
                     Text("Gateway, Automatic").tag(Choice.automatic)
@@ -57,15 +57,16 @@ struct VoiceSettings: View {
         } footer: {
             Text(dictationFooter)
         }
+        .settingsGroup(.voice)
         Section {
-            Picker("Call engine", selection: $engine) {
+            SettingsPicker("Call engine", selection: $engine) {
                 Text("Automatic").tag("")
                 Text("On-device").tag("apple")
                 Text("Gateway").tag(CallSettings.gateway)
                 Text("GPT-Live").tag("gpt-live")
             }
             .clickable()
-            Picker("Language", selection: $language) {
+            SettingsPicker("Language", selection: $language) {
                 Text("Follow System").tag("")
                 ForEach(CallSettings.languages, id: \.identifier) { locale in
                     Text(CallSettings.name(of: locale)).tag(locale.identifier)
@@ -77,8 +78,9 @@ struct VoiceSettings: View {
         } footer: {
             Text("Automatic uses GPT-Live when your gateway has it, otherwise On-device.")
         }
+        .settingsGroup(.calls)
         Section {
-            Picker("Device voice", selection: $deviceVoice) {
+            SettingsPicker("Device voice", selection: $deviceVoice) {
                 Text("Best available").tag("")
                 ForEach(CallSettings.voices(for: CallSettings.language), id: \.identifier) { voice in
                     Text(voice.name).tag(voice.identifier)
@@ -88,6 +90,7 @@ struct VoiceSettings: View {
         } header: {
             Text("On this device")
         }
+        .settingsGroup(.deviceVoice)
         .onChange(of: language) { deviceVoice = "" }
         .task {
             model.syncVoiceBots()

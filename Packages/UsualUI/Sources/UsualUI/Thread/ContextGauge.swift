@@ -184,9 +184,9 @@ struct ThinkingControl: View {
                 HStack(spacing: 6) {
                     Text(ModelControls.name(of: lowest)).zoomedFont(.caption).foregroundStyle(Theme.secondaryInk)
                         .accessibilityHidden(true)
-                    Slider(value: index, in: 0...Double(levels.count - 1), step: 1) {
-                        Text("Thinking")
-                    } onEditingChanged: { editing in
+                    ThemedSlider(
+                        title: "Thinking", value: index, range: 0...Double(levels.count - 1), step: 1
+                    ) { editing in
                         isDragging = editing
                         if !editing { commit() }
                     }

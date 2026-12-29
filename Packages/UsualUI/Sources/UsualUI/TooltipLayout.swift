@@ -96,8 +96,8 @@ extension TooltipPlacement {
 
 /// When a tooltip shows.
 enum TooltipTiming {
-    /// How long the pointer rests on a control before its tooltip shows.
-    static let delay: TimeInterval = 0.5
+    /// How long the pointer rests on a control before its tooltip shows, as on the web.
+    static let delay: TimeInterval = 0.35
     /// After a tooltip goes because the pointer left, the next control's shows at once for this
     /// long, so moving along a row of buttons reads each one.
     static let warm: TimeInterval = 0.4

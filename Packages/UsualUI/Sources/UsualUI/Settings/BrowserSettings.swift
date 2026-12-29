@@ -31,7 +31,7 @@ struct BrowserSettings: View {
 
     /// A menu with its name and a grey line. iPhone's form put such a menu on a line of its own
     /// under them (`LabeledContent` too), so there it sits on the right, centred on both, as a
-    /// switch does. The Mac's `SettingsRowStyle` already does that.
+    /// switch does. `SettingsPicker` does that on the Mac.
     @ViewBuilder private func row<Value: Hashable>(
         selection: Binding<Value>, name: Text, line: Text, @ViewBuilder options: () -> some View
     ) -> some View {
@@ -48,7 +48,7 @@ struct BrowserSettings: View {
                     .fixedSize()
             }
         #else
-            Picker(selection: selection, content: options) {
+            SettingsPicker(selection: selection, content: options) {
                 name
                 line
             }
