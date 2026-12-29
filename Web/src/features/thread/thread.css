@@ -107,12 +107,27 @@
 @keyframes quote-appear {
   from {
     opacity: 0;
-    transform: scale(0.94);
+    transform: translateY(2px) scale(0.97);
   }
+}
+.selection-quote.ui-surface {
+  --ui-edge: rgb(255 255 255 / 0.07);
+  --ui-shadow: 0 1px 3px rgb(0 0 0 / 0.1), 0 6px 18px rgb(0 0 0 / 0.14);
+  transition:
+    background-color 0.15s ease-out,
+    color 0.15s ease-out;
+}
+@media (hover: hover) {
+  .selection-quote:hover {
+    background-color: color-mix(in srgb, var(--floating), white 8%);
+  }
+}
+.selection-quote:active {
+  background-color: color-mix(in srgb, var(--floating), white 14%);
 }
 @media (prefers-reduced-motion: no-preference) and (pointer: fine) {
   .selection-quote {
-    animation: quote-appear 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+    animation: quote-appear 0.18s cubic-bezier(0.22, 1, 0.36, 1);
   }
 }
 

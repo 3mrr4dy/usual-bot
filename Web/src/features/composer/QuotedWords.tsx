@@ -1,8 +1,8 @@
 /**
- * How quotes in the message box look: a small speech bubble and a few words in quotation marks,
- * semibold, in line with yours; pressed, a card with all you picked and Remove. The words are the
- * field's (`inlineQuotes.ts`), and a field has one weight: this lies under it with the same text, and
- * what it draws falls exactly where the words do.
+ * How quotes in the message box look: a soft round pill in line with your words, with a small speech
+ * bubble and a few of theirs; pressed, a card with all you picked and Remove. The words are the
+ * field's (`inlineQuotes.ts`): this lies under it with the same text unseen, so what it draws falls
+ * exactly where the words do.
  */
 import { MessageCircleMore } from 'lucide-react'
 import { type CSSProperties, Fragment, type RefObject, useRef } from 'react'
@@ -11,8 +11,8 @@ import { shownDirection } from '@/features/composer/composerBidi'
 import { type FieldPiece, tokenSlot } from '@/features/composer/inlineQuotes'
 import type { DraftQuote } from '@/model/drafts'
 
-/** `className`, `style` and `dir` are the field's, so lines break in the same places. */
-export function QuoteMirror({ mirror, pieces, className, style, dir }: { mirror: RefObject<HTMLDivElement | null>; pieces: readonly FieldPiece[]; className: string; style: CSSProperties; dir: string }) {
+/** `className`, `style` and `dir` are the field's, so lines break in the same places. `open`: the quote whose card shows. */
+export function QuoteMirror({ mirror, pieces, open, className, style, dir }: { mirror: RefObject<HTMLDivElement | null>; pieces: readonly FieldPiece[]; open: DraftQuote | null; className: string; style: CSSProperties; dir: string }) {
   return (
     <div ref={mirror} aria-hidden="true" className="quote-mirror" style={{ gridArea: 'text' }}>
       <div dir={dir} className={className} style={style}>
@@ -20,11 +20,11 @@ export function QuoteMirror({ mirror, pieces, className, style, dir }: { mirror:
           if (!piece.quote) return <Fragment key={index}>{piece.text}</Fragment>
           const slot = piece.text.indexOf(tokenSlot)
           return (
-            <span key={index} className="inline-quote">
+            <span key={index} className="inline-quote" data-open={piece.quote === open ? '' : undefined}>
               {piece.text.slice(0, slot)}
               <span className="inline-quote-mark">
                 {tokenSlot}
-                <MessageCircleMore />
+                <MessageCircleMore strokeWidth={1.75} />
               </span>
               {piece.text.slice(slot + tokenSlot.length)}
             </span>

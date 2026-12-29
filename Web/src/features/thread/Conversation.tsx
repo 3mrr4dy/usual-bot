@@ -1,8 +1,8 @@
 /**
  * Port of UsualUI/Thread/TranscriptView.swift's body and `WhenShown`, and the `MessageActions`
  * ThreadPane.swift hands a chat's messages: the scrolling conversation with a Bot. Bubbles for you
- * and the Bot, what a finished turn did folded into one line before its answer, exchanges with other Bots folded into one
- * line, the cards waiting on you where they came in, and what the running turn is doing after the
+ * and the Bot, what a finished turn did (a line before a session's answer, a small mark beside a Bot's reply),
+ * exchanges with other Bots folded into one line, the cards waiting on you where they came in, and what the running turn is doing after the
  * newest message.
  */
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -44,6 +44,8 @@ import { DeliveryRecovery } from '@/features/thread/DeliveryRecovery'
 import { OutboxBubbles } from '@/features/thread/OutboxBubbles'
 import { useSealedInPlace } from '@/features/thread/replyStream'
 import { StreamingReply } from '@/features/thread/StreamingReply'
+import { ReplyTools } from '@/features/thread/ReplyTools'
+import { replyTools, ReplyToolsContext } from '@/features/thread/replyToolsModel'
 import { TurnWorkLine } from '@/features/thread/TurnWorkLine'
 import { finishedWork } from '@/features/thread/turnWork'
 import { DateLabel, Transcript } from '@/features/thread/Transcript'
@@ -186,9 +188,11 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
   if (begun.load !== load) setBegun({ load, after: new Set() })
   const turnsAfter = begun.after
   if (running && turnStart > 0 && replyClock?.missedEvents === false && items[turnStart - 1]) turnsAfter.add(items[turnStart - 1].id)
-  const works = useMemo(() => finishedWork(items, { running, turnStart, times, exchanges, turnsAfter, showsTools }), [items, running, turnStart, times, exchanges, turnsAfter, showsTools])
+  const works = useMemo(() => finishedWork(items, { running, turnStart, times, exchanges, turnsAfter, showsTools, session }), [items, running, turnStart, times, exchanges, turnsAfter, showsTools, session])
   const folded = useMemo(() => foldedItems(works), [works])
-  const worksAt = useMemo(() => new Set(works.map(({ at }) => at)), [works])
+  /** Where they have a line of their own. */
+  const worksAt = useMemo(() => new Set(works.filter(({ beside }) => !beside).map(({ at }) => at)), [works])
+  const usedAt = useMemo(() => new Map(session ? [] : works.map((work) => [work.at, replyTools(work, items, showsTools)])), [session, works, items, showsTools])
   // The line of a turn's work has the date of what it stands for.
   const datedItems = useMemo(() => (showsTools && works.length === 0 ? items : items.filter((item, at) => worksAt.has(at) || (!folded.has(at) && (showsTools || !isToolActivity(item))))), [items, showsTools, works, folded, worksAt])
   /** The turn that ran here just ended: its work was on screen, and folds from there. */
@@ -302,20 +306,28 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
         const { work } = row
         const at = items[work.at]
         const date = at && dates.get(at.id)
+        const used = usedAt.get(work.at)
+        const fades = editing !== null && at !== undefined && at.id > editing
         const said = work.folded.some((index) => items[index].content.kind === 'assistant')
         return (
           <>
             {date && <DateLabel text={date} />}
-            <TurnWorkLine
-              work={work}
-              items={items}
-              session={session}
-              showsTools={showsTools}
-              name={`work-${load}-${work.id}`}
-              folds={turn.ended && work === works[works.length - 1] && (showsTools || said)}
-              reveals={jumpedTo && work.folded.some((index) => items[index].id === jumpedTo.id) ? jumpedTo : null}
-              faded={editing !== null && at !== undefined && at.id > editing}
-            />
+            {/* A Bot's turn that ended without a reply for it to stand beside. */}
+            {used ? (
+              <div className={cn('transition-opacity duration-150', fades && 'opacity-40')}>
+                <ReplyTools used={used} />
+              </div>
+            ) : (
+              <TurnWorkLine
+                work={work}
+                items={items}
+                showsTools={showsTools}
+                name={`work-${load}-${work.id}`}
+                folds={turn.ended && work === works[works.length - 1] && (showsTools || said)}
+                reveals={jumpedTo && work.folded.some((index) => items[index].id === jumpedTo.id) ? jumpedTo : null}
+                faded={fades}
+              />
+            )}
           </>
         )
       }
@@ -348,7 +360,9 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
               <TurnFailureCard gateway={gateway} thread={thread} failure={failure} contact={contact} />
             ) : (
               <div className={cn('transition-opacity duration-150', editing !== null && item.id > editing && 'opacity-40')}>
-                <ItemView item={shown} scope={contact.id} agentName={agentName} joinsAbove={joined.above} joinsBelow={joined.below} spokenTexts={spokenTexts(shown, items, row.index)} sources={sourcesOf(items, row.index)} writing={running && isLast} />
+                <ReplyToolsContext.Provider value={usedAt.get(row.index) ?? null}>
+                  <ItemView item={shown} scope={contact.id} agentName={agentName} joinsAbove={joined.above} joinsBelow={joined.below} spokenTexts={spokenTexts(shown, items, row.index)} sources={sourcesOf(items, row.index)} writing={running && isLast} />
+                </ReplyToolsContext.Provider>
               </div>
             )}
           </>

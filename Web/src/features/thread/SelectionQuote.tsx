@@ -128,10 +128,10 @@ function QuoteButton({ words, touch, items, scroller, pressing, onClose }: { wor
       onPointerCancel={() => (pressing.current = false)}
       onClick={quote}
       // `dark`: dark in both themes, to stand off the message it's over. By touch it takes a finger's 44 px, more than it shows.
-      className="selection-quote ui-surface dark absolute z-10 flex h-7 cursor-pointer touch-manipulation items-center gap-1.5 rounded-full bg-floating pr-1.5 pl-2.5 text-[12.5px] font-medium whitespace-nowrap text-ink outline-none select-none hover:bg-selection focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:h-9 pointer-coarse:px-3.5 pointer-coarse:text-[14px] pointer-coarse:after:absolute pointer-coarse:after:-inset-1"
+      className="selection-quote ui-surface dark absolute z-10 flex h-7 cursor-pointer touch-manipulation items-center gap-2 rounded-full bg-floating px-3 text-[12.5px] font-medium whitespace-nowrap text-ink/90 outline-none select-none hover:text-ink focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:h-9 pointer-coarse:px-4 pointer-coarse:text-[14px] pointer-coarse:after:absolute pointer-coarse:after:-inset-1"
     >
       Add to chat
-      <Kbd className="h-[18px] text-[11px] pointer-coarse:hidden">{shortcutLabels(shortcuts.replyToSelection)[0]}</Kbd>
+      <Kbd className="h-auto min-w-0 bg-transparent px-0 text-[11px] font-normal text-ink/50 pointer-coarse:hidden">{shortcutLabels(shortcuts.replyToSelection)[0]}</Kbd>
     </button>
   )
 }

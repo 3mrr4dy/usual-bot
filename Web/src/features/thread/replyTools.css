@@ -1,0 +1,26 @@
+/* The tools behind a Bot's reply (ReplyTools.tsx): there when you look for them, quiet until then. */
+.reply-tools {
+  opacity: 0.6;
+}
+.message-row:hover .reply-tools,
+.reply-tools:is(:hover, :focus-visible, [aria-expanded='true']) {
+  opacity: 1;
+}
+/* Overlapping, each cut out of the one before it. */
+.reply-tool + .reply-tool {
+  margin-inline-start: -5px;
+}
+.reply-tool {
+  box-shadow: 0 0 0 1.5px var(--pane);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .reply-tools {
+    transition:
+      opacity 0.15s ease-out,
+      color 0.12s ease-out;
+  }
+}
+/* Something that didn't work shouldn't fade into the background. */
+.reply-tools:has(.reply-tools-failed) {
+  opacity: 1;
+}

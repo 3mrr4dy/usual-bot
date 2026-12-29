@@ -14,7 +14,7 @@ const box = (page: Page) => page.getByRole('main').getByRole('textbox')
 /** The quotes in the message box, drawn under the field's own words. */
 const quotes = (page: Page) => page.getByRole('main').locator('.inline-quote')
 /** The box's text, with its invisible marks out and its fixed spaces as plain ones. */
-const written = async (page: Page) => (await box(page).inputValue()).replace(/[\u2007\u2060\u2066-\u2069]/g, '').replace(/\u00a0/g, ' ')
+const written = async (page: Page) => (await box(page).inputValue()).replace(/[\u2007\u202f\u2060\u2066-\u2069]/g, '').replace(/\u00a0/g, ' ')
 const card = (page: Page) => page.getByRole('dialog', { name: /^Quote from / })
 const picked = (page: Page) => page.evaluate(() => window.getSelection()?.toString() ?? '')
 
@@ -88,6 +88,8 @@ test.describe('with a mouse', () => {
     const button = quoteButton(page)
     await expect(button).toHaveAccessibleName('Add to chat, from Tutor')
     expect(await picked(page)).toBe(words)
+    // Measure the resting gap after the pill's entrance, even on a busy frame.
+    await button.evaluate(async el => { await Promise.allSettled(el.getAnimations().map(animation => animation.finished)) })
     const place = (await button.boundingBox())!
     expect(top - place.y - place.height).toBeGreaterThan(3)
     expect(top - place.y - place.height).toBeLessThan(7)

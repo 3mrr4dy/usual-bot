@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** What a finished turn did, folded before its answer (src/features/thread/turnWork.ts, TurnWorkLine.tsx, usedTools.ts). */
+/** What a finished turn did, folded before a session's answer (src/features/thread/turnWork.ts, TurnWorkLine.tsx, usedTools.ts). A Bot's is in replyTools.test.tsx. */
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -25,7 +25,7 @@ const notice = (text: string) => ({ kind: 'notice', text }) as const
 const progress: TranscriptItem['content'] = { kind: 'progress', todos: [{ id: 'a', text: 'Check SECRET', status: 'done' }], helpers: [] }
 const approvals = { kind: 'approvals', answers: [] } as unknown as TranscriptItem['content']
 
-const finished = (items: TranscriptItem[], more: Partial<TurnWorkOptions> = {}) => finishedWork(items, { running: false, turnStart: items.length, times: {}, showsTools: false, ...more })
+const finished = (items: TranscriptItem[], more: Partial<TurnWorkOptions> = {}) => finishedWork(items, { running: false, turnStart: items.length, times: {}, showsTools: false, session: true, ...more })
 /** Which items each turn's line stands before and folds. */
 const folds = (items: TranscriptItem[], more?: Partial<TurnWorkOptions>) => finished(items, more).map(({ at, folded }) => [at, folded])
 const timed = (seconds: number) => ({ seconds, steps: [] })
@@ -93,13 +93,13 @@ describe('what a finished turn folds', () => {
 })
 
 describe('its line', () => {
-  const line = (items: TranscriptItem[], more?: Partial<TurnWorkOptions>) => workLine(finished(items, more)[0], items, false)
+  const line = (items: TranscriptItem[], more?: Partial<TurnWorkOptions>) => workLine(finished(items, more)[0], items)
 
   it('has a time only when the turn was timed', () => {
     const items = transcript(user, used('patch', 'terminal'), says('Done')).map((item, at) => ({ ...item, date: at * 134_000 }))
     expect(line(items, { times: { 2: timed(134.6) } })).toEqual({ title: 'Worked for 2m 14s', note: null, spoken: 'Worked for 2 minutes, 14 seconds' })
     // Dates aren't a timing.
-    expect(line(items).title).toBe('Used 2 tools')
+    expect(line(items).title).toBe('Worked on files and ran commands')
   })
 
   it('says what didn’t work', () => {
@@ -212,7 +212,7 @@ describe('opened', () => {
     const secret = { context: 'SECRET', summary: 'SECRET', command: 'SECRET', output: 'SECRET' }
     const steps = calls.map((call) => step(call.replace('!', ''), { ...secret, state: call.endsWith('!') ? 'failed' : 'done' }))
     const items = transcript(user, says('Looking around'), { kind: 'activity', steps }, says('Done'), progress)
-    const props = { items, session: false, showsTools: false, name: 'work', work: finished(items)[0], ...more }
+    const props = { items, showsTools: false, name: 'work', work: finished(items)[0], ...more }
     act(() => root!.render(<TurnWorkLine {...props} />))
     return { page, line: page.querySelector('button')!, again: (next: Partial<TurnWorkLineProps>) => act(() => root!.render(<TurnWorkLine {...props} {...next} />)) }
   }

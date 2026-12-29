@@ -149,7 +149,11 @@ it to read the whole passage or remove it. Add your own words and send.
 The full passage goes with them. **Reply** still quotes the whole message
 above the box. Quotes in drafts stay in this browser.
 
-Open the line just above a finished answer to see what happened in order,
+In a Bot chat, click the small tool icons beside the reply to see what the Bot
+used. A warning marks a failed call. On a phone, look beside the time.
+Bot replies keep their normal timestamps.
+
+In Sessions, open the line above the answer to see what happened in order,
 including any calls that failed. **Worked for** shows a duration when the
 page saw the full turn and it took at least five seconds. Otherwise the
 summary can name the tools without a time. Advanced view shows individual

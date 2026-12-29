@@ -19,6 +19,8 @@ import { useShell } from '@/features/shell/ShellContext'
 import type { TranscriptItem } from '@/model/chat/transcriptItem'
 import { cn } from '@/lib/utils'
 import { dateText, timeOf } from '@/features/thread/dateLabels'
+import { ReplyTools } from '@/features/thread/ReplyTools'
+import { ReplyToolsContext } from '@/features/thread/replyToolsModel'
 import { MessageActionsContext, MessageBranchContext, messageMenu, moreReactions, quickReactions } from '@/features/thread/messageActions'
 import { pickedIn, wordsOf } from '@/features/thread/pickedWords'
 
@@ -73,6 +75,7 @@ export function MessageRow({
 }) {
   const actions = useContext(MessageActionsContext)
   const branch = useContext(MessageBranchContext)
+  const used = useContext(ReplyToolsContext)
   const { isPhone, showDialog } = useShell()
   const { readingId } = useReadAloud()
   const row = useRef<HTMLElement>(null)
@@ -117,6 +120,7 @@ export function MessageRow({
               <PickerAnchor active={isPhone}>
                 <div ref={content} className={cn('message-content flex min-w-0 flex-col', isMine ? 'items-end' : 'items-start')}>{children}</div>
               </PickerAnchor>
+              {used && !isPhone && <ReplyTools used={used} className="mb-2" />}
               {actions && !isPhone && (
                 <PickerAnchor active>
                   <div className={cn('message-actions flex shrink-0 items-center gap-0.5 pb-1.5', isMine ? 'flex-row-reverse' : 'flex-row')}>
@@ -137,6 +141,13 @@ export function MessageRow({
             </div>
           </ReactionPicker>
           {reactions.length > 0 && <Reactions item={item} isMine={isMine} inset={bubbleInset} />}
+          {/* A phone has no bar, and beside the bubble the mark would narrow it. */}
+          {used && isPhone && (
+            <div className="mt-1 flex items-center gap-1.5 pl-2 text-[11.5px] text-secondary-ink">
+              {time && <span aria-hidden="true" className="tabular-nums">{time}</span>}
+              <ReplyTools used={used} />
+            </div>
+          )}
           {isReading && (
             <button
               type="button"

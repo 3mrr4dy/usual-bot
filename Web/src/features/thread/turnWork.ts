@@ -1,7 +1,8 @@
 /**
- * What a finished turn did on the way to its answer: its tools, its progress and what it said between
- * them, folded into one line just before the answer (TurnWorkLine.tsx). Only those fold. What you wrote or
- * approved, notices, errors, files and the answer keep their own rows.
+ * What a finished turn did on the way to its answer. In a session its tools, its progress and what it
+ * said between them fold into one line just before the answer (TurnWorkLine.tsx). In a Bot's chat what
+ * it said stays a message, and the rest is behind a small mark beside the last one (ReplyTools.tsx).
+ * Only those fold. What you wrote or approved, notices, errors, files and the answer keep their own rows.
  */
 import type { BotExchange } from '@/model/chat/botTalk'
 import { goalStep } from '@/model/chat/gatewayTurn'
@@ -18,6 +19,8 @@ export interface TurnWork {
   at: number
   /** The items it folds, by place, in order. */
   folded: readonly number[]
+  /** Told beside the message at `at`, which stays, so it has no row of its own. */
+  beside: boolean
   /** Measured while this page watched the turn run (`replyTime.ts`); `null` when nobody did. */
   time: ReplyTime | null
 }
@@ -32,6 +35,8 @@ export interface TurnWorkOptions {
   turnsAfter?: ReadonlySet<number>
   /** The Advanced view. */
   showsTools: boolean
+  /** An independent session, not a Bot's chat. */
+  session: boolean
 }
 
 /** What Hermes leaves where a message would be, when it goes on by itself (`gatewayTurnContent`). */
@@ -64,7 +69,7 @@ function standsAlone(item: TranscriptItem, answer: string): boolean {
 
 const textOf = (item: TranscriptItem) => (item.content.kind === 'assistant' ? item.content.text : '')
 
-function workOf(items: readonly TranscriptItem[], from: number, to: number, times: TurnWorkOptions['times']): TurnWork | null {
+function workOf(items: readonly TranscriptItem[], from: number, to: number, { times, session }: TurnWorkOptions): TurnWork | null {
   let time: ReplyTime | null = null
   const replies: number[] = []
   for (let at = from; at < to; at++) {
@@ -73,25 +78,27 @@ function workOf(items: readonly TranscriptItem[], from: number, to: number, time
   }
   // The answer is what it said last, all of it with no tool in between. A tool can follow it.
   let answer = replies.at(-1) ?? -1
-  for (const at of replies.toReversed()) {
+  for (const at of session ? replies.toReversed() : []) {
     if (items.slice(at, answer).some(({ content }) => content.kind === 'activity')) break
     answer = at
   }
-  if (answer >= 0) {
+  if (session && answer >= 0) {
     const words = replies.filter((at) => at >= answer).map((at) => textOf(items[at])).join('')
     answer = replies.find((at) => at < answer && standsAlone(items[at], words)) ?? answer
   }
   const folded: number[] = []
   for (let at = from; at < to; at++) {
     const { kind } = items[at].content
-    if (kind === 'activity' || kind === 'progress' || (kind === 'assistant' && at < answer)) folded.push(at)
+    if (kind === 'activity' || kind === 'progress' || (session && kind === 'assistant' && at < answer)) folded.push(at)
   }
-  if (folded.length === 0) return time && answer >= 0 ? { id: -10 - items[answer].id, at: answer, folded, time } : null
-  return { id: items[folded[0]].id, at: answer >= 0 ? answer : folded[0], folded, time }
+  const beside = !session && answer >= 0
+  if (folded.length === 0) return time && answer >= 0 ? { id: -10 - items[answer].id, at: answer, folded, beside, time } : null
+  return { id: items[folded[0]].id, at: answer >= 0 ? answer : folded[0], folded, beside, time }
 }
 
 /** The work of each finished turn that has any to tell. The running one's shows as it goes. */
-export function finishedWork(items: readonly TranscriptItem[], { running, turnStart, times, exchanges = [], turnsAfter, showsTools }: TurnWorkOptions): TurnWork[] {
+export function finishedWork(items: readonly TranscriptItem[], options: TurnWorkOptions): TurnWork[] {
+  const { running, turnStart, times, exchanges = [], turnsAfter, showsTools } = options
   const works: TurnWork[] = []
   const finish = (from: number, to: number, last: boolean) => {
     if (running && from >= turnStart) return
@@ -102,7 +109,7 @@ export function finishedWork(items: readonly TranscriptItem[], { running, turnSt
       end = Math.min(to, turnStart)
       if (items.slice(from, end).findLast(({ content }) => content.kind === 'activity' || content.kind === 'assistant')?.content.kind !== 'assistant') return
     }
-    const work = workOf(items, from, end, times)
+    const work = workOf(items, from, end, options)
     if (work && (showsTools || tellsSimply(work, items))) works.push(work)
   }
   let from = 0
@@ -129,7 +136,7 @@ export function finishedWork(items: readonly TranscriptItem[], { running, turnSt
   return works
 }
 
-const stepsOf = ({ folded }: TurnWork, items: readonly TranscriptItem[]) =>
+export const stepsOf = ({ folded }: TurnWork, items: readonly TranscriptItem[]) =>
   folded.flatMap((at) => {
     const { content } = items[at]
     return content.kind === 'activity' ? content.steps : []
@@ -147,15 +154,15 @@ export interface WorkLine {
   spoken: string
 }
 
-/** "Worked for 2m 14s" when the time was measured, and what it did when it wasn't: dates in the history don't say when a turn began. */
-export function workLine(work: TurnWork, items: readonly TranscriptItem[], session: boolean): WorkLine {
+/** For a session: "Worked for 2m 14s" when the time was measured, and what it did when it wasn't: dates in the history don't say when a turn began. */
+export function workLine(work: TurnWork, items: readonly TranscriptItem[]): WorkLine {
   const tools = usedTools(stepsOf(work, items))
   if (work.time) {
     const note = failedNote(tools.reduce((sum, tool) => sum + tool.failed, 0))
     const spoken = `Worked for ${spokenSeconds(work.time.seconds)}`
     return { title: `Worked for ${shownSeconds(work.time.seconds)}`, note, spoken: note ? `${spoken}, ${note}` : spoken }
   }
-  const { title, note } = tools.length > 0 ? receiptLine(tools, session) : { title: 'Worked on it', note: null }
+  const { title, note } = tools.length > 0 ? receiptLine(tools, true) : { title: 'Worked on it', note: null }
   return { title, note, spoken: note ? `${title}, ${note}` : title }
 }
 

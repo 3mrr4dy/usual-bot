@@ -268,10 +268,22 @@ export function useInlineQuotes(
     const index = at(event.clientX, event.clientY)
     if (index >= 0) setInspected({ box, index })
   }
-  const onPointerMove = (event: PointerEvent<HTMLTextAreaElement>) => {
-    const over = tokens.length === 0 || event.pointerType === 'touch' ? -1 : at(event.clientX, event.clientY)
-    event.currentTarget.style.cursor = over >= 0 ? 'pointer' : ''
-    mirror.current?.querySelectorAll('.inline-quote').forEach((words, index) => words.toggleAttribute('data-over', index === over))
+  /** The field is over the quotes and takes the pointer, so they're told of it. */
+  const point = (event: PointerEvent<HTMLTextAreaElement>, how: 'move' | 'down' | 'up' | 'leave') => {
+    const under = tokens.length === 0 || how === 'leave' ? -1 : at(event.clientX, event.clientY)
+    event.currentTarget.style.cursor = under >= 0 && event.pointerType !== 'touch' ? 'pointer' : ''
+    mirror.current?.querySelectorAll('.inline-quote').forEach((words, index) => {
+      words.toggleAttribute('data-over', index === under && event.pointerType !== 'touch')
+      // Dragged off, it's a selection, not a press.
+      if (how !== 'move' || index !== under) words.toggleAttribute('data-pressed', how === 'down' && index === under)
+    })
+  }
+  const pointer = {
+    onPointerMove: (event: PointerEvent<HTMLTextAreaElement>) => point(event, 'move'),
+    onPointerDown: (event: PointerEvent<HTMLTextAreaElement>) => point(event, 'down'),
+    onPointerUp: (event: PointerEvent<HTMLTextAreaElement>) => point(event, 'up'),
+    onPointerLeave: (event: PointerEvent<HTMLTextAreaElement>) => point(event, 'leave'),
+    onPointerCancel: (event: PointerEvent<HTMLTextAreaElement>) => point(event, 'leave')
   }
 
   const remove = (index: number) => {
@@ -316,6 +328,6 @@ export function useInlineQuotes(
       if (copy(event)) type('')
     },
     onClick,
-    onPointerMove
+    pointer
   }
 }

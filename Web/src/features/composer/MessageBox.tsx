@@ -398,7 +398,7 @@ export function MessageBox(props: MessageBoxProps) {
                 <VoiceNoteLevels recorder={voiceNotes.recorder} />
               </div>
             )}
-            {inline.tokens.length > 0 && !fieldAside && <QuoteMirror mirror={inline.mirror} pieces={inline.pieces} dir={direction.dir} className={fieldInset} style={fieldStyle} />}
+            {inline.tokens.length > 0 && !fieldAside && <QuoteMirror mirror={inline.mirror} pieces={inline.pieces} open={inline.inspected === null ? null : inline.tokens[inline.inspected].quote} dir={direction.dir} className={fieldInset} style={fieldStyle} />}
             <textarea
               ref={field}
               {...direction}
@@ -424,7 +424,7 @@ export function MessageBox(props: MessageBoxProps) {
               onCut={inline.onCut}
               onScroll={inline.align}
               onClick={inline.onClick}
-              onPointerMove={inline.onPointerMove}
+              {...inline.pointer}
               onKeyDown={onKeyDown}
               onFocus={focusField}
               onBlur={(event) => {

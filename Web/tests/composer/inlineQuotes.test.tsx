@@ -24,7 +24,7 @@ describe('what shows of a quote', () => {
   ])('is %s', (_, words, label) => expect(quoteLabel(quote(words))).toBe(label))
 
   it('holds a token together: nothing in it breaks a line, and it reads its own way', () => {
-    expect(quoteToken(quote('Your neighbour asks'))).toBe('\u2066\u2007\u2007“Your\u00a0neighbour\u00a0asks”\u2069')
+    expect(quoteToken(quote('Your neighbour asks'))).toBe('\u2066\u2007\u2007“Your\u00a0neighbour\u00a0asks”\u202f\u2069')
     expect(quoteToken(quote('شغّل الأمر'))[0]).toBe('\u2067')
   })
 })

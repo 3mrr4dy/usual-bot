@@ -1,8 +1,8 @@
 /**
  * Words picked from a message, inside the text you're writing. The box is a plain text field, so
  * typing, undo, input methods and a phone's keyboard stay the browser's own. A quote is a short run
- * of characters in it (its token: “the first few wor…”), kept whole by `useInlineQuotes` and made
- * semibold, after a small speech bubble, by what's drawn behind them (`QuotedWords.tsx`).
+ * of characters in it (its token: “the first few wor…”), kept whole by `useInlineQuotes`, on a soft
+ * pill with a small speech bubble drawn behind them (`QuotedWords.tsx`).
  *
  * Tokens live only in the field. The draft keeps your words alone and says where each quote goes
  * (`DraftQuote.at`), so nothing that reads, syncs or sends a draft ever meets one.
@@ -14,8 +14,9 @@ import type { DraftQuote } from '@/model/drafts'
 /** An isolate, so an Arabic quote in an English line (or the other way) moves none of the words round it. */
 const opens = { ltr: '\u2066', rtl: '\u2067', auto: '\u2068' }
 const close = '\u2069'
-/** The speech bubble's room. None of a token's spaces may break a line. */
+/** The speech bubble's room, and the pill's at its other end. None of a token's spaces may break a line. */
 export const tokenSlot = '\u2007\u2007'
+const tail = '\u202f'
 /** Has no width: tells two quotes that read alike apart. */
 const joiner = '\u2060'
 
@@ -42,7 +43,7 @@ export function quoteLabel(quote: DraftQuote): string {
 
 export function quoteToken(quote: DraftQuote): string {
   const label = quoteLabel(quote)
-  return opens[shownDirection(label)] + tokenSlot + `“${label.replace(/ /g, '\u00a0')}”` + joiner.repeat(quote.twin ?? 0) + close
+  return opens[shownDirection(label)] + tokenSlot + `“${label.replace(/ /g, '\u00a0')}”` + tail + joiner.repeat(quote.twin ?? 0) + close
 }
 
 export const isInline = (quote: DraftQuote): quote is DraftQuote & { at: number } => quote.at !== undefined

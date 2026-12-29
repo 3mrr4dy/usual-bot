@@ -1,5 +1,5 @@
 /**
- * What a finished turn did, folded into one line before its answer. In the demo only, with a turn
+ * What a finished turn did: one line before a session's answer, a small mark beside a Bot's reply. In the demo only, with a turn
  * played into an open conversation as if it had taken 2 minutes and 14 seconds.
  */
 import { expect, type Locator, type Page, test } from '@playwright/test'
@@ -67,11 +67,11 @@ async function expectAbove(upper: Locator, lower: Locator) {
   expect(a.y + a.height).toBeLessThanOrEqual(b.y + 0.5)
 }
 
-for (const [place, open, width] of [['a session', openSession, 1280], ['a session', openSession, 720], ['a Bot’s chat', openBot, 1280], ['a Bot’s chat', openBot, 720], ['a Bot’s chat', openBot, 390]] as const) {
-  test(`${place} at ${width} px: a finished turn is one line, then its answer`, async ({ page }) => {
+for (const width of [1280, 720]) {
+  test(`a session at ${width} px: a finished turn is one line, then its answer`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.setViewportSize({ width: 1280, height: 800 })
-    await open(page)
+    await openSession(page)
     await page.setViewportSize({ width, height: 800 })
     await play(page, work)
     // While it runs, what it says shows as it comes.
@@ -87,14 +87,12 @@ for (const [place, open, width] of [['a session', openSession, 1280], ['a sessio
 
     // Hovering the answer shows its actions, clear of the line.
     const actions = answer.locator('.message-actions')
-    if (width >= 700) {
-      await answer.locator('[data-message-words]').hover()
-      await expect(actions).toHaveCSS('opacity', '1')
-      await expectAbove(line, actions)
-    }
+    await answer.locator('[data-message-words]').hover()
+    await expect(actions).toHaveCSS('opacity', '1')
+    await expectAbove(line, actions)
 
-    // In the phone layout the live line and finished answer have different
-    // heights. Measure the actual reading position after the answer lands.
+    // The live line and finished answer have different heights. Measure the actual reading
+    // position after the answer lands.
     const log = page.getByRole('main').getByRole('log')
     await expect.poll(() => log.evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight)).toBeLessThanOrEqual(2)
     // It opens where it is, and the answer makes room.
@@ -118,18 +116,51 @@ for (const [place, open, width] of [['a session', openSession, 1280], ['a sessio
   })
 }
 
-test('a stopped turn without an answer keeps its work and says it stopped', async ({ page }) => {
+const mark = (page: Page) => page.getByRole('main').locator('[data-reply-tools]').last()
+const opened = (page: Page) => page.getByRole('dialog', { name: 'Tools used for this reply' })
+
+for (const width of [1280, 720, 390]) {
+  test(`a Bot’s chat at ${width} px: every message stays, with the tools a small mark beside the last`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await openBot(page)
+    await page.setViewportSize({ width, height: 800 })
+    await play(page, [...work, ...ending])
+    const { answer, between } = turn(page)
+    await expect(answer).toBeVisible()
+    await expect(between).toBeVisible()
+    await expect(page.getByRole('main').locator('[data-turn-work]')).toHaveCount(0)
+    await expect(page.getByRole('log')).not.toContainText('Worked for')
+
+    const tools = answer.locator('[data-reply-tools]')
+    await expect(tools).toHaveAccessibleName('Used 3 tools, 1 call didn’t work')
+    await expect(tools).toHaveText('')
+    await tools.press('Enter')
+    const details = opened(page)
+    await expect(details).toContainText('Used a skill')
+    await expect(details).toContainText('Search site catalog')
+    await expect(details).toContainText('Couldn’t run commands')
+    await expect(details).not.toContainText('notes.md')
+    const { x, width: wide } = await boxOf(details)
+    expect(x).toBeGreaterThanOrEqual(0)
+    expect(x + wide).toBeLessThanOrEqual(width)
+    await page.keyboard.press('Escape')
+    await expect(details).toHaveCount(0)
+    await expect(tools).toBeFocused()
+  })
+}
+
+test('a Bot’s stopped turn without a reply keeps its tools and says it stopped', async ({ page }) => {
   await openBot(page)
   await play(page, [[0, 'message.start'], ...tool(2, 'terminal'), [40, 'message.complete', { status: 'interrupted' }]])
-  const { line, inside } = turn(page)
-  await expect(line).toHaveAccessibleName('Worked for 40 seconds')
-  await line.click()
-  await expect(inside).toContainText('Ran commands')
+  await expect(mark(page)).toHaveAccessibleName('Ran commands')
+  await mark(page).click()
+  await expect(opened(page)).toContainText('Ran commands')
   await expect(page.getByRole('log').getByText('Stopped', { exact: true })).toBeVisible()
 })
 
-test('with motion, the work folds away once and leaves nothing behind', async ({ page }) => {
-  await openBot(page)
+test('with motion, a session’s work folds away once and leaves nothing behind', async ({ page }) => {
+  await openSession(page)
   await play(page, [...work, ...ending])
   const { line, inside } = turn(page)
   await expect(inside).toHaveCount(0)

@@ -155,8 +155,8 @@
 
 /*
  * Words quoted from a message, among yours (QuotedWords.tsx). This lies under the field with the
- * same text unseen; of a quote it draws the speech bubble, and its words again with a thin outline,
- * which makes the field's own look semibold. Real bold is wider, and nothing here may take width.
+ * same text unseen, and draws each quote's pill and speech bubble. Nothing here may take width, or
+ * the pills would leave their words: the room inside a pill is spaces in the field's text.
  */
 .quote-mirror {
   position: absolute;
@@ -176,13 +176,26 @@
   unicode-bidi: plaintext;
 }
 .inline-quote {
-  border-radius: 5px;
-  color: var(--ink);
-  -webkit-text-stroke: 0.035em currentColor;
-  animation: quote-land 0.18s ease-out;
+  /* Up and down only: that moves no line. */
+  padding-block: 1px;
+  border-radius: 999px;
+  background-color: color-mix(in srgb, var(--ink) 6%, transparent);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  transition:
+    background-color 0.16s ease-out,
+    box-shadow 0.16s ease-out;
+  animation: quote-land 0.2s ease-out;
 }
 .inline-quote[data-over] {
   background-color: color-mix(in srgb, var(--ink) 9%, transparent);
+}
+.inline-quote[data-pressed],
+.inline-quote[data-open] {
+  background-color: color-mix(in srgb, var(--ink) 13%, transparent);
+}
+.inline-quote[data-open] {
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ink) 14%, transparent);
 }
 @keyframes quote-land {
   from {
@@ -196,9 +209,22 @@
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 0.95em;
-  height: 0.95em;
+  width: 0.8em;
+  height: 0.8em;
+  color: var(--secondary-ink);
   transform: translate(-50%, -50%);
+}
+/* Colours of its own are dropped there; the outline says where a quote is. */
+@media (forced-colors: active) {
+  .inline-quote {
+    outline: 1px solid CanvasText;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .inline-quote {
+    animation: none;
+    transition: none;
+  }
 }
 
 /*

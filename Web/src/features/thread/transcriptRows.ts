@@ -19,7 +19,7 @@ import type { TurnWork } from '@/features/thread/turnWork'
 export type Row =
   | { kind: 'item'; index: number; id: number }
   | { kind: 'exchange'; exchange: BotExchange; id: number }
-  /** A finished turn's work, in the place of the items it folds (`finishedWork`). */
+  /** A finished turn's work, in the place of the items it folds (`finishedWork`), unless it's told beside its reply. */
   | { kind: 'work'; work: TurnWork; id: number }
   | { kind: 'live'; id: -1 }
   | { kind: 'cards'; id: -2 }
@@ -52,7 +52,8 @@ export function isToolActivity(item: TranscriptItem): boolean {
  * The items from `start` in order with the cards at `split`, each of `exchanges` as one row. What's
  * live follows the newest message, so it sits above cards nothing has followed yet. The cards show
  * wherever they sit, after the whole of an exchange they came in. Without `showingTools`, tool
- * activity outside an exchange gets no row. Each of `works` is one row, before its answer.
+ * activity outside an exchange gets no row. Each of `works` is one row, before its answer, or none when
+ * it's told beside it.
  */
 export function transcriptRows(items: readonly TranscriptItem[], split: number, start = 0, exchanges: readonly BotExchange[] = [], showingTools = true, works: readonly TurnWork[] = []): Row[] {
   const rows: Row[] = []
@@ -66,7 +67,7 @@ export function transcriptRows(items: readonly TranscriptItem[], split: number, 
       index = exchange.end
     } else {
       const work = worksAt.get(index)
-      if (work) rows.push({ kind: 'work', work, id: work.id })
+      if (work && !work.beside) rows.push({ kind: 'work', work, id: work.id })
       if (!folded.has(index) && (showingTools || !isToolActivity(items[index]))) rows.push({ kind: 'item', index, id: items[index].id })
       index += 1
     }
