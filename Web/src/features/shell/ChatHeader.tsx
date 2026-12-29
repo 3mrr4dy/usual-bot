@@ -27,6 +27,7 @@ import { useShortcut } from '@/features/shell/useShortcuts'
 import { showSessions, useSessionsOpening } from '@/features/sessions/Sessions'
 import { showChatOutline } from '@/features/thread/ChatOutline'
 import { useLoadedFinder } from '@/features/thread/chatFinder'
+import { PauseStatus } from '@/features/pause/Pausing'
 import { showApprovalSettings } from '@/features/thread/ApprovalSettings'
 import { NotAskingButton } from '@/features/thread/NotAsking'
 import { askNewChat } from '@/features/thread/NewChat'
@@ -89,19 +90,22 @@ export function ChatHeader({ gateway, contact, members, panelShown }: { gateway:
         )}
       </div>
       {/* Right-click the name for its links and the current chat’s approval choices. */}
-      <ContextMenu>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <ContextMenuTrigger asChild>
-              <NamePill contact={contact} members={members} note={note} phone={isPhone} onClick={() => navigation.toggleDetails()} pressed={panelShown} hint={isBot ? 'Shows routines and details' : 'Shows who’s in the room'} />
-            </ContextMenuTrigger>
-          </TooltipTrigger>
-          <TooltipContent side="bottom">{withShortcut(detailsLabel, 'details')}</TooltipContent>
-        </Tooltip>
-        <ContextMenuContent className="min-w-52 bg-floating shadow-float">
-          <ContextMenuEntries entries={nameMenu} />
-        </ContextMenuContent>
-      </ContextMenu>
+      <div className="chat-identity flex min-w-0 items-center rounded-full">
+        <ContextMenu>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <ContextMenuTrigger asChild>
+                <NamePill contact={contact} members={members} note={note} phone={isPhone} onClick={() => navigation.toggleDetails()} pressed={panelShown} hint={isBot ? 'Shows routines and details' : 'Shows who’s in the room'} />
+              </ContextMenuTrigger>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">{withShortcut(detailsLabel, 'details')}</TooltipContent>
+          </Tooltip>
+          <ContextMenuContent className="min-w-52 bg-floating shadow-float">
+            <ContextMenuEntries entries={nameMenu} />
+          </ContextMenuContent>
+        </ContextMenu>
+        {isBot && <PauseStatus key={contact.id} gateway={gateway} contact={contact} />}
+      </div>
       <ChatTools gateway={gateway} contact={contact} finder={finder} size={isPhone ? phoneToolSize : toolSize} />
     </header>
   )

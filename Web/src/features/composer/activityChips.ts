@@ -26,7 +26,6 @@ import {
   WifiOff
 } from 'lucide-react'
 import type { ComposerAccessoryProps } from '@/features/composer/accessories'
-import { togglePause } from '@/features/pause/Pausing'
 import { chatPreferences } from '@/features/settings/chatPreferences'
 import { goalActionLabel, goalActionSpoken, goalSpoken, goalTitle, mainGoalAction } from '@/features/thread/goalWording'
 import { refName } from '@/model/chat/attachment'
@@ -34,8 +33,6 @@ import { shownFileName } from '@/model/chat/pastedText'
 import { queuedFiles, type QueuedMessage } from '@/model/chat/queuedMessage'
 import { errorWords } from '@/gateway/errors'
 import type { LinkState } from '@/gateway/linkStatus'
-import { pausesOf } from '@/model/bots/pauses'
-import { pausingUnavailable } from '@/model/bots/pausing'
 import { isUsedUp, limitName, type PlanLimitWarning } from '@/model/usage/planLimit'
 
 export type ChipTone = 'plain' | 'good' | 'attention' | 'bad'
@@ -86,7 +83,7 @@ export interface ChipStrip {
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`
 
 /** The chip for a bar a chat's features registered (`registerAboveComposer`); a kind missing here doesn't show. */
-export function activityChip(kind: string, { gateway, contact, thread }: ComposerAccessoryProps, openScreen: () => void): Chip | null {
+export function activityChip(kind: string, { contact, thread }: ComposerAccessoryProps, openScreen: () => void): Chip | null {
   switch (kind) {
     case 'computerAsk':
       return {
@@ -177,14 +174,6 @@ export function activityChip(kind: string, { gateway, contact, thread }: Compose
           working: !failed && !answered && thread.isAttached
         }
       }
-    }
-    case 'paused': {
-      const pauses = pausesOf(gateway)
-      const problem = pauses.problem(contact.id)
-      const title = `${contact.name} is paused. Its routines are off; what you send still reaches it.`
-      const action = { label: 'Resume', spoken: `Resume ${contact.name}`, disabled: pausingUnavailable(gateway) !== null, busy: pauses.isBusy(contact.id), run: () => togglePause(gateway, contact) }
-      if (!problem) return { icon: CirclePause, label: 'Paused', title, strip: { lead: `${contact.name} is paused`, details: ['Its routines are off; what you send still reaches it.'], action } }
-      return { icon: CirclePause, label: 'Paused', tone: 'bad', title: `${title} ${problem}`, line: { text: `Couldn’t resume ${contact.name}`, action } }
     }
     case 'allowed': {
       const count = thread.allowedInChat.length

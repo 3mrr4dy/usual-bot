@@ -9,7 +9,7 @@ describe('what’s above the message box', () => {
   const kinds = (list: string[], lines: string[] = []) => orderedBars(list.map((kind) => ({ kind, chip: lines.includes(kind) ? { line: { text: kind } } : {} }))).map((bar) => bar.kind)
 
   it('puts work under way before the notices', () => {
-    expect(kinds(['allowed', 'planLimit', 'sideQuestions', 'processes', 'goal', 'paused', 'branches', 'backgroundTasks', 'queue'])).toEqual(['queue', 'paused', 'goal', 'backgroundTasks', 'processes', 'branches', 'sideQuestions', 'planLimit', 'allowed'])
+    expect(kinds(['allowed', 'planLimit', 'sideQuestions', 'processes', 'goal', 'branches', 'backgroundTasks', 'queue'])).toEqual(['queue', 'goal', 'backgroundTasks', 'processes', 'branches', 'sideQuestions', 'planLimit', 'allowed'])
   })
 
   it('puts what blocks you or failed ahead of everything, a computer ask first', () => {
@@ -26,7 +26,7 @@ describe('the stack', () => {
   const plan = (room: number, items: { open?: number }[]) => planStack({ room, strip: 38, chips: 34, gap: 6, items })
 
   it('stands the notices at the top and the queue by the box', () => {
-    expect(stackedBars(['queue', 'paused', 'goal', 'backgroundTasks', 'planLimit', 'later'].map((kind) => ({ kind }))).map((bar) => bar.kind)).toEqual(['planLimit', 'paused', 'goal', 'backgroundTasks', 'later', 'queue'])
+    expect(stackedBars(['queue', 'goal', 'backgroundTasks', 'planLimit', 'later'].map((kind) => ({ kind }))).map((bar) => bar.kind)).toEqual(['planLimit', 'goal', 'backgroundTasks', 'later', 'queue'])
   })
 
   it('closes the queue to a line first, then turns the least pressing into chips', () => {

@@ -1,7 +1,7 @@
 /**
  * Port of UsualUI/Contacts/BotPausing.swift and Settings/PauseAllSection.swift: Pause and Resume,
  * for one Bot or every Bot (`model/bots/pausing.ts`). Pause or Resume on a Bot's sidebar menu, a
- * chip above a paused Bot's message box, Pause Every Bot and Resume All in the sidebar's filter menu
+ * small status button next to the Bot's name, Pause Every Bot and Resume All in the sidebar's filter menu
  * and in Settings › General, with each paused Bot and its own Resume.
  */
 import { CirclePause, CirclePlay, LoaderCircle } from 'lucide-react'
@@ -9,7 +9,7 @@ import { announce } from '@/components/announce'
 import { ContactAvatar } from '@/components/avatar/AgentAvatar'
 import type { MenuEntry } from '@/components/menu'
 import { Button } from '@/components/ui/button'
-import { registerAboveComposer } from '@/features/composer/accessories'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { NoticePanel } from '@/features/composer/ActivityPanel'
 import { useChatPreferences } from '@/features/settings/chatPreferences'
 import { SettingsSection } from '@/features/settings/parts'
@@ -82,30 +82,35 @@ export function pauseAllEntries(gateway: GatewayModel): MenuEntry[] {
   return entries
 }
 
-/** A paused Bot's panel above its message box: that it's paused, what that means for a message, why Resume failed, and Resume. */
-function PausedBar({ gateway, contact }: { gateway: GatewayModel; contact: Contact }) {
+// Pausing is a property of the Bot, not an activity of the current reply.
+export function PauseStatus({ gateway, contact }: { gateway: GatewayModel; contact: Contact }) {
   const pauses = useModel(pausesOf(gateway))
   const pause = pauses.pause(contact.id)
-  if (!pauses.isPaused(contact.id)) return null
+  if (!pause) return null
+  const title = `${contact.name} is paused`
+  const problem = pauses.problem(contact.id)
+  const unavailable = pausingUnavailable(gateway)
   return (
-    <NoticePanel
-      icon={CirclePause}
-      title={`${contact.name} is paused`}
-      note={pause && pausedSince(pause.since)}
-      problem={pauses.problem(contact.id)}
-      action={{ label: 'Resume', spoken: `Resume ${contact.name}`, disabled: pausingUnavailable(gateway) !== null, busy: pauses.isBusy(contact.id), run: () => togglePause(gateway, contact) }}
-    >
-      Its routines are off. What you send still reaches it.
-    </NoticePanel>
+    <Popover>
+      <PopoverTrigger asChild>
+        <button type="button" data-paused-bot="" aria-label={title} aria-description="See paused routines and resume this Bot"
+          className="group relative flex h-full shrink-0 cursor-pointer items-center gap-1 rounded-full pe-3 ps-1.5 text-[12px] font-medium text-secondary-ink outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ring/50 aria-expanded:text-ink motion-safe:transition-colors pointer-coarse:min-w-10">
+          <CirclePause className="size-3.5" aria-hidden="true" />
+          <span className="max-sm:hidden">{problem ? 'Retry' : 'Paused'}</span>
+        </button>
+      </PopoverTrigger>
+      <PopoverContent aria-label={title} align="center" sideOffset={8} className="w-[min(19rem,calc(100vw-24px))] rounded-2xl p-0">
+        <NoticePanel
+          icon={CirclePause} title={title} note={pausedSince(pause.since)}
+          problem={problem ?? unavailable}
+          action={{ label: 'Resume', spoken: `Resume ${contact.name}`, disabled: unavailable !== null, busy: pauses.isBusy(contact.id), run: () => togglePause(gateway, contact) }}
+        >
+          Its routines are off. What you send still reaches it.
+        </NoticePanel>
+      </PopoverContent>
+    </Popover>
   )
 }
-
-registerAboveComposer({
-  id: 'paused',
-  order: 5,
-  shows: ({ gateway, contact }) => pausesOf(gateway).isPaused(contact.id),
-  render: ({ gateway, contact }) => <PausedBar gateway={gateway} contact={contact} />
-})
 
 /** Settings › General: Pause Every Bot or Resume All, and each paused Bot with its own Resume. */
 export function PauseAllSection({ gateway }: { gateway: GatewayModel }) {

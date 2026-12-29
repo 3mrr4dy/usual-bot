@@ -66,7 +66,7 @@ export interface FoundLinks {
   pages: string[]
 }
 
-/** A reply's pull requests and issues, each once, and the other pages it links to. `excluding`: pages its Sources already show. */
+/** A reply's pull requests and issues, each once, and the other pages it links to. `excluding`: search sources kept as inline links. */
 export function foundLinks(markdown: string, excluding: ReadonlySet<string> = new Set()): FoundLinks {
   const found: FoundLinks = { tracked: [], pages: [] }
   const keys = new Set<string>()

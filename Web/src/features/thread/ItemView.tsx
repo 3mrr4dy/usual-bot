@@ -30,7 +30,6 @@ import { ReplyBody } from '@/features/thread/ReplyBody'
 import { LongWords } from '@/features/thread/LongWords'
 import { MessageRow } from '@/features/thread/MessageRow'
 import { LinkPreviewRow } from '@/features/thread/LinkPreviewRow'
-import { SourcesRow } from '@/features/thread/SourcesRow'
 import { bubbleCorners } from '@/features/thread/bubbleGroups'
 import { BotAnswerLine, BotAskLine, BotMessageLine, ResultLine } from '@/features/thread/ReportLines'
 import { isToolActivity } from '@/features/thread/transcriptRows'
@@ -58,7 +57,7 @@ export interface ItemViewProps {
   joinsBelow?: boolean
   /** Transcripts for a reply's voice memos, by path. */
   spokenTexts?: Record<string, string>
-  /** The pages the reply's turn searched or read, shown under it (chats only). */
+  /** The pages used for this answer. These references stay inline instead of adding duplicate cards. */
   sources?: readonly WebSource[]
   /** The message still being written: its dates, addresses and the like aren't looked for until it's done. */
   writing?: boolean
@@ -112,7 +111,6 @@ export const ItemView = memo(function ItemView({ item, scope, agentName, joinsAb
               />
               <div className="bot-side flex max-w-full min-w-0 flex-col items-start gap-2 empty:hidden">
                 <LinkPreviewRow text={content.text} excluding={sources} />
-                {sources.length > 0 && <SourcesRow sources={sources} />}
               </div>
             </div>
           </MessageRow>

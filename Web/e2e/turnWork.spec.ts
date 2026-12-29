@@ -169,3 +169,27 @@ test('with motion, a session’s work folds away once and leaves nothing behind'
   await line.click()
   await expect(inside).toHaveCount(0)
 })
+
+for (const [place, open] of [['Bot', openBot], ['Session', openSession]] as const) {
+  test(`a ${place} reply keeps inline links without source cards`, async ({ page }) => {
+    await open(page)
+    const url = 'https://one.example.com/a'
+    const web = [
+      { title: 'Page mentioned in the reply', url, description: 'First result.' },
+      { title: 'A second source', url: 'https://two.example.com/b', description: 'Second result.' }
+    ]
+    await play(page, [
+      [0, 'message.start'],
+      [1, 'tool.start', { tool_id: 'search', name: 'web_search', args: { query: 'example' } }],
+      [2, 'tool.complete', { tool_id: 'search', name: 'web_search', result: { success: true, data: { web } } }],
+      [7, 'message.complete', { text: `شوف [التفاصيل](${url}) هنا.` }]
+    ])
+    const article = page.getByRole('main').getByRole('article').filter({ hasText: 'التفاصيل' }).last()
+    await expect(article.locator('a').filter({ hasText: 'التفاصيل' })).toHaveAttribute('href', url)
+    await expect(article.getByRole('region', { name: 'Sources' })).toHaveCount(0)
+    await expect(article.getByText('A second source')).toHaveCount(0)
+    await expect(article.locator('.bot-side:not([data-message-words])')).toBeHidden()
+    if (place === 'Bot') await expect(article.locator('[data-reply-tools]')).toBeVisible()
+    else await expect(turn(page).line).toHaveText(/Worked for/)
+  })
+}

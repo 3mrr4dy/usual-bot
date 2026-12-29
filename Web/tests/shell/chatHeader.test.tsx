@@ -35,7 +35,7 @@ vi.mock('@/features/screen/ScreenView', () => ({ useScreenButtons: () => ({ brow
 vi.mock('@/features/terminal/TerminalDrawer', () => ({ useTerminalButton: () => ({ working: false }) }))
 vi.mock('@/model/react', () => ({ useThread: (id: string | null) => (id ? mocks.thread : null) }))
 
-const gateway = { id: 'demo', isDemo: true, linkState: quietLink } as unknown as GatewayModel
+const gateway = { id: 'demo', isDemo: true, events: { on: () => {} }, linkState: quietLink } as unknown as GatewayModel
 const contact = (kind: 'agent' | 'room') => ({ id: 'atlas', name: 'Atlas', kind, memberIds: [] }) as unknown as Contact
 
 describe('ChatHeader', () => {

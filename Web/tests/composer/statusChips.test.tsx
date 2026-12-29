@@ -9,7 +9,7 @@ import { activityChip, planLimitChip } from '@/features/composer/activityChips'
 import { ActivityRow } from '@/features/composer/ActivityRow'
 import type { ComposerBar } from '@/features/composer/ComposerBars'
 import { QueuedMessages } from '@/features/composer/QueuedMessages'
-import '@/features/pause/Pausing'
+import { PauseStatus } from '@/features/pause/Pausing'
 import { PlanLimitNotice, usePlanLimitCrossed, usePlanLimitShown } from '@/features/usage/PlanLimits'
 import { pausesOf } from '@/model/bots/pauses'
 import type { ChatThread } from '@/model/chat/ChatThread'
@@ -61,14 +61,16 @@ describe('the strips above the message box', () => {
 
   it('gives each thing its strip and action, and opens only one panel at a time', () => {
     const text = chatWarningText(warningAt(91.6), 'Tutor')
-    show(limitBar(warningAt(91.6)), bar('paused'))
+    Object.assign(thread, { backgroundTasks: [{ id: 'a', task: 'Review' }] })
+    show(limitBar(warningAt(91.6)), { ...bar('backgroundTasks'), node: 'Task panel' })
     expect(button(text)!.textContent).toBe('Anthropic91% used')
-    expect(strip('paused')!.contains(button('Resume Tutor')!)).toBe(true)
+    expect(strip('paused')).toBeNull()
+    expect(composerAccessories().some(item => item.id === 'paused')).toBe(false)
     expect(dialog()).toBeNull()
 
     act(() => button(text)!.click())
     expect(dialog()!.textContent).toContain(text)
-    act(() => strip('paused')!.querySelector<HTMLElement>('.status-words')!.click())
+    act(() => strip('backgroundTasks')!.querySelector<HTMLElement>('.status-words')!.click())
     expect(document.querySelectorAll('[role=dialog][data-state=open]')).toHaveLength(1)
   })
 
@@ -115,12 +117,13 @@ describe('the strips above the message box', () => {
     expect(dialog()!.textContent).toContain('Task panel')
   })
 
-  it('says a failed Resume with Resume beside it, and why in its panel', () => {
+  it('keeps a failed Resume with the Bot status instead of adding a strip', () => {
     pausesOf(gateway).setProblem('tutor', 'The gateway didn’t answer.')
-    show(limitBar(warningAt(92)), bar('paused'))
-    expect(strip('paused')!.textContent).toBe('Couldn’t resume TutorResume')
-    act(() => strip('paused')!.querySelector<HTMLElement>('.status-words')!.click())
+    act(() => root.render(<PauseStatus contact={contact} gateway={gateway} />))
+    expect(strip('paused')).toBeNull()
+    act(() => button('Tutor is paused')!.click())
     expect(dialog()!.textContent).toContain('The gateway didn’t answer.')
+    expect(button('Resume Tutor')).not.toBeUndefined()
   })
 
   it('shows the queue’s messages in its strip, with Resume when they’re held', () => {

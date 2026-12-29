@@ -151,7 +151,12 @@ above the box. Quotes in drafts stay in this browser.
 
 In a Bot chat, click the small tool icons beside the reply to see what the Bot
 used. A warning marks a failed call. On a phone, look beside the time.
-Bot replies keep their normal timestamps.
+Bot replies keep their normal timestamps. Both Bots and Sessions keep links
+in the answer without adding a panel of search results below it.
+
+When a Bot is paused, select the pause icon beside its name to see when
+it paused and choose **Resume**. You can keep sending messages while its
+routines are paused.
 
 In Sessions, open the line above the answer to see what happened in order,
 including any calls that failed. **Worked for** shows a duration when the

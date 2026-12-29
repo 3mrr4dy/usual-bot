@@ -79,6 +79,34 @@
   opacity: 0;
 }
 
+.chat-identity {
+  max-width: min(420px, calc(100cqw - 2 * var(--side) - 16px));
+}
+.chat-identity:has([data-paused-bot]) {
+  align-items: stretch;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 8%, transparent), 0 3px 14px color-mix(in srgb, var(--scrim) 20%, transparent);
+}
+.dark .chat-identity:has([data-paused-bot]) { background: var(--bubble); }
+.chat-header .chat-identity:has([data-paused-bot]) .chat-name {
+  padding-inline-end: 6px;
+  background: transparent;
+  box-shadow: none;
+}
+.chat-identity [data-paused-bot] {
+  height: auto;
+}
+.chat-identity [data-paused-bot]::before {
+  content: '';
+  height: 14px;
+  width: 1px;
+  margin-inline-end: 4px;
+  background: color-mix(in srgb, var(--ink) 13%, transparent);
+}
+@container chat-header (max-width: 560px) {
+  .chat-identity [data-paused-bot] span { display: none; }
+}
+
 /* The capsule: a hairline of light round its edge, over a deep soft shadow. */
 .chat-name {
   max-width: min(420px, calc(100cqw - 2 * var(--side) - 16px));
