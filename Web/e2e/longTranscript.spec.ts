@@ -11,11 +11,14 @@ test('finds an early Arabic message in 5000, pages toward newer rows and goes st
     timestamp: 1794150000 + index
   }))
   // The demo imports a Vite JSON module per chat. Don't send the fixture through any gateway.
-  await page.route(/\/chats\/tutor\.json(\?|$)/, route => route.fulfill({
+  await page.context().route('**/demo/chats/tutor.json*', route => route.fulfill({
     contentType: 'text/javascript',
+    headers: { 'cache-control': 'no-store' },
     body: 'export default ' + JSON.stringify(history)
   }))
+  const loaded = page.waitForResponse(response => response.url().includes('/demo/chats/tutor.json'))
   await page.goto('/g/demo-work/c/tutor')
+  expect((await loaded).headers()['cache-control']).toBe('no-store')
   const chat = page.getByRole('main', { name: 'Tutor' })
   const log = chat.getByRole('log')
   const latest = log.getByText('Record 4999', { exact: false })
