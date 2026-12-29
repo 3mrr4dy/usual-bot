@@ -48,8 +48,9 @@ struct AllRoutinesView: View {
         Form {
             Section {
                 #if os(macOS)
-                    DesktopTabs(title: "Show", values: shownInbox == nil ? [.list, .week] : [.list, .week, .inbox],
-                        selection: Binding(get: { shownMode }, set: { mode = $0 })
+                    SegmentedPicker(
+                        "Show", selection: Binding(get: { shownMode }, set: { mode = $0 }),
+                        options: shownInbox == nil ? [.list, .week] : [.list, .week, .inbox]
                     ) { tab in
                         switch tab {
                         case .list: Text("List")
@@ -88,6 +89,7 @@ struct AllRoutinesView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            .settingsBare()
             switch shownMode {
             case .list: list
             case .week: RoutineWeekView(groups: shown, open: open)
@@ -99,7 +101,7 @@ struct AllRoutinesView: View {
                 }
             }
         }
-        .clientForm()
+        .clientForm(column: 672, isPage: true)
         // The side panel keeps 390 points. At the window's 520 the list takes what is left, so
         // the picture viewer over the window is laid out at the window's width.
         .frame(minWidth: 0, maxWidth: .infinity)
@@ -146,10 +148,12 @@ struct AllRoutinesView: View {
         ForEach(withRoutines) { group in
             Section {
                 ForEach(group.ordered) { routine in
-                    RoutineRow(routine: routine, list: group.list) {
+                    RoutineRow(routine: routine, list: group.list, isOpen: isOpened(group, routine)) {
                         open(OpenRoutine(contactID: group.id, page: .routine(routine.id)))
                     }
-                    .listRowBackground(isOpened(group, routine) ? Theme.ink.opacity(0.08) : nil)
+                    #if os(iOS)
+                        .listRowBackground(isOpened(group, routine) ? Theme.ink.opacity(0.08) : nil)
+                    #endif
                 }
                 if let problem = group.list.problem {
                     Text(problem).foregroundStyle(Theme.danger)
@@ -167,7 +171,7 @@ struct AllRoutinesView: View {
                     } label: {
                         Label("New Routine for \(group.contact.name)", systemImage: "plus")
                     }
-                    .buttonStyle(.clickable)
+                    .formRowOpens()
                 }
             } header: {
                 Text("No routines yet")
@@ -192,16 +196,14 @@ struct AllRoutinesView: View {
             AgentAvatar(contact: group.contact.withoutActivity, size: 22)
                 .accessibilityHidden(true)
             Text(group.contact.name)
-                .zoomedFont(.subheadline)
+                .scaledFont(size: 13.5, weight: .medium)
                 .foregroundStyle(Theme.ink)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
             Button("New Routine for \(group.contact.name)", systemImage: "plus") {
                 open(OpenRoutine(contactID: group.id, page: .new))
             }
-            .labelStyle(.iconOnly)
-            .buttonStyle(.borderless)
-            .clickable()
+            .headerIconButton()
             .tip("New Routine", hint: false)
             .disabled(group.list.phase != .ready)
         }
@@ -238,11 +240,11 @@ struct RoutineWeekView: View {
                     } label: {
                         row(entry)
                     }
-                    .buttonStyle(.clickable)
+                    .formRowOpens()
                 }
             } header: {
                 Text(Self.title(day.start))
-                    .zoomedFont(.subheadline)
+                    .scaledFont(size: 13)
                     .foregroundStyle(Theme.secondaryInk)
                     .accessibilityAddTraits(.isHeader)
             }

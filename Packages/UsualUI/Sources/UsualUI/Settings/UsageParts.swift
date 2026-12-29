@@ -113,12 +113,12 @@ struct UsageTotals: View {
 
     private func stat(_ label: String, _ value: String, _ note: String?) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(label).font(.caption).foregroundStyle(Theme.secondaryInk)
-            Text(value).font(.title2.weight(.semibold)).foregroundStyle(Theme.ink).monospacedDigit()
+            Text(label).clientFont(.caption).foregroundStyle(Theme.secondaryInk)
+            Text(value).clientFont(.title2, weight: .semibold).foregroundStyle(Theme.ink).monospacedDigit()
             if let note {
                 // On one line, into the empty space under the next column: wrapped on iPhone, it
                 // made this column taller than the others.
-                Text(note).font(.caption2).foregroundStyle(Theme.secondaryInk).fixedSize()
+                Text(note).clientFont(.caption2).foregroundStyle(Theme.secondaryInk).fixedSize()
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -133,6 +133,7 @@ struct UsageChart: View {
     let period: UsageOverview.Period
     let today: Date
     @AppStorage(AppPreferences.advancedViewKey) private var advanced = false
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         let days = report.daily(last: period.rawValue, until: today)
@@ -165,12 +166,14 @@ struct UsageChart: View {
             .chartXAxis {
                 AxisMarks(values: xValues) { _ in
                     AxisGridLine().foregroundStyle(Theme.border)
+                    // A day's name under the middle of its bar, not at its left edge.
                     #if os(iOS)
-                        // A day's name under the middle of its bar, not at its left edge.
                         AxisValueLabel(format: xFormat, centered: period == .week)
                             .foregroundStyle(Theme.secondaryInk)
                     #else
-                        AxisValueLabel(format: xFormat).foregroundStyle(Theme.secondaryInk)
+                        AxisValueLabel(format: xFormat, centered: period == .week)
+                            .font(.scaled(11, for: textSize))
+                            .foregroundStyle(Theme.secondaryInk)
                     #endif
                 }
             }
@@ -180,7 +183,11 @@ struct UsageChart: View {
                     AxisGridLine().foregroundStyle(Theme.border)
                     AxisValueLabel {
                         if let count = value.as(Int.self) {
-                            Text(UsageFormat.tokens(count)).foregroundStyle(Theme.secondaryInk)
+                            Text(UsageFormat.tokens(count))
+                                #if os(macOS)
+                                    .font(.scaled(11, for: textSize))
+                                #endif
+                                .foregroundStyle(Theme.secondaryInk)
                         }
                     }
                 }
@@ -192,7 +199,7 @@ struct UsageChart: View {
                 (advanced
                     ? Text("Busiest day: \(day), \(UsageFormat.tokens(busiest.tokens.total)) tokens.")
                     : Text("Busiest day: \(day)."))
-                    .font(.caption)
+                    .clientFont(.caption)
                     .foregroundStyle(Theme.secondaryInk)
             }
         }
@@ -237,7 +244,7 @@ struct UsageBreakdown: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(row.title).foregroundStyle(Theme.ink)
                         if let detail = row.detail {
-                            Text(detail).font(.caption).foregroundStyle(Theme.secondaryInk)
+                            Text(detail).clientFont(.caption).foregroundStyle(Theme.secondaryInk)
                         }
                     }
                     Spacer(minLength: 12)
@@ -278,7 +285,7 @@ struct ShareBar: View {
     var body: some View {
         Capsule()
             .fill(Theme.selection)
-            .frame(height: 4)
+            .zoomedFrame(height: 4)
             .overlay(alignment: .leading) {
                 GeometryReader { geometry in
                     Capsule().fill(color).frame(width: max(3, geometry.size.width * min(max(fraction, 0), 1)))

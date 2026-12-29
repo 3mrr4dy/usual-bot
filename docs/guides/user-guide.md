@@ -5,6 +5,7 @@ iPhone unless a section says otherwise.
 
 - [Simple and Advanced](#simple-and-advanced)
 - [Contacts and the sidebar](#contacts-and-the-sidebar)
+- [Workspace on the Mac](#workspace-on-the-mac)
 - [Making and changing Bots](#making-and-changing-bots)
 - [Chatting with a Bot](#chatting-with-a-bot)
 - [Approvals and questions](#approvals-and-questions)
@@ -91,7 +92,11 @@ list. Pinned chats come first, in the order you put them, then the rest by their
   the gateway to send can't be opened at an older message.
 - The **Library** gathers the files, images and links from all your chats and rooms, newest
   first. On the Mac, open it with **Window › Library** (⇧⌘L). It isn't on iPhone. Pick
-  Images, Files or Links, pick one chat, or search by name or address. Double-click an item on the
+  Images, Files or Links, pick one chat, or search by name or address. Use **Sort and Filter**
+  to order the results by name or date and limit them to today, the last seven days or older
+  items. Sorting by date groups the results by day. In **Images** use the arrow keys to move
+  between thumbnails. An image from an outside website stays a link until you open it.
+  Double-click an item on the
   Mac to open it in its app, or press Space to Quick Look it. Links open in your browser. **Show in Chat**, in each item's
   menu, opens the chat at the message that holds it. The Library lists what this device has loaded:
   while you're offline, or while a chat is still loading or too long to load, it says that older
@@ -228,6 +233,42 @@ Week** (Monday, 9 AM). On iPhone you can also swipe the row left and tap **Snooz
 
 Swipe a row right to mark it read or unread. Swipe it left for **Pin** or **Unpin**, **Snooze**
 (or **Bring Back**), and for a Bot, **Hide**. They're the same choices as the row's menu.
+
+## Workspace on the Mac
+
+Click the grid at the foot of the sidebar, or press ⇧⌘A. In the narrow sidebar, click
+your account and choose **Workspace**. **Go → Workspace Pages** and ⌘K also take you
+directly to a page. Search for a page in English or Arabic.
+
+- **Connections** shows which Bots have accounts or app servers that need your attention.
+  Choose a Bot for its accounts, servers, skills, installed plugins and the tools reported
+  by its open chat. Search for a service by name. For services with several accounts, check
+  which one you selected before disconnecting. Other Bots using that account lose it too.
+  **Find More** in Skills prepares a request to review with Hermes.
+- **Saved Prompts** keeps reusable text on this Mac for the current gateway. In a Bot chat
+  or Session press ⌃⌘P or type `/saved-prompts`. A prompt like
+  `Review {{domain}} before {{date}}` asks you to fill the blanks. Check the preview
+  before inserting it at the cursor. Signing out removes that gateway’s saved prompts.
+  Avoid saving secrets in a template.
+- **Memory** lists the notes Hermes shares for the Bot you choose. You can find, edit
+  or delete a note. If another device changed it, reopen the latest copy. Pending edits
+  appear only on gateways that provide them.
+- **Earlier Chats** shows the Bot chats this Mac saw Hermes retire on that profile.
+  Find searches the messages you loaded. You can load older pages, save Markdown or
+  continue with an editable excerpt. Check the text for private details before sharing it.
+- **Activity** collects requests for a decision, active chats and upcoming routines.
+  Open the Inbox for results and Routines for earlier runs.
+- **From My Mac** lets you choose files, paste text or a PNG, and select an area of your
+  screen. You can also select files in Finder or text in an app and choose
+  **Services → Add to Usual Bot Draft**. Review the selection, choose a Bot or existing
+  Session, then press **Add to Draft**. It appends to what you typed. Send from the chat
+  when ready. Switching gateway, locking the app or closing Workspace clears the staging area.
+  The limit is eight files and 50 MB combined, with at most 25 MB per image.
+
+To pause a Bot, open its menu and choose **Pause**. This stops work in its active chat
+and turns off its running schedules. You can still message the Bot. **Resume** turns
+back on only the routines that Pause turned off. If an update failed, check which
+routines are still on before trying again.
 
 ## Making and changing Bots
 
@@ -676,9 +717,19 @@ Rooms can't be exported.
 
 ### One chat with each Bot
 
-Each Bot has one chat, and it carries on: there's no way to start it over in Usual Bot. The Bot's
-memory, skills and routines keep what it learns between conversations. If the Bot's chat is archived
-in Hermes's own app, Usual Bot doesn't follow it; you'll need to sort that out in Hermes.
+Each Bot has one active chat. For a separate conversation that leaves it open,
+use **Sessions** on the Mac.
+
+To start the Bot’s own chat over on the Mac, open the chat, then choose
+**Workspace → Earlier Chats**, select that Bot and choose **New Chat**.
+Confirm only when you want Hermes to archive the current conversation. This
+keeps the Bot’s memory, skills, routines and draft. Its pinned messages stay
+out of the new chat. End calls, resolve requests and let the Bot finish first.
+If the connection drops during the change, wait for Usual Bot to check which
+conversation is active before sending anything else.
+
+The Mac lists previous chats it observed on this gateway. The list is local.
+Signing out clears the local index. Earlier conversations remain on Hermes.
 
 ### Finding your way through a long chat
 
@@ -748,6 +799,19 @@ from the sidebar. Right-click a row to pin, rename or archive it. Archived sessi
 can be restored from **Archived**. These changes stay on this Mac for this gateway.
 The last session reopens when the gateway lists it, unless you have started a new draft.
 Select the model in an open session's header to view context and thinking options.
+
+Use **Search Messages** below the sidebar results to look inside listed Sessions.
+Offline search covers loaded messages. When Hermes cannot search a spelling variant,
+the Mac can check up to twelve more conversations at a time. Load more to keep looking.
+
+Command-click a Session to open a tab. Closing it keeps the conversation. The Mac
+remembers up to twenty tabs per gateway. The New Session box keeps separate drafts
+and attachments while you switch Bots. Files are held in memory.
+
+**Tools and Profile** in the session title menu shows the chosen profile and its
+loaded tools when Hermes reports them. **Branch from Here** opens an excerpt in a
+new conversation for editing. **Duplicate Session** copies the stored history on
+gateways that support duplication. Neither action sends the words in your draft.
 
 In Sessions, **Worked for** appears above the answer when the app saw the
 whole turn and it lasted at least five seconds. Click to see the steps.
@@ -1616,8 +1680,7 @@ and Settings opens with your gateway at the top. Preferences stay on this device
   Accessibility settings, with chat text size on top of it. On the Mac, **Zoom** makes everything in
   the window bigger or smaller, from 80% to 150%: text, pictures, the sidebar, the message column
   and the side panels. **View › Zoom In** (⌘+), **Zoom Out** (⌘−) and **Actual Size** (⌘0) do the
-  same, and the quick message panel and sheets follow it. Switches, pop-up menus and the toolbar's
-  buttons, which the Mac draws itself, keep their size. **Show posts from X** turns the cards for
+  same, and the quick message panel and sheets follow it. macOS controls the window buttons and system menus. **Show posts from X** turns the cards for
   posts on X in replies on or off. **Hidden Bots** lists the Bots
   you've hidden, with **Show** to put each back in the sidebar. On Mac, choose Return or ⌘Return to send messages, and whether to launch at login.
   **Labs** holds features being tried out, each off until you turn it on, with a line saying what
@@ -1914,6 +1977,8 @@ On the Mac these are also in the menu bar (File, View, Go and Window), and **Hel
 | ⌃Tab / ⌃⇧Tab | Mac | Next / previous chat, in sidebar order, skipping folded sections |
 | ⌘1 to ⌘9 | Mac | Open one of the first nine chats, in sidebar order, skipping folded sections. Hold ⌘ to see the numbers |
 | ⌃⌘S | Mac | Collapse or expand the sidebar |
+| ⇧⌘A | Mac | Open Workspace |
+| ⌃⌘P | Mac composer | Insert a saved prompt |
 | ⇧⌘R | Mac | Open the Routines window: every Bot's routines and when they run |
 | ⌘, | Mac | Open Settings |
 | ⌘I | Chat or room | Show the profile or room details |

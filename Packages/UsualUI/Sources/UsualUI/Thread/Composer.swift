@@ -33,6 +33,10 @@ struct Composer: View {
         var sessionBot: SessionBotButton? = nil
     #endif
     @Environment(\.drafts) private var drafts
+    #if os(macOS)
+        /// The app's model, for the saved prompts of the gateway in use.
+        @Environment(\.screens) private var app
+    #endif
     @Environment(\.linkStatus) private var linkStatus
     @AppStorage(PlanLimitNotice.dismissedKey) private var dismissedPlanLimits = ""
     @AppStorage(AppPreferences.advancedViewKey) private var advanced = false
@@ -86,6 +90,10 @@ struct Composer: View {
         .onChange(of: chatID) { showsAllBars = false }
         // The box stays as you switch chats, so each chat's models are asked for when it opens.
         .task(id: "\(chatID) \(thread.isAttached)") { await thread.loadModelsAndUsage() }
+        #if os(macOS)
+            // Paused or resumed on another device.
+            .task(id: "\(chatID) \(linkStatus.isOnline)") { await app?.syncBotPauses() }
+        #endif
         // A reply uses up some of the subscription: read its limits again once it ends. Going to a
         // chat that isn't replying isn't one ending.
         .onChange(of: Running(chat: chatID, isRunning: thread.state.isRunning)) { old, new in
@@ -120,6 +128,9 @@ struct Composer: View {
         var bars: [ComposerBar] = []
         if computerAsk != nil { bars.append(.computerAsk) }
         if connectionNoted, linkStatus.applies, !linkStatus.isOnline { bars.append(.connection) }
+        #if os(macOS)
+            if BotPausing.shown(in: chatID, of: app) != nil { bars.append(.paused) }
+        #endif
         if let warning = thread.planLimitWarning, !PlanLimitNotice.isDismissed(warning, in: dismissedPlanLimits) {
             bars.append(.planLimit)
         }
@@ -159,6 +170,10 @@ struct Composer: View {
             if let computerAsk { computerAsk }
         case .connection:
             ConnectionNoticeBar(subject: String(localized: "\(agentName)'s chat"), asOf: thread.detachedAt)
+        case .paused:
+            #if os(macOS)
+                if let contact = BotPausing.shown(in: chatID, of: app) { BotPausedLine(contact: contact) }
+            #endif
         case .planLimit:
             if let warning = thread.planLimitWarning {
                 let switchable = thread.modelSwitchUnavailable == nil
@@ -197,9 +212,17 @@ struct Composer: View {
         }
     }
 
+    /// New Session's box is another one with each Bot: its words swap, and aren't a paste.
+    private var conversation: Contact.ID {
+        #if os(macOS)
+            if let sessionBot { return "\(chatID) \(sessionBot.model.newSessionProfile)" }
+        #endif
+        return chatID
+    }
+
     private var box: some View {
         let box = MessageBox(
-            conversation: chatID,
+            conversation: conversation,
             text: editing != nil ? $edit : draft,
             // Offline or reconnecting, a message waits in the chat and goes once it's back.
             placeholder: placeholder, isRunning: thread.state.isRunning, canSend: thread.canSend || thread.canHold,
@@ -227,6 +250,7 @@ struct Composer: View {
         #if os(macOS)
             var macBox = box
             macBox.sessionBot = sessionBot
+            macBox.savedPrompts = app?.savedPrompts
             if !thread.sideQuestions.isEmpty {
                 macBox.sideQuestions = SideQuestionsButton(thread: thread, chatID: chatID)
             }

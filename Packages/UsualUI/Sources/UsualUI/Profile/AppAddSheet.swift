@@ -7,20 +7,53 @@ import SwiftUI
 struct AppAddSheet: View {
     private enum Source: Hashable { case catalog, custom }
 
+    /// Where it opens, when the page behind it knows what you're adding.
+    enum Start: Identifiable {
+        case entry(MCPCatalogEntry)
+        case custom
+
+        var id: String {
+            switch self {
+            case .entry(let entry): "entry:\(entry.id)"
+            case .custom: "custom"
+            }
+        }
+    }
+
     let list: MCPServerList
     /// Connected accounts' names by slug, which name catalog entries better than their IDs.
-    var connectorNames: [String: String] = [:]
+    let connectorNames: [String: String]
     /// Called with a new app's name when it wants signing in next.
     let wantsSignIn: (MCPServer.ID) -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @State private var source = Source.catalog
+    @State private var source: Source
     @State private var search = ""
     @State private var entry: MCPCatalogEntry?
     @State private var values: [String: String] = [:]
     @State private var draft = MCPServerDraft()
     @State private var isAdding = false
     @State private var allowsUnencrypted = false
+
+    init(
+        list: MCPServerList, connectorNames: [String: String] = [:], start: Start? = nil,
+        wantsSignIn: @escaping (MCPServer.ID) -> Void
+    ) {
+        self.list = list
+        self.connectorNames = connectorNames
+        self.wantsSignIn = wantsSignIn
+        switch start {
+        case .entry(let picked):
+            _source = State(initialValue: .catalog)
+            _entry = State(initialValue: picked)
+        case .custom:
+            _source = State(initialValue: .custom)
+            _entry = State(initialValue: nil)
+        case nil:
+            _source = State(initialValue: .catalog)
+            _entry = State(initialValue: nil)
+        }
+    }
 
     var body: some View {
         SheetForm(
@@ -57,7 +90,7 @@ struct AppAddSheet: View {
             }
         }
         #if os(macOS)
-            .zoomedFrame(width: 440, height: 540)
+            .sheetFrame(width: 440, height: 540)
         #endif
         .task {
             list.clearMessages()

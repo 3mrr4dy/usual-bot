@@ -10,7 +10,9 @@ struct SlashCommands {
     @Binding var prefill: String?
 
     /// The skills and commands matching what's typed after `/`: names starting with it first.
-    func matching(_ query: String) -> [SlashCommand] {
+    func matching(_ query: String) -> [SlashCommand] { Self.matching(query, in: list) }
+
+    static func matching(_ query: String, in list: [SlashCommand]) -> [SlashCommand] {
         let query = query.lowercased()
         let named = list.filter { $0.name.dropFirst().lowercased().contains(query) || query.isEmpty }
         let starting = named.filter { $0.name.dropFirst().lowercased().hasPrefix(query) }
@@ -21,11 +23,13 @@ struct SlashCommands {
 /// Something the message box's menu offers: a skill or command after `/`, or a room member after `@`.
 enum Suggestion: Identifiable {
     case command(SlashCommand)
+    /// The app's own command, which opens Saved Prompts and is never sent.
+    case savedPrompts(SlashCommand)
     case mention(Mention)
 
     var id: String {
         switch self {
-        case .command(let command): command.name
+        case .command(let command), .savedPrompts(let command): command.name
         case .mention(let mention): "@" + mention.id
         }
     }
@@ -87,7 +91,7 @@ struct SuggestionMenu: View {
 
     @ViewBuilder private func row(_ item: Suggestion) -> some View {
         switch item {
-        case .command(let command):
+        case .command(let command), .savedPrompts(let command):
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 // Skills and commands share the menu; the icon tells them apart.
                 Image(systemName: command.kind == .skill ? "sparkles" : "command")

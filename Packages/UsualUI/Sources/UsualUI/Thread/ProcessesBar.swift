@@ -190,7 +190,7 @@ struct PulsingDot: View {
     var body: some View {
         Circle()
             .fill(Theme.online)
-            .frame(width: 8, height: 8)
+            .zoomedFrame(width: 8, height: 8)
             .background(WorkingPulse(color: Theme.online))
             .accessibilityHidden(true)
     }

@@ -12,7 +12,6 @@
         let thread: ChatThread
         let select: (Contact.ID) -> Void
 
-        @State private var attachments: [Attachment] = []
         @State private var attachmentNotice: AttachmentNotice?
         @State private var isDropTarget = false
         /// Nothing sent here can be edited: New Session holds no messages.
@@ -22,6 +21,22 @@
         @Environment(\.drafts) private var drafts
 
         private var isStarting: Bool { thread.phase != .ready }
+
+        /// The files for the Bot chosen now. Tied to that Bot and gateway, so a file still being read
+        /// when you change either never lands with another.
+        private var files: Binding<[Attachment]> {
+            let model = model
+            let profile = model.newSessionProfile
+            let gateway = model.activeGateway?.id
+            return Binding(
+                get: { model.newSessionFiles(for: profile) },
+                set: { if model.activeGateway?.id == gateway { model.setNewSessionFiles($0, for: profile) } })
+        }
+
+        /// Changes whenever the words in the box may be another Bot's.
+        private var draftOwner: [String] {
+            [model.activeGateway?.id ?? "", model.newSessionProfile, "\(isStarting) \(model.contacts.isEmpty)"]
+        }
 
         var body: some View {
             GeometryReader { pane in
@@ -43,7 +58,7 @@
                         recents
                     }
                     .zoomedFrame(maxWidth: 600)
-                    .padding(.horizontal, ThreadPane.composerMargin)
+                    .zoomedPadding(.horizontal, ThreadPane.composerMargin)
                     // Held from the top, so the box stays put as a draft grows.
                     .padding(.top, min(max(pane.size.height * 0.22, 72), 208))
                     .padding(.bottom, 40)
@@ -61,7 +76,11 @@
                         .allowsHitTesting(false)
                 }
             }
-            .onChange(of: attachments.isEmpty) { _, empty in
+            // Also when the Bot changes by itself, as when it's removed: its words wait for it.
+            .onChange(of: draftOwner, initial: true) {
+                model.settleNewSessionDraft()
+            }
+            .onChange(of: files.wrappedValue.isEmpty) { _, empty in
                 if !empty { model.sessions.keepNewSessionOpen() }
             }
             .onAppear { openChat.value = contact.id }
@@ -73,7 +92,7 @@
         private var composer: some View {
             Composer(
                 thread: thread, chatID: contact.id, agentName: contact.name,
-                attachments: $attachments, attachmentNotice: $attachmentNotice, quotes: quotes, editing: $editing,
+                attachments: files, attachmentNotice: $attachmentNotice, quotes: quotes, editing: $editing,
                 sessionBot: SessionBotButton(model: model, isStarting: isStarting)
             )
             .environment(\.chatContact, contact)
@@ -174,6 +193,7 @@
             let dropped = DroppedItems.capture(providers)
             let chat = contact.id
             let openChat = openChat
+            let files = files
             Task {
                 var intake = await DroppedItems.deliver(
                     await dropped.load(), droppedOn: chat, open: openChat.value, keepIn: dropped.folder)
@@ -184,7 +204,7 @@
                     if let notice = intake.notice { DropNotices.shared.waiting = notice }
                     return
                 }
-                attachments.append(contentsOf: intake.attachments)
+                files.wrappedValue.append(contentsOf: intake.attachments)
                 attachmentNotice = intake.notice
                 if let notice = intake.notice { AccessibilityNotification.Announcement(notice.text).post() }
             }
@@ -197,6 +217,8 @@
     struct SessionBotButton: View {
         let model: AppModel
         let isStarting: Bool
+        /// Why another Bot can't be chosen for a moment.
+        private(set) var hold: String?
         @State private var isHovered = false
         @Environment(\.composerButtonSize) private var height
         @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -229,10 +251,31 @@
             }
         }
 
+        init(model: AppModel, isStarting: Bool) {
+            self.model = model
+            self.isStarting = isStarting
+        }
+
+        /// Held while the box is busy with something that changing the Bot would cut short.
+        func held(isSending: Bool, isPreparing: Bool) -> Self {
+            var button = self
+            if isSending {
+                button.hold = String(localized: "Your message is being sent to this Bot")
+            } else if isPreparing {
+                button.hold = String(localized: "You can change the Bot once the video is ready")
+            }
+            return button
+        }
+
         private func entries(_ bots: [Contact], chosen: String) -> [DesktopMenuEntry] {
-            bots.map { bot in
+            (hold.map { [.note($0)] } ?? []) + bots.map { bot in
                 let isChosen = Self.profile(bot) == chosen
-                return .action(bot.name, isChecked: isChosen) {
+                // Each Bot keeps its own unsent words and files.
+                let waits = !isChosen && model.hasNewSessionDraft(with: bot)
+                return .action(
+                    bot.name, detail: waits ? String(localized: "Draft") : nil, isChecked: isChosen,
+                    isDisabled: hold != nil && !isChosen
+                ) {
                     if !isChosen { model.chooseSessionBot(bot) }
                 }
             }

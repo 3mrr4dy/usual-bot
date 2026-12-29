@@ -36,7 +36,7 @@ struct NewRoomSheet: View {
             form
         }
         #if os(macOS)
-            .frame(width: 420, height: modes.isEmpty ? 560 : 640)
+            .sheetFrame(width: 420, height: modes.isEmpty ? 560 : 640)
         #endif
         .task { modes = await routings() }
     }
@@ -96,10 +96,12 @@ struct NewRoomSheet: View {
                     .scaledFont(size: 17)
                     .foregroundStyle(isPicked ? Theme.ink : Theme.secondaryInk)
             }
-            .zoomedFrame(minHeight: 36)
+            #if os(iOS)
+                .frame(minHeight: 36)
+            #endif
             .contentShape(Rectangle())
         }
-        .buttonStyle(.clickable)
+        .formRowOpens()
         .disabled(!isPicked && picked.count >= Self.seats.upperBound)
         .accessibilityAddTraits(isPicked ? .isSelected : [])
     }

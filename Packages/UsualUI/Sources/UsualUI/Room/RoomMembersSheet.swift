@@ -58,7 +58,7 @@ struct RoomMembersSheet: View {
             .disabled(isSaving)
         }
         #if os(macOS)
-            .frame(width: 420, height: 560)
+            .sheetFrame(width: 420, height: 560)
         #endif
         .onAppear { picked = current }
     }
@@ -91,10 +91,12 @@ struct RoomMembersSheet: View {
                     .scaledFont(size: 17)
                     .foregroundStyle(isPicked ? Theme.ink : Theme.secondaryInk)
             }
-            .zoomedFrame(minHeight: 36)
+            #if os(iOS)
+                .frame(minHeight: 36)
+            #endif
             .contentShape(Rectangle())
         }
-        .buttonStyle(.clickable)
+        .formRowOpens()
         .disabled(isPicked ? isLead : picked.count + others >= NewRoomSheet.seats.upperBound)
         .accessibilityAddTraits(isPicked ? .isSelected : [])
     }

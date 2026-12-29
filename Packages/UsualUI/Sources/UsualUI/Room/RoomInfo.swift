@@ -120,7 +120,7 @@ struct RoomPanel: View {
         VStack(spacing: 6) {
             RoomAvatar(members: members, size: 72)
             Text(room.name)
-                .scaledFont(size: 20, weight: .semibold)
+                .clientFont(size: 19, phone: 20, weight: .semibold)
                 .foregroundStyle(Theme.ink)
                 .multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
@@ -228,15 +228,13 @@ struct RoomPanel: View {
             } label: {
                 HStack(spacing: 6) {
                     memberLabel(member)
-                    Image(systemName: "chevron.right")
-                        .imageScale(.small)
-                        .foregroundStyle(Theme.secondaryInk)
+                    RowChevron()
                 }
                 .contentShape(Rectangle())
             }
             #if os(macOS)
-                // A whole row with the pointing hand, as the profile's rows are.
-                .buttonStyle(.clickable)
+                // A whole row, as the profile's rows are.
+                .formRowOpens()
             #endif
             .accessibilityHint(Text("Opens \(member.name)'s chat"))
         } else {
@@ -300,7 +298,7 @@ struct RoomPanel: View {
 }
 
 /// One of the room's actions as a whole row. On the Mac a plain button draws its label in one
-/// colour whatever its role (Delete came out white), so Delete takes the system's red itself;
+/// colour whatever its role (Delete came out white), so Delete takes its red itself;
 /// iPhone's form colours it by its role.
 private struct RoomActionRow: View {
     let title: LocalizedStringKey
@@ -308,16 +306,11 @@ private struct RoomActionRow: View {
     let perform: () -> Void
 
     #if os(macOS)
-        @Environment(\.isEnabled) private var isEnabled
-
         var body: some View {
             Button(role: role, action: perform) {
-                Text(title)
-                    .foregroundStyle(isEnabled ? (role == .destructive ? Color.red : Theme.ink) : Theme.secondaryInk)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
+                Text(title).foregroundStyle(role == .destructive ? Theme.danger : Theme.ink)
             }
-            .buttonStyle(.clickable)
+            .formRowOpens()
         }
     #else
         var body: some View {

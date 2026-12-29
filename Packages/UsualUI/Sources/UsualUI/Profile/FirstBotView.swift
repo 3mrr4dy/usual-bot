@@ -63,7 +63,7 @@ public struct FirstBotView: View {
                 .padding(.horizontal, 18)
                 .padding(.vertical, 16)
         }
-        .frame(maxWidth: 460)
+        .zoomedFrame(maxWidth: 460)
         .frame(maxWidth: .infinity)
         .background(Theme.window)
         .botPicturePicker(isPresented: $choosingPicture, picked: use)

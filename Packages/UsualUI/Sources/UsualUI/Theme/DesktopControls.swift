@@ -128,6 +128,7 @@
         let shape: Outline
         let isOn: Bool
         let isHovered: Bool
+        var fill = Theme.selection
         let wash: Color
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -136,7 +137,7 @@
                 .background {
                     ZStack {
                         if isOn {
-                            shape.fill(Theme.selection)
+                            shape.fill(fill)
                         } else if isHovered {
                             // A window behind others still tracks the pointer passing over it.
                             WhileActive { shape.fill(wash) }
@@ -151,11 +152,11 @@
     extension View {
         /// A session's row, whose own view knows whether the pointer is on it. All of it takes the
         /// click.
-        func desktopRow(isOn: Bool, isHovered: Bool) -> some View {
+        func desktopRow(isOn: Bool, isHovered: Bool, fill: Color = Theme.selection) -> some View {
             modifier(
                 DesktopFill(
                     shape: RoundedRectangle(cornerRadius: DesktopControls.rowRadius), isOn: isOn,
-                    isHovered: isHovered, wash: Theme.ink.opacity(0.04)))
+                    isHovered: isHovered, fill: fill, wash: Theme.ink.opacity(0.04)))
         }
     }
 

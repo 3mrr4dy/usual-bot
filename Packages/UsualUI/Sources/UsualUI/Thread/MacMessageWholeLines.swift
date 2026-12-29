@@ -31,6 +31,7 @@
         final class AnchorView: NSView {
             private var responder: NSKeyValueObservation?
             private weak var clip: NSClipView?
+            private weak var editor: NSTextView?
 
             override func viewDidMoveToWindow() {
                 super.viewDidMoveToWindow()
@@ -65,6 +66,7 @@
                 if let layout = editor.textLayoutManager, !layout.resolvesNaturalAlignmentWithBaseWritingDirection {
                     layout.resolvesNaturalAlignmentWithBaseWritingDirection = true
                 }
+                follow(editor)
                 if editor.hasMarkedText() { return }
                 // After the marked-text guard, the editor's own layout is safe to read. Count
                 // lines there too: the editor's bounds can still be the clip's height.
@@ -86,6 +88,28 @@
                     frame.size.height += delta
                     clip.frame = frame
                 }
+            }
+
+            /// An open editor's words keep the width it opened with while the field is resized under
+            /// it: as the model's name left the row, Arabic stayed at the old right edge and a long
+            /// draft wrapped at the old width.
+            private func follow(_ editor: NSTextView) {
+                if editor !== self.editor {
+                    if let old = self.editor {
+                        NotificationCenter.default.removeObserver(
+                            self, name: NSView.frameDidChangeNotification, object: old)
+                    }
+                    self.editor = editor
+                    editor.postsFrameChangedNotifications = true
+                    NotificationCenter.default.addObserver(
+                        self, selector: #selector(clipChanged), name: NSView.frameDidChangeNotification,
+                        object: editor)
+                }
+                guard let container = editor.textContainer, !container.widthTracksTextView,
+                    abs(container.size.width - editor.frame.width) > 0.5, editor.frame.width > 0
+                else { return }
+                container.size.width = editor.frame.width
+                editor.needsDisplay = true
             }
 
             @objc private func clipChanged(_ notification: Notification) { fit() }

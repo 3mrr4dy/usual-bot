@@ -116,7 +116,7 @@ public struct BringOverFlow: View {
         }
         .environment(\.bringOverClose, close)
         #if os(macOS)
-            .zoomedFrame(width: 480, height: 600)
+            .sheetFrame(width: 480, height: 600)
         #endif
     }
 

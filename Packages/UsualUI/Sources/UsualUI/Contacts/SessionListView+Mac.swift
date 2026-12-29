@@ -12,8 +12,17 @@
         @Binding var selection: Contact.ID?
         /// Opens a session in a tab of its own (`SessionTabs`).
         let openTab: (Contact.ID) -> Void
+        /// Scrolls the open session to a message a search found (`RootView`); without it, a result
+        /// only opens its session.
+        var showMessage: ((MessageHit) -> Void)?
 
         @State private var search = ""
+        @State private var messages = SessionMessageSearch()
+        /// The result whose session is loading, and why the last one couldn't show.
+        @State private var finding: Contact.ID?
+        @State private var findProblem: String?
+        @State private var findTask: Task<Void, Never>?
+        @State private var sheet: SessionSheet?
         @State private var renaming: Contact.ID?
         @State private var draftIsHovered = false
         /// Whether the archive is unfolded; `nil` until you say, when it follows the open session.
@@ -63,11 +72,29 @@
             .onChange(of: selection) { _, selected in
                 renaming = nil
                 if selected == SessionRef.newID { search = "" }
+                if selected != finding { stopFinding() }
             }
+            // Once asked for, the messages follow what you type.
+            .onChange(of: query) { _, words in
+                stopFinding()
+                findProblem = nil
+                if words.isEmpty {
+                    messages.reset()
+                } else if messages.isOn {
+                    messages.start(words, in: model, pause: .milliseconds(450))
+                }
+            }
+            .onDisappear {
+                stopFinding()
+                messages.reset()
+            }
+            .sessionSheets($sheet, model: model, open: openTab)
             // Again once the gateway is back, or its Bots change. Not the view's own task: going to
             // Bots would cancel the read halfway.
             .onChange(of: readable, initial: true) { _, bots in
                 if !bots.isEmpty { Task { await list.refresh() } }
+                // An answer is good only for the link it came on.
+                if messages.isOn, !query.isEmpty { messages.start(query, in: model, pause: .milliseconds(450)) }
             }
             // The rows say how long ago.
             .task {
@@ -151,7 +178,7 @@
                 heading("Open Now")
                 row(open)
             }
-            if !query.isEmpty, shown.count == 0 { noMatches }
+            if !query.isEmpty, shown.count == 0, !messages.isOn { noMatches }
             if !shown.pinned.isEmpty {
                 heading("Pinned")
                 ForEach(shown.pinned) { row($0) }
@@ -164,7 +191,39 @@
                 archiveHeading(count: shown.archived.count, isOpen: archiveIsOpen)
                 if archiveIsOpen { ForEach(shown.archived) { row($0) } }
             }
+            if !query.isEmpty {
+                SessionMessageResults(
+                    model: model, search: messages, query: query, hasNames: shown.count > 0, open: show,
+                    openTab: openTab, finding: finding, problem: findProblem)
+            }
             notes(isEmpty: list.rows.isEmpty)
+        }
+
+        /// Opens a result's session, then goes to the message once it has loaded.
+        private func show(_ hit: MessageHit) {
+            stopFinding()
+            findProblem = nil
+            finding = hit.contactID
+            if selection != hit.contactID { selection = hit.contactID }
+            findTask = Task {
+                let place = await model.locateInSession(hit)
+                guard !Task.isCancelled else { return }
+                finding = nil
+                findTask = nil
+                switch place {
+                case .success(let found): showMessage?(found)
+                case .failure(let problem):
+                    let words = AppModel.describe(problem)
+                    findProblem = words
+                    AccessibilityNotification.Announcement(words).post()
+                }
+            }
+        }
+
+        private func stopFinding() {
+            findTask?.cancel()
+            findTask = nil
+            finding = nil
         }
 
         private func heading(_ title: LocalizedStringKey) -> some View {
@@ -217,7 +276,9 @@
                     unread: isSelected ? 0 : contact?.unreadCount ?? 0,
                     hasDraft: !isSelected && !model.drafts[row.id].isEmpty, now: now,
                     open: { open(row.id) }, openTab: { openTab(row.id) },
-                    rename: { renaming = row.id }, marks: model.sessionMarks)
+                    rename: { renaming = row.id },
+                    duplicate: { SessionSheet.copyEntry(for: row, in: model) { sheet = .duplicate(row) } },
+                    marks: model.sessionMarks)
             }
         }
 
@@ -295,8 +356,8 @@
                 label()
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
-                    .background(isSelected ? Theme.selection : .clear, in: shape)
-                    .hoverHighlight(in: shape)
+                    .background(isSelected ? Theme.sidebarSelection : .clear, in: shape)
+                    .hoverHighlight(in: shape, isSidebar: true)
                     .contentShape(shape)
             }
             .buttonStyle(OpensOnPress(open: open))
@@ -381,6 +442,8 @@
         let open: () -> Void
         let openTab: () -> Void
         let rename: () -> Void
+        /// Duplicate, as it stands now; `nil` when there's nothing to copy.
+        let duplicate: () -> DesktopMenuEntry?
         let marks: SessionMarks
 
         @State private var isHovering = false
@@ -434,9 +497,11 @@
         private func actions() -> [DesktopMenuEntry] {
             var entries: [DesktopMenuEntry] = [
                 .action(
-                    String(localized: "Open in New Tab"), systemImage: "plus.rectangle.on.rectangle", action: { openTab() }),
-                .action(String(localized: "Rename"), systemImage: "pencil", action: { rename() })
+                    String(localized: "Open in New Tab"), systemImage: "plus.rectangle.on.rectangle",
+                    action: { openTab() }),
+                .action(String(localized: "Rename"), systemImage: "pencil", action: { rename() }),
             ]
+            if let copy = duplicate() { entries.append(copy) }
             if !row.isArchived {
                 entries.append(
                     .action(
@@ -498,7 +563,7 @@
             frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 12)
                 .zoomedFrame(minHeight: DesktopControls.row)
-                .desktopRow(isOn: isSelected, isHovered: isHovering)
+                .desktopRow(isOn: isSelected, isHovered: isHovering, fill: Theme.sidebarSelection)
         }
     }
 

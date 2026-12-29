@@ -7,7 +7,11 @@
         @Environment(\.accessibilityReduceMotion) private var reduce
         @Environment(\.motionPaused) private var paused
         @Environment(\.colorSchemeContrast) private var contrast
+        @Environment(\.windowZoom) private var zoom
         private var diameter: CGFloat {
+            Theme.zoomed(ownDiameter, for: zoom)
+        }
+        private var ownDiameter: CGFloat {
             switch controlSize {
             case .mini: 12
             case .small: 14
@@ -24,7 +28,7 @@
                         configuration.label
                         Capsule()
                             .fill(Theme.ink.opacity(contrast == .increased ? 0.26 : 0.1))
-                            .frame(height: controlSize == .small ? 4 : 6)
+                            .zoomedFrame(height: controlSize == .small ? 4 : 6)
                             .overlay {
                                 GeometryReader { bounds in
                                     Capsule().fill(Theme.ink).frame(width: bounds.size.width * fraction)
@@ -58,7 +62,7 @@
         }
 
         private func arc(angle: Double) -> some View {
-            let width: CGFloat = contrast == .increased ? 2.5 : 1.75
+            let width = (contrast == .increased ? 2.5 : 1.75) * Zoom.factor(zoom)
             return Circle()
                 .stroke(Theme.ink.opacity(0.13), lineWidth: width)
                 .overlay {
@@ -99,10 +103,10 @@
             VStack(alignment: .leading, spacing: 14) {
                 ForEach(0..<rows, id: \.self) { row in
                     HStack(spacing: 10) {
-                        if icon { Circle().frame(width: 30, height: 30) }
+                        if icon { Circle().zoomedFrame(width: 30, height: 30) }
                         VStack(alignment: .leading, spacing: 7) {
-                            Capsule().frame(height: 9).fractionalWidth(row % 2 == 0 ? 0.43 : 0.6)
-                            Capsule().frame(height: 8).fractionalWidth(row % 2 == 0 ? 0.82 : 0.72)
+                            Capsule().zoomedFrame(height: 9).fractionalWidth(row % 2 == 0 ? 0.43 : 0.6)
+                            Capsule().zoomedFrame(height: 8).fractionalWidth(row % 2 == 0 ? 0.82 : 0.72)
                         }
                     }
                 }
@@ -140,7 +144,7 @@
             }
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: 360)
+            .zoomedFrame(maxWidth: 360)
             .padding(20)
             .accessibilityElement(children: .contain)
         }
@@ -152,10 +156,11 @@
         var symbol: String = "exclamationmark.circle"
         var isProblem = true
         var dismiss: (() -> Void)?
+        @Zoomed private var radius: CGFloat = DesktopTokens.radius
         @Environment(\.accessibilityReduceMotion) private var reduce
         var body: some View {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Image(systemName: symbol).foregroundStyle(isProblem ? Theme.danger : Theme.secondaryInk)
+                Image(systemName: symbol).scaledFont(size: 14).foregroundStyle(isProblem ? Theme.danger : Theme.secondaryInk)
                     .accessibilityHidden(true)
                 text.desktopType(.body).naturalTextDirection().textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -168,7 +173,7 @@
                 }
             }
             .padding(.horizontal, 14).padding(.vertical, dismiss == nil ? 12 : 6)
-            .desktopLayer(.inset, in: RoundedRectangle(cornerRadius: DesktopTokens.radius))
+            .desktopLayer(.inset, in: RoundedRectangle(cornerRadius: radius))
             .accessibilityElement(children: .contain)
             .transition(DesktopMotion.transition(reduced: reduce))
         }

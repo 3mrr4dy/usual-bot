@@ -31,6 +31,8 @@ struct ProfileRows<Destination: View>: View {
     @AppStorage(AppPreferences.advancedViewKey) private var advanced = false
     /// The Simple view's Advanced row, opened.
     @State private var showsAdvanced = false
+    @Environment(\.layoutDirection) private var direction
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Pages the Simple view keeps under Advanced. They stay reachable there, so an Always allow
     /// can still be found and taken back.
@@ -54,7 +56,7 @@ struct ProfileRows<Destination: View>: View {
 
     private var advancedRow: some View {
         Button {
-            withAnimation(.smooth(duration: 0.2)) { showsAdvanced.toggle() }
+            withAnimation(reduceMotion ? nil : .smooth(duration: 0.2)) { showsAdvanced.toggle() }
         } label: {
             HStack(spacing: 6) {
                 LabeledContent {
@@ -68,19 +70,18 @@ struct ProfileRows<Destination: View>: View {
                         Label {
                             Text("Advanced")
                         } icon: {
-                            Image(systemName: "gearshape").zoomedFrame(width: 20)
+                            Image(systemName: "gearshape").scaledFont(size: 15).zoomedFrame(width: 20)
                         }
                     #endif
                 }
-                Image(systemName: "chevron.right")
-                    .imageScale(.small)
-                    .foregroundStyle(Theme.secondaryInk)
-                    .rotationEffect(.degrees(showsAdvanced ? 90 : 0))
+                RowChevron()
+                    // Down: the other way round where the arrow points left.
+                    .rotationEffect(.degrees(showsAdvanced ? (direction == .rightToLeft ? -90 : 90) : 0))
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.clickable)
         .foregroundStyle(Theme.ink)
+        .formRowOpens()
         .accessibilityValue(Text(showsAdvanced ? "Shown" : "Skills, Allowed and Machine"))
         .accessibilityHint(Text(showsAdvanced ? "Hides Skills, Allowed and Machine" : "Shows them"))
     }
@@ -99,14 +100,12 @@ struct ProfileRows<Destination: View>: View {
             } label: {
                 HStack(spacing: 6) {
                     label(tab)
-                    Image(systemName: "chevron.right")
-                        .imageScale(.small)
-                        .foregroundStyle(Theme.secondaryInk)
+                    RowChevron()
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.clickable)
             .foregroundStyle(Theme.ink)
+            .formRowOpens()
             .accessibilityHint(Text("Opens \(Text(tab.title))"))
         #endif
     }
@@ -129,7 +128,7 @@ struct ProfileRows<Destination: View>: View {
                 Label {
                     Text(tab.title)
                 } icon: {
-                    Image(systemName: icon(tab)).zoomedFrame(width: 20)
+                    Image(systemName: icon(tab)).scaledFont(size: 15).zoomedFrame(width: 20)
                 }
             #endif
         }
@@ -234,6 +233,7 @@ struct NextRoutines: View {
                         }
                         .labelsHidden()
                     }
+                    .formRowHover()
                 }
             } header: {
                 ProfileSectionHeader("Next Up")
@@ -246,7 +246,7 @@ struct NextRoutines: View {
             Text(routine.title(in: routines.profile)).foregroundStyle(Theme.ink).lineLimit(2)
             if let next = routine.nextRun {
                 Text(next.formatted(.relative(presentation: .named, unitsStyle: .wide)).capitalizedFirst)
-                    .zoomedFont(.subheadline)
+                    .clientFont(.subheadline)
                     .foregroundStyle(Theme.secondaryInk)
             }
         }
@@ -258,7 +258,7 @@ struct NextRoutines: View {
         #else
             // Plain, so a click on the switch doesn't open the page too.
             Button(action: open) { label }
-                .buttonStyle(.clickable)
+                .formRowPart()
                 .accessibilityHint(Text("Opens Routines"))
         #endif
     }

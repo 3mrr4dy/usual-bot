@@ -54,6 +54,13 @@ public enum Theme {
         /// Between your message and the reply, and a reply and your next message. The stack
         /// already leaves 12 pt between rows, so a turn adds this much more.
         static let turnSpacing: CGFloat = 12
+        /// What a message's row adds over it to the stack's `rowSpacing`, which doesn't zoom: here
+        /// the row's own zoom counts (`StagedZoom`). Bubbles, as on the web: 4 pt between those of
+        /// one sender, 16 between senders. A session's plain words need more: 12 and 24.
+        static func rowRoom(joins: Bool, bubbles: Bool, for zoom: DynamicTypeSize) -> CGFloat {
+            let gap = bubbles ? (joins ? 4 : 16) : rowSpacing + (joins ? 0 : turnSpacing)
+            return zoomed(gap, for: zoom) - rowSpacing
+        }
         /// The hover bar under a reply (`MessageRow`).
         static let replyBarHeight: CGFloat = 20
         /// From a reply's words to its hover bar, so the bar's icons start 12 pt under the last
@@ -90,9 +97,12 @@ public enum Theme {
     #if os(iOS)
         static let agentSideRoom: CGFloat = 44
         static let bubblePadding: CGFloat = 14
+        static let bubblePaddingAbove: CGFloat = 9
     #else
         static let agentSideRoom: CGFloat = 0
-        static let bubblePadding: CGFloat = 12
+        // As in a Bot's (`BotBubble.padding`).
+        static let bubblePadding: CGFloat = 14
+        static let bubblePaddingAbove: CGFloat = 10
     #endif
     /// A conversation's column, and the message box under it. 768 pt on the Mac (December 2026,
     /// the developer's call): at 960 your bubbles and the box sat far out from the Bot's replies,
@@ -110,7 +120,7 @@ public enum Theme {
     /// The buttons at the top of a Mac profile, under the pointer.
     static let barHover = Color(light: 0xE4E4E4, dark: 0x3A3A3A)
     /// The Mac message box's edge, a step stronger than `border` so the solid box reads on the pane.
-    static let boxEdge = Color(light: 0xD9D9D9, dark: 0x3A3A3A)
+    static let boxEdge = Color(light: 0xE0DAD0, dark: 0x393939)
     /// A card on the message box's glass, such as a quote waiting to send, and its edge. The box's
     /// colour moves with what's behind it and whether its window is the one you're at (#101010 to
     /// #393939 in dark mode), so these are see-through: a solid grey was lighter than the box on one
@@ -172,6 +182,15 @@ public enum Theme {
     #endif
     static let codeChip = ink.opacity(0.05)
     /// The selected contact row in the sidebar.
+    #if os(macOS)
+        /// The open chat in the sidebar, quieter in dark than `selection`: the sidebar is a shade
+        /// under the chat (`sidebar.css`).
+        static let sidebarSelection = Color(light: 0xEBE7E0, dark: 0x202020)
+        /// A chat's row and tile in the sidebar.
+        static func sidebarRowShape(for zoom: DynamicTypeSize) -> RoundedRectangle {
+            RoundedRectangle(cornerRadius: zoomed(13, for: zoom), style: .continuous)
+        }
+    #endif
     #if os(macOS)
         public static let selection = DesktopTokens.selection
     #else
@@ -426,7 +445,7 @@ extension View {
     /// In a conversation's column (`Theme.columnWidth` at the zoom), `margin` from the sides: its
     /// messages, and the message box and cards under them, so their edges line up.
     func inConversationColumn(margin: CGFloat) -> some View {
-        zoomedFrame(maxWidth: Theme.columnWidth).padding(.horizontal, margin)
+        zoomedFrame(maxWidth: Theme.columnWidth).zoomedPadding(.horizontal, margin)
     }
 
     /// Liquid Glass behind a view that holds a text field, instead of `glassEffect` around it. On the

@@ -13,18 +13,34 @@ public final class SessionMarks {
     }
 
     private var stored = Stored()
+    /// The sessions open as tabs on the Mac, in order: only their IDs.
+    @ObservationIgnored private var tabs: [Contact.ID] = []
+    /// The Bot that New Session's unsent words were written for, by profile. Kept for each gateway,
+    /// unlike the Bot you last chose: another gateway, or a Bot that's gone, can change that.
+    @ObservationIgnored var draftBot: String? {
+        didSet {
+            guard let storageKey, draftBot != oldValue else { return }
+            defaults.set(draftBot, forKey: storageKey + "-draftBot")
+        }
+    }
+    /// The chats each Bot was started over from, kept and forgotten with the rest.
+    @ObservationIgnored let history: BotHistory
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var storageKey: String?
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
+        history = BotHistory(defaults: defaults)
     }
 
     func isPinned(_ id: Contact.ID) -> Bool { stored.pinned.contains(id) }
     func isArchived(_ id: Contact.ID) -> Bool { stored.archived.contains(id) }
+    public var archivedIDs: Set<Contact.ID> { stored.archived }
     func name(_ id: Contact.ID) -> String? { stored.names[id] }
     /// Listed under this ID here, so it stays under it (`SessionList.rows(in:of:known:)`).
-    func isMarked(_ id: Contact.ID) -> Bool { isPinned(id) || isArchived(id) || name(id) != nil }
+    func isMarked(_ id: Contact.ID) -> Bool {
+        isPinned(id) || isArchived(id) || name(id) != nil || tabs.contains(id)
+    }
 
     public func setPinned(_ pinned: Bool, _ id: Contact.ID) {
         change { if pinned { $0.pinned.formUnion([id]) } else { $0.pinned.subtract([id]) } }
@@ -52,6 +68,7 @@ public final class SessionMarks {
             $0.archived = Set($0.archived.map(moved))
             $0.names = Dictionary($0.names.map { (moved($0.key), $0.value) }, uniquingKeysWith: { $1 })
         }
+        history.renameProfile(from: old, to: new)
     }
 
     private func change(_ edit: (inout Stored) -> Void) {
@@ -73,20 +90,69 @@ public final class SessionMarks {
         set { if let storageKey { defaults.set(newValue, forKey: storageKey + "-open") } }
     }
 
+    /// The tabs open when you last used this gateway here. The demo keeps none.
+    public var openTabs: [Contact.ID] {
+        get { tabs }
+        set {
+            guard let storageKey, newValue != tabs else { return }
+            tabs = newValue
+            defaults.set(newValue.isEmpty ? nil : newValue, forKey: storageKey + "-tabs")
+        }
+    }
+
+    // MARK: - Copies under way
+
+    /// What a try at copying a session is known by. `messages`: how long its history was, as a
+    /// longer one is another copy.
+    private struct CopyTry: Codable {
+        let key: String
+        let messages: Int?
+    }
+
+    private var copyTries: [Contact.ID: CopyTry] {
+        get {
+            storageKey.flatMap { defaults.data(forKey: $0 + "-copies") }
+                .flatMap { try? JSONDecoder().decode([Contact.ID: CopyTry].self, from: $0) } ?? [:]
+        }
+        set {
+            guard let storageKey else { return }
+            defaults.set(newValue.isEmpty ? nil : try? JSONEncoder().encode(newValue), forKey: storageKey + "-copies")
+        }
+    }
+
+    /// The same key until Hermes gives a clear answer, over a relaunch too: a copy whose answer was
+    /// lost is then found again, not made twice.
+    func copyKey(for id: Contact.ID, messages: Int?) -> String {
+        if let last = copyTries[id], last.messages == messages { return last.key }
+        let key = "usual-bot-copy-" + UUID().uuidString.lowercased()
+        copyTries[id] = CopyTry(key: key, messages: messages)
+        return key
+    }
+
+    func forgetCopy(of id: Contact.ID) {
+        copyTries[id] = nil
+    }
+
     // MARK: - This device
 
     func load(for gateway: GatewayAddress) {
         let key = "sessionMarks-\(gateway.baseURL.absoluteString)"
+        // Not under this gateway's key before its own is read.
+        storageKey = nil
+        draftBot = defaults.string(forKey: key + "-draftBot")
         storageKey = key
+        history.load(under: key)
         stored = defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(Stored.self, from: $0) } ?? Stored()
+        tabs = (defaults.stringArray(forKey: key + "-tabs") ?? []).filter { SessionRef(id: $0) != nil }
     }
 
     /// Forgets everything on signing out.
     func clear() {
         if let storageKey {
             defaults.removeObject(forKey: storageKey)
-            defaults.removeObject(forKey: storageKey + "-open")
+            for kept in ["-open", "-tabs", "-copies", "-draftBot"] { defaults.removeObject(forKey: storageKey + kept) }
         }
+        history.clear()
         unload()
     }
 
@@ -94,6 +160,9 @@ public final class SessionMarks {
     func unload() {
         storageKey = nil
         stored = Stored()
+        tabs = []
+        draftBot = nil
+        history.unload()
     }
 }
 

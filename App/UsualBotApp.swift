@@ -444,6 +444,14 @@ struct UsualBotApp: App {
             .defaultSize(width: 1440, height: 880)
             .commandsRemoved()
 
+            Window("Workspace", id: DesktopWorkspace.id) {
+                WorkspaceWindow(model: model, grabber: quickPanel.screen.grabber) { quickPanel.showMainWindow() }
+                    .coveredWhileLocked(model.lock).diagnosticsName("workspace")
+            }
+            .defaultSize(width: 990, height: 710)
+            .windowResizability(.contentMinSize)
+            .commandsRemoved()
+
             // Every Bot's routines, from the sidebar's Routines button and Go › Routines.
             Window("Routines", id: RoutinesWindow.id) {
                 RoutinesWindow(model: model).coveredWhileLocked(model.lock).diagnosticsName("routines")

@@ -117,7 +117,7 @@ struct SplitReply: View {
                     }
                 }
                 .modifier(ReplyPartFrame(text: text, index: index))
-                .padding(.top, index == 0 ? 0 : Self.cardGap)
+                .zoomedPadding(.top, index == 0 ? 0 : Self.cardGap)
             }
             .environment(\.stretchesToReplyWidth, matchesBubbles)
         }
@@ -244,6 +244,10 @@ struct TableCard: View {
     @Zoomed private var bubble = Theme.bubbleWidth
     @Zoomed private var top = Self.topRoom
     @Zoomed private var bottom = Self.bottomRoom
+    @Zoomed private var bubblePadding = Theme.bubblePadding
+    @Zoomed private var glyphSize = Self.glyph
+    @Zoomed private var columnGap = TableLayout.gap
+    @Zoomed private var cellPadding: CGFloat = 6
     @Zoomed private var button: CGFloat = 28
 
     #if os(macOS)
@@ -265,7 +269,7 @@ struct TableCard: View {
         return TableShowing.Request(table: table, sort: sort, textSize: messageSize, level: level)
     }
 
-    private var inset: CGFloat { framed ? Theme.bubblePadding : 0 }
+    private var inset: CGFloat { framed ? bubblePadding : 0 }
 
     /// A Mac session: a 1 pt outline at the column's width, no fill. Everywhere else keeps the bubble fill.
     private var outlined: Bool {
@@ -282,7 +286,7 @@ struct TableCard: View {
         Group {
             if framed, matchesBubbles, !outlined {
                 // As wide as a reply's bubble can be.
-                UpToWidth(maximum: bubble) { card }.padding(.trailing, Theme.agentSideRoom)
+                UpToWidth(maximum: bubble) { card }.zoomedPadding(.trailing, Theme.agentSideRoom)
             } else if outlined {
                 card.frame(maxWidth: .infinity, alignment: .leading)
             } else {
@@ -304,14 +308,14 @@ struct TableCard: View {
         MarkdownTableView(
             table: shown, sort: sort, styled: styled,
             fit: tableFit,
-            inset: inset, onSort: { sort = TableSort.next(after: sort, column: $0) }
+            inset: inset, gap: columnGap, cellPadding: cellPadding, onSort: { sort = TableSort.next(after: sort, column: $0) }
         )
         .padding(.top, top)
         .padding(.bottom, framed ? bottom : 0)
         .overlay(alignment: .topTrailing) {
             buttons
                 // The glyph's right edge on the table's.
-                .padding(.trailing, max(0, inset - (button - Self.glyph) / 2))
+                .padding(.trailing, max(0, inset - (button - glyphSize) / 2))
         }
         .background {
             if outlined {

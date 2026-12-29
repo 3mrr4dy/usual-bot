@@ -80,12 +80,13 @@ private struct FormField: ViewModifier {
 
     #if os(macOS)
         @FocusState private var isFocused: Bool
+        @Zoomed private var radius: CGFloat = DesktopFormControls.fieldRadius
         @Environment(\.isEnabled) private var isEnabled
         @Environment(\.colorSchemeContrast) private var contrast
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
         func body(content: Content) -> some View {
-            let shape = RoundedRectangle(cornerRadius: DesktopFormControls.fieldRadius, style: .continuous)
+            let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
             content
                 .textFieldStyle(.plain)
                 .focused($isFocused)

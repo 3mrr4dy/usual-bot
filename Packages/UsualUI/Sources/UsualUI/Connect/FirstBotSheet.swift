@@ -31,7 +31,7 @@ struct FirstBotSheet: View {
         .background(Theme.window)
         .environment(\.botPictures, model.pictures)
         #if os(macOS)
-            .zoomedFrame(width: 480, height: 640)
+            .sheetFrame(width: 480, height: 640)
         #endif
     }
 

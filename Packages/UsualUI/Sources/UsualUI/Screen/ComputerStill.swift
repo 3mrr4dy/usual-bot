@@ -6,6 +6,7 @@ import SwiftUI
 struct ScreenStill: View {
     let screen: BotScreen
     var height: CGFloat = 160
+    @Zoomed private var radius: CGFloat = 12
 
     @Environment(\.motionPaused) private var outOfSight
     /// Counted among the screen's stills in sight (`BotScreen.stillShown`).
@@ -32,7 +33,7 @@ struct ScreenStill: View {
             }
         }
         .zoomedFrame(height: height)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
         // Nothing to keep fresh in a window nobody can see.
         .onAppear { count(!outOfSight) }
         .onDisappear { count(false) }

@@ -14,16 +14,89 @@ struct QueuedMessages: View {
     #if os(macOS)
         /// Past four, the Mac shows the next three until you ask for the rest.
         @State private var showsAll = false
+        /// The Mac's list, under its line in the card.
+        @State private var isOpen = false
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
     #endif
 
     var body: some View {
         // What you wrote offline shows in the chat instead (`OutboxBubbles`).
         let queued = thread.queuedOnGateway
+        #if os(macOS)
+            card(queued)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .statusSurface()
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(Text("Queued messages"))
+        #else
+            groups(queued)
+                .padding(.leading, 14)
+                .padding(.trailing, 6)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .statusSurface()
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(Text("Queued messages"))
+        #endif
+    }
+
+    #if os(macOS)
+        /// One line, as the card's others: a message alone has its buttons in it, and more fold
+        /// under the first, so a queue doesn't take the conversation's room.
+        @ViewBuilder private func card(_ queued: [QueuedMessage]) -> some View {
+            let isHeld = queued.contains { $0.isHeld || thread.isHeldByStop($0) }
+            let lead = isHeld ? String(localized: "Held") : String(localized: "Queued")
+            if queued.count == 1, let message = queued.first {
+                HStack(spacing: 8) {
+                    StripMark(systemImage: "text.line.last.and.arrowtriangle.forward")
+                    StatusWords(lead: lead)
+                    QueuedMessageRow(message: message, thread: thread)
+                    if isHeld { resume }
+                }
+                .padding(.leading, 14)
+                .padding(.trailing, 5)
+                .zoomedFrame(minHeight: StatusLook.strip)
+            } else if let first = queued.first {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 0) {
+                        Button {
+                            withAnimation(reduceMotion ? nil : .smooth(duration: 0.2)) { isOpen.toggle() }
+                        } label: {
+                            HStack(spacing: 8) {
+                                StripMark(systemImage: "text.line.last.and.arrowtriangle.forward")
+                                StatusWords(lead: lead, detail: isOpen ? nil : first.summary)
+                                Spacer(minLength: 0)
+                                Text(queued.count, format: .number)
+                                    .scaledFont(size: StatusLook.note)
+                                    .monospacedDigit()
+                                    .foregroundStyle(Theme.secondaryInk)
+                                    .fixedSize()
+                                StatusChevron(isOpen: isOpen)
+                            }
+                            .statusWords()
+                        }
+                        .statusWordsButton()
+                        .accessibilityLabel(Text("\(lead): \(queued.count) messages"))
+                        .accessibilityValue(Text(isOpen ? "Details shown" : "Details hidden"))
+                        if isHeld, !isOpen { resume }
+                    }
+                    if isOpen {
+                        groups(queued)
+                            .padding(.leading, 38)
+                            .padding(.trailing, 5)
+                            .padding(.bottom, 8)
+                    }
+                }
+            }
+        }
+    #endif
+
+    private func groups(_ queued: [QueuedMessage]) -> some View {
         let held = queued.filter(\.isHeld)
         // Hermes 1.0 holds its own queue on Stop; your next message lets it go, behind them.
         let heldByStop = queued.filter { thread.isHeldByStop($0) }
         let waiting = queued.filter { !$0.isHeld && !thread.isHeldByStop($0) }
-        VStack(alignment: .leading, spacing: 6) {
+        return VStack(alignment: .leading, spacing: 6) {
             if !heldByStop.isEmpty {
                 HStack(spacing: 8) {
                     heading("Queued. These go with your next message.")
@@ -46,13 +119,6 @@ struct QueuedMessages: View {
                 rows(waiting)
             }
         }
-        .padding(.leading, 14)
-        .padding(.trailing, 6)
-        .padding(.vertical, 8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .statusSurface()
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(Text("Queued messages"))
     }
 
     /// Why Send Now is off, for its tooltip on the Mac: nothing on the screen says it. `nil` when
@@ -116,6 +182,15 @@ struct QueuedMessages: View {
             .frame(maxHeight: min(listHeight, 260))
             .fixedSize(horizontal: false, vertical: true)
         #endif
+    }
+}
+
+extension QueuedMessage {
+    /// Its words on one line, or its files' names when it has none.
+    fileprivate var summary: String {
+        if isFromWidget { return String(localized: "From a widget") }
+        return text.isEmpty
+            ? files.map(\.name).formatted(.list(type: .and)) : text.replacingOccurrences(of: "\n", with: " ")
     }
 }
 

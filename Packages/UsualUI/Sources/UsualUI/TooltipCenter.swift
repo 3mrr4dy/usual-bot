@@ -281,7 +281,7 @@
         @Environment(\.colorSchemeContrast) private var contrast
 
         var body: some View {
-            HStack(alignment: .firstTextBaseline, spacing: 6 * content.zoom) {
+            SwiftUI.HStack(alignment: .firstTextBaseline, spacing: 6 * content.zoom) {
                 Text(verbatim: content.text)
                     .foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)

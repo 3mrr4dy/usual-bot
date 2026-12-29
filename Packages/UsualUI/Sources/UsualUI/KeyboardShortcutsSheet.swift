@@ -44,6 +44,8 @@
                         row("Back / forward", keys: ["⌘[", "⌘]"])
                         row("Previous / next chat", keys: ["⌃⇧Tab", "⌃Tab"])
                         row("Go to chat", keys: ["⌘1–9"])
+                        row("Workspace", keys: ["⇧⌘A"])
+                        row("Saved Prompts", keys: ["⌃⌘P"])
                         row("Routines", keys: ["⇧⌘R"])
                         row("Collapse sidebar", keys: ["⌃⌘S"])
                     }
@@ -57,7 +59,7 @@
                     }
                 }
             }
-            .zoomedFrame(width: 480, height: 640)
+            .sheetFrame(width: 480, height: 640)
         }
 
         private func row(_ title: LocalizedStringKey, hint: LocalizedStringKey? = nil, keys: [String]) -> some View {

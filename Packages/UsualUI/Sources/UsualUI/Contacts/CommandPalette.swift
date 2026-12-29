@@ -21,6 +21,7 @@
         let close: () -> Void
 
         @AppStorage(AppPreferences.appearanceKey) private var appearance = "system"
+        @Environment(\.openWindow) private var openWindow
         @State private var query = ""
         @State private var highlighted = 0
         @FocusState private var fieldIsFocused: Bool
@@ -218,7 +219,10 @@
                     id: contact.id, title: contact.name, detail: contact.preview ?? "", look: .contact(contact),
                     run: { open(contact.id) })
             }
-            let matchingActions = actions.filter { term.isEmpty || $0.title.localizedCaseInsensitiveContains(term) }
+            let matchingActions = actions.filter { action in
+                term.isEmpty || action.title.localizedCaseInsensitiveContains(term)
+                    || WorkspacePage.allCases.contains { action.id == "workspace-" + $0.id && $0.keywords.localizedCaseInsensitiveContains(term) }
+            }
             // After the few actions, so a long list of messages doesn't push them out of sight.
             return chats + matchingActions + messages
         }
@@ -271,6 +275,10 @@
                 Entry(
                     id: "settings", title: String(localized: "Settings"), detail: "", look: .icon("gearshape"),
                     run: settings))
+            for page in WorkspacePage.allCases {
+                list.append(Entry(id: "workspace-" + page.id, title: page.title, detail: String(localized: "Workspace"),
+                    look: .icon(page.icon)) { DesktopWorkspace.shared.show(page, using: openWindow) })
+            }
             list.append(theme("system", String(localized: "Theme: System"), icon: "circle.lefthalf.filled"))
             list.append(theme("light", String(localized: "Theme: Light"), icon: "sun.max"))
             list.append(theme("dark", String(localized: "Theme: Dark"), icon: "moon"))

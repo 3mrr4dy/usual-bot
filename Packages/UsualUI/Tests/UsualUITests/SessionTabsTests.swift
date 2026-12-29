@@ -1,8 +1,8 @@
 #if os(macOS)
     import CoreGraphics
-    import HermesKit
     import Testing
 
+    @testable import HermesKit
     @testable import UsualUI
 
     /// Sessions as tabs in the main window: which are open, and where closing one goes.
@@ -26,6 +26,27 @@
             let tabs = opened([a])
             tabs.show(b, listed: all)
             #expect(tabs.ids == [b])
+        }
+
+        @Test func rememberedTabsComeBackBeforeNewOnesAndNeverTwice() {
+            let tabs = opened([c])
+            tabs.restore([a, "scout", c, b, a])
+            #expect(tabs.ids == [a, b, c])
+        }
+
+        @Test func rememberedTabsStopAtTheMost() {
+            let tabs = opened([a])
+            tabs.restore((0..<30).map { "session:default:old-\($0)" })
+            #expect(tabs.ids.count == SessionTabs.most)
+            #expect(tabs.ids.last == a)
+        }
+
+        @Test func onlyWordsInASessionCanBranch() {
+            let said = TranscriptItem(id: 1, content: .assistant("Yes"))
+            #expect(SessionActions.canBranch(said, in: a))
+            #expect(!SessionActions.canBranch(said, in: "scout"))
+            #expect(!SessionActions.canBranch(said, in: SessionRef.newID))
+            #expect(!SessionActions.canBranch(TranscriptItem(id: 2, content: .user(" ")), in: a))
         }
 
         @Test func openingInANewTabGoesBesideTheCurrentOneAndNeverTwice() {

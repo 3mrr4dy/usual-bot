@@ -582,6 +582,8 @@ public final class AppModel {
         }
         alertsCleared?(nil)
         push.forgetAlerts(of: gone.id)
+        forgetSavedPrompts(of: gone.id)
+        forgetCopiedPauses(of: gone)
         leave(forgetting: true)
         gateways.removeAll { $0.id == gone.id }
         gatewayList.save(gateways)
@@ -804,6 +806,13 @@ public final class AppModel {
                     firstRead = false
                     saveCache(for: auth.gateway, later: true)
                     publishShareTargets()
+                    #if os(macOS)
+                        // Keep these reads off the roster's critical path. Each checks the current gateway.
+                        Task { [weak self] in
+                            await self?.recordBotChats()
+                            await self?.syncBotPauses()
+                        }
+                    #endif
                     deliverShared()
                     reportFocus()
                     try await waitForRosterRead()
@@ -948,6 +957,7 @@ public final class AppModel {
         thread.gatewayIsUnencrypted = { [weak self] in self?.auth?.gateway.isUnencrypted ?? true }
         // The plugin's chats are Bot Chats: it would push a session's replies as its Bot's.
         thread.chatOpened = { [weak self, isSession = thread.isWorkspaceSession] sessionID in
+            if !isSession { self?.openedBotChat(sessionID, of: id) }
             guard let self, !isSession, !self.isDemo, let auth = self.auth else { return }
             Task { await UsualPlugin.noteChat(sessionID, on: auth) }
         }
@@ -1084,8 +1094,8 @@ public final class AppModel {
 
     /// Finds or creates the agent's Bot Chat and loads it, once the link is online.
     public func openThread(for contact: Contact) {
-        guard case .online(let dialect) = link, canOpen(contact) else { return }
-        thread(for: contact).open(knownID: contact.chatID, dialect: dialect)
+        guard case .online(let dialect) = link, canOpen(contact), opensAsIs(contact) else { return }
+        thread(for: contact).open(knownID: withoutRetiredChat(contact).chatID, dialect: dialect)
     }
 
     // MARK: - Profile panel
@@ -1310,6 +1320,7 @@ public final class AppModel {
         let list = try result.decode(ProfileList.self)
         followProfileChanges(list.profiles)
         let all = rosterHolds.apply(to: list.profiles.map(Contact.init(profile:)))
+            .map { withoutRetiredChat($0) }
         let hidden = rosterHolds.hidden(among: all, reported: Set(list.profiles.filter(\.isHidden).map(\.name)))
         // Each picture is a request on the gateway's one-at-a-time lane: they wait for the chat
         // you're waiting on, and the next roster read sends them. The cache shows the old ones.

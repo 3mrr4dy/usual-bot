@@ -23,7 +23,7 @@ struct ModelSettingsEntry: View {
                     } label: {
                         label.contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .formRowOpens()
                 #else
                     NavigationLink {
                         ModelSettingsPage(setup: setup, isOnline: isOnline)
@@ -45,7 +45,7 @@ struct ModelSettingsEntry: View {
                     Text(summary).lineLimit(1)
                 }
                 #if os(macOS)
-                    Image(systemName: "chevron.right").foregroundStyle(.tertiary).accessibilityHidden(true)
+                    RowChevron()
                 #endif
             }
         } label: {
@@ -80,7 +80,7 @@ struct ModelSetupSheet: View {
                 .formStyle(.grouped)
         }
         #if os(macOS)
-            .zoomedFrame(width: 480, height: 560)
+            .sheetFrame(width: 480, height: 560)
         #endif
     }
 }
@@ -137,7 +137,7 @@ struct ModelSections: View {
                         } icon: {
                             Image(systemName: "exclamationmark.triangle").foregroundStyle(Theme.needsYouInk)
                         }
-                        .font(.headline)
+                        .clientFont(.headline)
                         Text(reason).foregroundStyle(Theme.secondaryInk).fixedSize(horizontal: false, vertical: true)
                         Text(nextStep).foregroundStyle(Theme.ink)
                     }

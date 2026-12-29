@@ -1071,12 +1071,12 @@ private struct ChatBars<Top: View, Leading: View, Actions: View, Bottom: View>: 
                         let animates = ShowsOverComposer.animates(from: barsOverComposer, to: bars)
                         withAnimation(animates ? .smooth(duration: 0.2) : nil) { barsOverComposer = bars }
                     }
-                    .padding(
+                    .zoomedPadding(
                         .top,
                         barsOverComposer?.shows == true
                             ? ThreadPane.composerTopRoomUnderBars : ThreadPane.composerTopRoom
                     )
-                    .padding(.bottom, ThreadPane.composerBottomMargin)
+                    .zoomedPadding(.bottom, ThreadPane.composerBottomMargin)
             }
         #else
             iPhoneBottomBar(conversation, bottom.padding(.top, 8).padding(.bottom, iPhoneBottomPadding))
@@ -1146,7 +1146,15 @@ private struct ChatBars<Top: View, Leading: View, Actions: View, Bottom: View>: 
                     // Over the fill, which the hosting view otherwise answered for, and under
                     // the name, which keeps its clicks (as 0.13.4's solid bar didn't).
                     .titleBarBackground()
-                    .background { if centersTop { headerShade } else { Theme.pane } }
+                    .background {
+                        // Past the bar by as much as on the web, so it's still there behind the
+                        // name's lower half.
+                        if centersTop {
+                            headerShade.zoomedPadding(.bottom, -Self.shadeBelowBar)
+                        } else {
+                            Theme.pane
+                        }
+                    }
                     .testFrame("header")
                 }
                 .overlay(alignment: .bottom) {
@@ -1166,6 +1174,8 @@ private struct ChatBars<Top: View, Leading: View, Actions: View, Bottom: View>: 
                 .scrollEdgeEffectStyle(.soft, for: .bottom)
                 .coordinateSpace(.named(HeaderGlass.space))
         }
+
+        private static var shadeBelowBar: CGFloat { 16 }
 
         /// The conversation dims under the bar with no edge to the shade, so a tall bubble passes
         /// behind the name instead of being cut (`.edge-scrim-top` on the web).

@@ -49,7 +49,9 @@
                     toggle(.menu)
                 }
                 if !compact {
-                    FooterIconButton(title: "Inbox", systemImage: "tray", hasNews: model.inbox.unreadCount > 0) {
+                    FooterIconButton(title: "Apps", systemImage: "square.grid.2x2") { run(.apps) }
+                        .tip("Apps")
+                    FooterIconButton(title: "Inbox", systemImage: "tray", count: model.inbox.unreadCount) {
                         run(.inbox)
                     }
                     .tip("Inbox")
@@ -165,6 +167,7 @@
             // `RootView` opens the Routines window on its Inbox.
             case .inbox: model.requestedInbox = true
             case .routines: openWindow(id: RoutinesWindow.id)
+            case .apps: DesktopWorkspace.shared.show(.apps, using: openWindow)
             case .settings: showSettings()
             }
         }
@@ -249,12 +252,12 @@
         #endif
     }
 
-    /// A plain icon in the footer's row, with a small dot while there's something new behind it.
+    /// A plain icon in the footer's row, with how much is new behind it, as on the web.
     /// The whole circle takes the click.
     struct FooterIconButton: View {
         let title: LocalizedStringKey
         let systemImage: String
-        var hasNews = false
+        var count = 0
         let action: () -> Void
 
         static let side = DesktopControls.icon
@@ -264,9 +267,20 @@
                 Label(title, systemImage: systemImage)
             }
             .buttonStyle(DesktopIconButtonStyle(side: Self.side))
-            // Over the button, so the dot keeps its colour and place; the click goes through it.
+            // Over the button, so the count keeps its colour and place; the click goes through it.
             .overlay(alignment: .topTrailing) {
-                if hasNews { DesktopDot(color: Theme.newPill, size: 7).padding(7).allowsHitTesting(false) }
+                if count > 0 {
+                    Text(verbatim: UnreadMarks.shown(count))
+                        .scaledFont(size: 10, weight: .semibold)
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
+                        .zoomedPadding(.horizontal, 4)
+                        .zoomedFrame(minWidth: 15, minHeight: 15)
+                        .background(Capsule().fill(Theme.newPill))
+                        .fixedSize()
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
             }
             .desktopFocusRing(in: Circle())
         }

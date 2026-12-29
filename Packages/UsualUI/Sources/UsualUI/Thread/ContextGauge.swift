@@ -105,7 +105,7 @@ struct ContextGauge: View {
                     .opacity(thread.isCompressing ? 0.5 : 1)
             }
         }
-        .frame(height: 6)
+        .zoomedFrame(height: 6)
         .animation(.easeOut(duration: 0.3), value: context.percent)
         .accessibilityElement()
         .accessibilityLabel(Text(Self.title(advanced: advanced)))

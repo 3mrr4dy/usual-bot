@@ -66,11 +66,7 @@ struct RunningSection: View {
                 Text("Offline")
             }
         }
-        #if os(iOS)
-            .font(.subheadline)
-        #else
-            .zoomedFont(.subheadline)
-        #endif
+        .clientFont(.subheadline)
         .foregroundStyle(Theme.secondaryInk)
         .lineLimit(1)
     }

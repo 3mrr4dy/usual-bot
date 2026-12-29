@@ -37,15 +37,12 @@ struct RunRow: View {
                     }
                 }
                 Spacer(minLength: 8)
-                Image(systemName: "chevron.right")
-                    .scaledFont(size: 11, weight: .semibold)
-                    .foregroundStyle(Theme.secondaryInk)
-                    .accessibilityHidden(true)
+                RowChevron()
             }
             .contentShape(Rectangle())
         }
         // A row that opens the run, as a list's navigation row: no button chrome.
-        .buttonStyle(.clickable)
+        .formRowOpens()
         .accessibilityElement(children: .combine)
         .accessibilityHint(Text(run.isScriptOnly ? "Shows what it printed" : "Opens what was said in this run"))
     }

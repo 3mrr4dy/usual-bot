@@ -30,7 +30,7 @@ struct NotificationSettings: View {
             Section {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Notifications are off")
-                        .font(.headline)
+                        .clientFont(.headline)
                         .foregroundStyle(Theme.ink)
                     Text("Turn them on for Usual Bot in \(Self.settingsName).")
                         .foregroundStyle(Theme.secondaryInk)

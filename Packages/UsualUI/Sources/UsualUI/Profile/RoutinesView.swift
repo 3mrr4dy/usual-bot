@@ -145,6 +145,8 @@ enum RoutineSheet: Identifiable, Hashable {
 struct RoutineRow: View {
     let routine: Routine
     let list: RoutineList
+    /// Its page shows beside the list.
+    var isOpen = false
     let open: () -> Void
 
     var body: some View {
@@ -157,11 +159,11 @@ struct RoutineRow: View {
                         .foregroundStyle(Theme.ink)
                         .fixedSize(horizontal: false, vertical: true)
                     RoutineStatus.scheduleText(for: routine, isRunning: list.isRunning(routine))
-                        .zoomedFont(.subheadline)
+                        .clientFont(.subheadline)
                         .fixedSize(horizontal: false, vertical: true)
                     if !list.isRunning(routine), let error = RoutineStatus.errorLine(for: routine) {
                         Text(error)
-                            .zoomedFont(.subheadline)
+                            .clientFont(.subheadline)
                             .foregroundStyle(Theme.danger)
                             .lineLimit(3)
                             .fixedSize(horizontal: false, vertical: true)
@@ -170,8 +172,9 @@ struct RoutineRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.clickable)
+            .formRowPart()
             .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(isOpen ? .isSelected : [])
             .accessibilityHint(Text("Shows the routine and its runs"))
             Toggle(isOn: Binding(get: { routine.isOn }, set: { list.setOn($0, for: routine) })) {
                 Text(routine.title(in: list.profile))
@@ -179,6 +182,7 @@ struct RoutineRow: View {
             .labelsHidden()
             .disabled(routine.isFinished)
         }
+        .formRowHover(isOn: isOpen)
     }
 }
 

@@ -8,6 +8,8 @@ enum ComposerBar: Hashable {
     /// The Bot's reply asks you to its computer (`ComputerAskCard`).
     case computerAsk
     case connection
+    /// The Bot's routines are off together (`BotPausedLine`). The Mac's.
+    case paused
     /// Stop didn't reach Hermes (`StopFailedBar`).
     case stopFailed
     case queue
@@ -31,7 +33,7 @@ enum ComposerBar: Hashable {
             case .computerAsk: 0
             case .stopFailed: 1
             case .sideQuestion(_, answered: true): 2
-            case .connection: 3
+            case .connection, .paused: 3
             case .queue: 4
             case .backgroundTasks: 5
             case .goal: 6
@@ -44,7 +46,7 @@ enum ComposerBar: Hashable {
         } else {
             switch self {
             case .computerAsk: 0
-            case .connection: 1
+            case .connection, .paused: 1
             case .planLimit: 2
             case .goal: 3
             case .backgroundTasks: 4

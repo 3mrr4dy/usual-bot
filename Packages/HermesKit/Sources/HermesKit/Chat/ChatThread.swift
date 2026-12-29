@@ -245,6 +245,35 @@ public final class ChatThread {
     /// Queued messages taken back, or on their way back: the gateway's lists may still have them.
     var takenBack: Set<String> = []
 
+    /// New Chat asked the gateway to end this chat, and how that went isn't known yet: nothing goes
+    /// out, and what you send waits for whichever chat it turns out to be (`AppModel+NewChat`).
+    public internal(set) var isStartingOver = false
+    /// Another chat took this one's place, so nothing written here would ever go.
+    @ObservationIgnored var isReplaced = false
+    /// Commands on their way to the gateway, which `state` doesn't show.
+    @ObservationIgnored private var commandsUnderWay = 0
+    /// The stored session this chat is attached to; `nil` while it isn't.
+    var storedID: String? { sessionID == nil ? nil : allowedSession }
+
+    /// Anything under way that ending the chat would cut short.
+    var isAtWork: Bool {
+        state.isRunning || isBusy || isRewinding || isUploading || isStopping || isChangingGoal || isCheckingGoal
+            || isSendingOutbox || commandsUnderWay > 0
+    }
+
+    /// Starts in place of `old`, on the same page: takes what's yours and not the old chat's.
+    func takeOver(from old: ChatThread) {
+        // Views keyed by the load start over with it.
+        transcriptLoad = old.transcriptLoad + 1
+        queue = old.queue.filter { $0.isHeld && $0.outbox == nil } + queue
+        prefill = old.prefill
+        returnedAttachments = old.returnedAttachments
+        callRequestedAt = old.callRequestedAt
+        commands = old.commands
+        // Nothing in it is news.
+        lastViewed = .now
+    }
+
     /// Goes up each time a turn ends, when an inline widget reads its page again: its agent may
     /// have rewritten it (`ChatThread+Widgets.swift`).
     public private(set) var turnsEnded = 0
@@ -922,7 +951,7 @@ public final class ChatThread {
 
     // MARK: - Your actions
 
-    public var canSend: Bool { phase == .ready && isAttached }
+    public var canSend: Bool { phase == .ready && isAttached && !isStartingOver }
 
     /// Sends a message. While the agent works, the message steers the running turn instead.
     /// `spoken` marks a call's turn `voice_turn`, as Hermes's own app does: from Hermes 1.0.3 the
@@ -990,7 +1019,11 @@ public final class ChatThread {
         if let command = command(in: text),
             !state.isRunning || Self.goalCommands.contains(command.name.lowercased())
         {
-            Task { await run(command, text: text, sessionID: sessionID, channel: channel) }
+            commandsUnderWay += 1
+            Task {
+                await run(command, text: text, sessionID: sessionID, channel: channel)
+                commandsUnderWay -= 1
+            }
             return
         }
         if let prompt = questionTheBoxAnswers {

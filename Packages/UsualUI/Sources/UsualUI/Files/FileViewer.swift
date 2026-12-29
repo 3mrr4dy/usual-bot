@@ -139,7 +139,7 @@ struct FileViewer: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
             .zoomedFrame(height: ThreadPane.barItemHeight)
-            .padding(.top, ThreadPane.barEdgeMargin)
+            .zoomedPadding(.top, ThreadPane.barEdgeMargin)
             .padding(.bottom, 6)
             .padding(.leading, 18)
             // Room for Share, Save and the panel's close button.

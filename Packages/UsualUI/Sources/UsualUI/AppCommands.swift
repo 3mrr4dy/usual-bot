@@ -362,6 +362,15 @@ struct ChatHistory: Equatable {
                     .disabled(isCovered)
                     Divider()
                     // Its own window: on over a picture too.
+                    Button("Workspace") { openWindow(id: DesktopWorkspace.id) }
+                        .keyboardShortcut("a", modifiers: [.command, .shift])
+                    Menu("Workspace Pages") {
+                        ForEach(WorkspacePage.allCases) { page in
+                            Button(page.title, systemImage: page.icon) {
+                                DesktopWorkspace.shared.show(page, using: openWindow)
+                            }
+                        }
+                    }
                     Button("Routines") { openWindow(id: RoutinesWindow.id) }
                         .keyboardShortcut("r", modifiers: [.command, .shift])
                     if let chats = window?.numberedChats, !chats.isEmpty {

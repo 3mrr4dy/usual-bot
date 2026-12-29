@@ -381,8 +381,8 @@ struct DictationHint: View {
             .foregroundStyle(Theme.secondaryInk)
             .lineLimit(oneLine && hold == nil ? 1 : nil)
             .fixedSize(horizontal: false, vertical: true)
-            .padding(.leading, leading)
-            .padding(.vertical, vertical)
+            .zoomedPadding(.leading, leading)
+            .zoomedPadding(.vertical, vertical)
             .allowsHitTesting(false)
             .opacity(leaving ? 0 : (fadesIn == nil || shown ? 1 : 0))
             .onAppear { withAnimation(fadesIn) { shown = true } }
@@ -406,7 +406,7 @@ struct DictationHint: View {
         } else if stopToEdit {
             HStack(alignment: .firstTextBaseline, spacing: 0) {
                 Text("Stop to edit. ")
-                Image(systemName: "xmark").font(.system(size: 12))
+                Image(systemName: "xmark").zoomedFont(size: 12)
                 Text(" to discard.")
             }
             .accessibilityElement(children: .ignore)
@@ -448,8 +448,8 @@ struct DictationStatus: View {
                     .frame(width: (size * 60 / 30).rounded())
                     .testFrame("bars")
                 }
-                .padding(.trailing, Self.stopGap)
-                time(since).padding(.trailing, Self.stopGap)
+                .zoomedPadding(.trailing, Self.stopGap)
+                time(since).zoomedPadding(.trailing, Self.stopGap)
             } else {
                 // ellipsis: under way, nothing to press
                 label(String(localized: "Preparing…"))
@@ -488,6 +488,6 @@ struct DictationStatus: View {
             .lineLimit(1)
             .fixedSize()
             .testFrame("label")
-            .padding(.trailing, Self.stopGap)
+            .zoomedPadding(.trailing, Self.stopGap)
     }
 }

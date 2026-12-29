@@ -14,7 +14,6 @@ struct GoalBar: View {
     let agentName: String
     @State private var isOpen = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @AppStorage(AppPreferences.advancedViewKey) private var advanced = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -29,7 +28,7 @@ struct GoalBar: View {
                     .accessibilityValue(Text(isOpen ? "Details shown" : "Details hidden"))
                     .accessibilityHint(Text("Shows or hides the details"))
                 if !isOpen {
-                    action(GoalWording.mainAction(for: phase)).padding(.trailing, StatusLook.actionInset)
+                    action(GoalWording.mainAction(for: phase)).zoomedPadding(.trailing, StatusLook.actionInset)
                 }
             }
             if isOpen { details }
@@ -75,8 +74,7 @@ struct GoalBar: View {
 
     private var sideNote: String? {
         if !thread.isAttached { return String(localized: "Offline") }
-        // Turns are the Advanced view's: the bar's own line says the goal and how it's going.
-        guard advanced, phase == .working || phase == .waiting, goal.turnsAllowed > 0 else { return nil }
+        guard phase == .working || phase == .waiting, goal.turnsAllowed > 0 else { return nil }
         return String(localized: "\(goal.turnsUsed) of \(goal.turnsAllowed)")
     }
 

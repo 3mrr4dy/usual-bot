@@ -195,7 +195,7 @@ private struct AccountRow: View {
             Text("Enter this code on the page that opened:").foregroundStyle(Theme.ink)
             HStack(spacing: 12) {
                 Text(code)
-                    .font(.title3.monospaced().weight(.semibold))
+                    .clientFont(size: 17, phone: 20, weight: .semibold, design: .monospaced)
                     .textSelection(.enabled)
                     .accessibilityLabel(Text("Code \(code)"))
                 Button("Copy") { Clipboard.copy(code) }

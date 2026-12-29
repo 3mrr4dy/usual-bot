@@ -35,11 +35,11 @@ struct VoiceSettings: View {
                 Text("On-device").tag(Choice.onDevice)
                 if voice.offersAutomaticDictation || dictationChoice.wrappedValue == .automatic {
                     Text("Gateway, Automatic").tag(Choice.automatic)
-                        .disabled(!model.link.isOnline)
+                        .selectOptionDisabled(!model.link.isOnline)
                 }
                 ForEach(AllBotsVoice.dictationProviders, id: \.self) { provider in
                     Text("Gateway, \(AllBotsVoice.displayProvider(provider))").tag(Choice.provider(provider))
-                        .disabled(!model.link.isOnline)
+                        .selectOptionDisabled(!model.link.isOnline)
                 }
             }
             .clickable()

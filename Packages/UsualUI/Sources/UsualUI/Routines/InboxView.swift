@@ -35,8 +35,10 @@ struct InboxList: View {
                 } label: {
                     InboxRow(result: result, contact: contact(for: result))
                 }
-                .buttonStyle(.clickable)
-                .listRowBackground(opened == result.id ? Theme.ink.opacity(0.08) : nil)
+                .formRowOpens(isOn: opened == result.id)
+                #if os(iOS)
+                    .listRowBackground(opened == result.id ? Theme.ink.opacity(0.08) : nil)
+                #endif
                 .contextMenu { markButton(result) }
                 #if os(iOS)
                     .swipeActions(edge: .leading) { markButton(result).tint(Theme.newLine) }
@@ -77,7 +79,7 @@ struct InboxRow: View {
         HStack(alignment: .top, spacing: 10) {
             Circle()
                 .fill(result.unread ? Theme.newLine : .clear)
-                .frame(width: 8, height: 8)
+                .zoomedFrame(width: 8, height: 8)
                 .padding(.top, 6)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -182,15 +184,26 @@ struct InboxResultView: View {
             HStack(alignment: .bottom, spacing: 8) {
                 TextField("Reply", text: $reply, prompt: Text(prompt), axis: .vertical)
                     .lineLimit(1...5)
-                    .textFieldStyle(.roundedBorder)
                     .textInputTint()
                     .focused($writing)
+                    #if os(macOS)
+                        .formField()
+                    #else
+                        .textFieldStyle(.roundedBorder)
+                    #endif
                     .disabled(!chat.canReply || !isOnline)
                     .onSubmit(send)
                 Button("Send", systemImage: "arrow.up.circle.fill", action: send)
                     .labelStyle(.iconOnly)
-                    .scaledFont(size: 22)
-                    .buttonStyle(.clickable(.borderless))
+                    #if os(macOS)
+                        .scaledFont(size: 26)
+                        .buttonStyle(.clickable)
+                        // On the middle of a one-line reply's box.
+                        .padding(.bottom, 4)
+                    #else
+                        .scaledFont(size: 22)
+                        .buttonStyle(.clickable(.borderless))
+                    #endif
                     .foregroundStyle(Theme.ink)
                     .disabled(!canSend)
                     .tip("Send")
@@ -199,7 +212,7 @@ struct InboxResultView: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
         .background(Theme.window)
-        .overlay(alignment: .top) { Divider() }
+        .overlay(alignment: .top) { DesktopRuleLine() }
     }
 
     private var prompt: String {

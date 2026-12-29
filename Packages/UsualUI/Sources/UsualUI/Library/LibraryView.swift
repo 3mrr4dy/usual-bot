@@ -19,8 +19,8 @@ struct LibraryReading {
     var pictures: (Contact.ID) -> [LibraryItem] = { _ in [] }
 }
 
-/// Every file, image and link from your chats and rooms, newest first: filter by kind and chat,
-/// search by name, open or Quick Look each, and Show in Chat jumps to its message. Built from
+/// Every file, image and link from your chats and rooms, newest first under the day it was sent:
+/// filter by kind, chat and date, sort by date or name, see images alone as a grid, search by name, open or Quick Look each, and Show in Chat jumps to its message. Built from
 /// what this device holds, and says so when that isn't everything.
 #if os(macOS)
     struct LibraryView: View {
@@ -37,6 +37,7 @@ struct LibraryReading {
         @State private var query = ""
         @State private var selection: Set<LibraryItem.ID> = []
         @State private var anchor: LibraryItem.ID?
+        @Zoomed private var rowRadius: CGFloat = DesktopTokens.radius
         @FocusState private var searching: Bool
         @FocusState private var navigating: Bool
         /// The local copy Quick Look shows.
@@ -47,26 +48,63 @@ struct LibraryReading {
         /// What the Library holds, built away from `body` each time the chats change (`rebuild`).
         @State private var held = LibraryContents()
         @State private var isBuilt = false
+        @State private var order = LibraryOrder()
+        /// `held`'s items in `order`, sorted when either changes rather than on every update.
+        @State private var sorted: [LibraryItem] = []
+        /// Derive the columns from the sheet itself. Measuring a grid of fixed-width tiles
+        /// would feed the previous width back into the layout when zooming out.
+        private static let sheetWidth: CGFloat = 640
+        private var width: CGFloat { Theme.zoomed(Self.sheetWidth, for: zoom) }
+        @Environment(\.windowZoom) private var zoom
+        @Environment(\.layoutDirection) private var direction
+
+        /// The least a tile is wide, and the gap between tiles.
+        private static let tile: CGFloat = 104
+        private static let gap: CGFloat = 6
+        private static let inset: CGFloat = 12
+
+        private var isGrid: Bool { kind == .image }
+
+        private var gridGap: CGFloat { Theme.zoomedSpace(Self.gap, for: zoom) }
+        /// Around a tile, for what marks it as chosen.
+        private var tileEdge: CGFloat { Theme.zoomedSpace(3, for: zoom) }
+        private var gridRoom: CGFloat { width - 2 * Theme.zoomedSpace(Self.inset, for: zoom) }
+
+        private var columns: Int {
+            guard isGrid else { return 1 }
+            return max(1, Int((gridRoom + gridGap) / (Theme.zoomed(Self.tile, for: zoom) + gridGap)))
+        }
+
+        /// A cell's side: the columns share the width in whole points, so every tile is one size.
+        private var cell: CGFloat {
+            return max(2 * tileEdge + 1, ((gridRoom - gridGap * CGFloat(columns - 1)) / CGFloat(columns)).rounded(.down))
+        }
 
         var body: some View {
             let byID = Dictionary(contacts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            let listed = held.items.filter { byID[$0.contactID] != nil }
-            let shown = listed.filter { item in
-                (kind == nil || item.kind == kind) && (chat == nil || item.contactID == chat) && item.matches(query)
-            }
+            let listed = sorted.filter { byID[$0.contactID] != nil }
+            let groups = order.groups(
+                listed.filter { item in
+                    (kind == nil || item.kind == kind) && (chat == nil || item.contactID == chat)
+                        && item.matches(query)
+                })
+            let shown = groups.flatMap(\.items)
             VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 12) {
+                HStack(spacing: 4) {
                     Text("Library").desktopType(.title).accessibilityAddTraits(.isHeader)
                     Spacer()
-                    Button("Done") { dismiss() }
-                        .buttonStyle(DesktopFilledButtonStyle(tone: .primary))
+                    HStack(spacing: 4) {
+                        if order.period != .all { periodChip }
+                        orderMenu
+                    }
+                    Button("Close", systemImage: "xmark") { dismiss() }
+                        .buttonStyle(DesktopIconButtonStyle(side: 36))
+                        .desktopFocusRing(in: Circle())
+                        .tip("Close", shortcut: TipShortcut(verbatim: "Esc"), hint: false)
                 }
-                .padding(.horizontal, 20).padding(.vertical, 14)
-                TextField("Search names and links", text: $query)
-                    .textInputTint()
-                    .focused($searching)
-                    .formField()
-                    .padding(.horizontal, 18)
+                .padding(.leading, 20).padding(.trailing, 12).padding(.top, 12).padding(.bottom, 8)
+                search
+                    .padding(.horizontal, 16)
                     .onSubmit {
                         if let first = shown.first { pick(first.id, in: shown) }
                     }
@@ -77,7 +115,7 @@ struct LibraryReading {
                     }
                 filters(listed)
                 DesktopRule()
-                results(shown, byID: byID, note: note(held, names: byID))
+                results(shown, groups: groups, byID: byID, note: note(held, names: byID))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .overlay {
                         if isBuilt {
@@ -89,8 +127,9 @@ struct LibraryReading {
                 problemLine
             }
             .quickLookPreview($preview)
-            .zoomedFrame(width: 620, height: 600)
+            .sheetFrame(width: Self.sheetWidth, height: 680)
             .desktopSheet()
+            .keepsWindowZoom()
             .onExitCommand {
                 if !query.isEmpty { query = ""; searching = true } else { dismiss() }
             }
@@ -104,24 +143,57 @@ struct LibraryReading {
                 if let anchor, !ids.contains(anchor) { self.anchor = nil }
             }
             .task(id: reading.revision()) { await rebuild() }
+            .onChange(of: order) { old, new in
+                if (old.sort, old.ascending) != (new.sort, new.ascending) { sorted = new.sorted(held.items) }
+            }
+            .onAppear { searching = true }
             .onDisappear { openTask?.cancel() }
         }
 
-        private func results(_ items: [LibraryItem], byID: [Contact.ID: Contact], note: String?) -> some View {
+        private var search: some View {
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass")
+                    .scaledFont(size: 14)
+                    .foregroundStyle(Theme.secondaryInk)
+                    .accessibilityHidden(true)
+                TextField("Search names and links", text: $query)
+                    .textFieldStyle(.plain)
+                    .textInputTint()
+                    .macPlaceholderInk()
+                    .scaledFont(size: 14)
+                    .naturalTextDirection()
+                    .focused($searching)
+            }
+            .padding(.horizontal, 14)
+            .zoomedFrame(height: 40)
+            .background(DesktopFormControls.field, in: Capsule())
+            .overlay { Capsule().strokeBorder(DesktopFormControls.fieldEdge).allowsHitTesting(false) }
+            .controlFocusRing(searching, in: Capsule())
+            .contentShape(Capsule())
+            .onTapGesture { searching = true }
+        }
+
+        private func results(
+            _ items: [LibraryItem], groups: [LibraryOrder.Group], byID: [Contact.ID: Contact], note: String?
+        ) -> some View {
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(spacing: 2) {
+                    VStack(spacing: 8) {
                         if let note, !items.isEmpty {
                             DesktopNotice(text: Text(verbatim: note), symbol: "info.circle", isProblem: false)
-                                .padding(.bottom, 8)
                         }
-                        ForEach(items) { item in
-                            if let contact = byID[item.contactID] {
-                                result(item, chat: contact, items: items)
+                        if isGrid {
+                            LazyVGrid(
+                                columns: Array(repeating: GridItem(.fixed(cell), spacing: gridGap), count: columns),
+                                alignment: .leading, spacing: gridGap
+                            ) { sections(groups, items: items, byID: byID) }
+                        } else {
+                            LazyVStack(alignment: .leading, spacing: 2) {
+                                sections(groups, items: items, byID: byID)
                             }
                         }
                     }
-                    .padding(12)
+                    .zoomedPadding(.all, Self.inset)
                 }
                 .thinScroller()
                 .focusable()
@@ -130,8 +202,12 @@ struct LibraryReading {
                 .onChange(of: anchor) { _, id in
                     if navigating, let id { proxy.scrollTo(id) }
                 }
-                .onKeyPress(keys: [.upArrow, .downArrow, .home, .end, .return, .space], phases: [.down, .repeat]) {
+                .onKeyPress(
+                    keys: [.upArrow, .downArrow, .leftArrow, .rightArrow, .home, .end, .return, .space],
+                    phases: [.down, .repeat]
+                ) {
                     guard navigating, !items.isEmpty else { return .ignored }
+                    if !isGrid, $0.key == .leftArrow || $0.key == .rightArrow { return .ignored }
                     if $0.key == .return || $0.key == .space {
                         guard let item = single(selection, in: items) else { return .ignored }
                         if $0.key == .return { open(item) } else if item.kind != .link { quickLook(item) }
@@ -142,8 +218,13 @@ struct LibraryReading {
                         switch $0.key {
                         case .home: 0
                         case .end: items.count - 1
-                        case .upArrow: max(0, (index ?? items.count) - 1)
-                        default: min(items.count - 1, (index ?? -1) + 1)
+                        default:
+                            if let index {
+                                LibraryGrid.index(
+                                    from: index, step($0.key), groups: groups.map(\.items.count), columns: columns)
+                            } else {
+                                $0.key == .upArrow ? items.count - 1 : 0
+                            }
                         }
                     pick(items[next].id, in: items, modifiers: $0.modifiers)
                     return .handled
@@ -151,11 +232,66 @@ struct LibraryReading {
             }
         }
 
+        private func step(_ key: KeyEquivalent) -> LibraryGrid.Step {
+            switch key {
+            case .upArrow: .up
+            case .downArrow: .down
+            case .leftArrow: direction == .rightToLeft ? .forward : .back
+            default: direction == .rightToLeft ? .back : .forward
+            }
+        }
+
+        private func sections(
+            _ groups: [LibraryOrder.Group], items: [LibraryItem], byID: [Contact.ID: Contact]
+        ) -> some View {
+            ForEach(groups, id: \.day) { group in
+                Section {
+                    ForEach(group.items) { item in
+                        if let contact = byID[item.contactID] {
+                            result(item, chat: contact, items: items)
+                        }
+                    }
+                } header: {
+                    if let day = group.day {
+                        Text(Self.title(of: day))
+                            .scaledFont(size: 13, weight: .medium)
+                            .foregroundStyle(Theme.secondaryInk)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, isGrid ? 2 : 12)
+                            .padding(.top, 8).padding(.bottom, 4)
+                            .accessibilityAddTraits(.isHeader)
+                    }
+                }
+            }
+        }
+
+        private static func title(of day: LibraryOrder.Day) -> LocalizedStringKey {
+            switch day {
+            case .today: "Today"
+            case .yesterday: "Yesterday"
+            case .lastWeek: "Last 7 Days"
+            case .older: "Older"
+            }
+        }
+
+        /// A row, or a tile among images; both are chosen and opened the same way.
+        @ViewBuilder private func look(_ item: LibraryItem, chat: Contact) -> some View {
+            if isGrid {
+                LibraryTile(
+                    item: item, chat: chat, side: cell - 2 * tileEdge, opening: opening == item.id,
+                    roomFile: reading.roomFile
+                )
+                .fixedPadding(.all, tileEdge)
+            } else {
+                LibraryRow(item: item, chat: chat, opening: opening == item.id, roomFile: reading.roomFile)
+                    .padding(.horizontal, 12).padding(.vertical, 5)
+            }
+        }
+
         private func result(_ item: LibraryItem, chat: Contact, items: [LibraryItem]) -> some View {
             let picked = selection.contains(item.id)
-            let shape = RoundedRectangle(cornerRadius: DesktopTokens.radius)
-            return LibraryRow(item: item, chat: chat, opening: opening == item.id, roomFile: reading.roomFile)
-                .padding(.horizontal, 12).padding(.vertical, 5)
+            let shape = RoundedRectangle(cornerRadius: rowRadius)
+            return look(item, chat: chat)
                 .background(picked ? DesktopTokens.dialogSelection : .clear, in: shape)
                 .hoverHighlight(in: shape)
                 .overlay {
@@ -201,10 +337,87 @@ struct LibraryReading {
                 guard (try? await Task.sleep(for: .milliseconds(400))) != nil else { return }
             }
             held = reading.contents()
+            sorted = order.sorted(held.items)
             isBuilt = true
         }
 
         // MARK: - Parts
+
+        /// The date range in force, which a click clears.
+        private var periodChip: some View {
+            Button {
+                order.period = .all
+            } label: {
+                HStack(spacing: 5) {
+                    Text(verbatim: Self.name(of: order.period))
+                    Image(systemName: "xmark").scaledFont(size: 9, weight: .semibold)
+                }
+                .scaledFont(size: 12)
+                .foregroundStyle(Theme.ink)
+                .padding(.horizontal, 10)
+                .zoomedFrame(height: 28)
+                .background(Theme.selection, in: Capsule())
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.clickable)
+            .desktopFocusRing(in: Capsule())
+            .accessibilityLabel(Text("Clear date filter, \(Self.name(of: order.period))"))
+        }
+
+        private var orderMenu: some View {
+            let isChanged = order != LibraryOrder()
+            return DesktopMenuButton(alignment: .end, entries: orderEntries) { isOpen in
+                Image(systemName: "line.3.horizontal.decrease")
+                    .scaledFont(size: 15)
+                    .foregroundStyle(isOpen || isChanged ? Theme.ink : Theme.secondaryInk)
+                    .zoomedFrame(width: 36, height: 36)
+                    .background { if isOpen || isChanged { Circle().fill(Theme.selection) } }
+                    .hoverHighlight(in: Circle())
+                    .contentShape(Circle())
+            }
+            .desktopFocusRing(in: Circle())
+            .tip("Sort and filter", hint: false)
+            .accessibilityLabel(Text("Sort and filter"))
+            .accessibilityValue(
+                Text(verbatim: [Self.name(of: order.sort), orderName, Self.name(of: order.period)]
+                    .formatted(.list(type: .and, width: .narrow))))
+        }
+
+        private func orderEntries() -> [DesktopMenuEntry] {
+            [.heading(String(localized: "Sort by"))]
+                + LibraryOrder.Sort.allCases.map { sort in
+                    .action(Self.name(of: sort), isChecked: order.sort == sort) { order.sort = sort }
+                }
+                + [
+                    .separator,
+                    .action(String(localized: "Ascending"), isChecked: order.ascending) { order.ascending = true },
+                    .action(String(localized: "Descending"), isChecked: !order.ascending) { order.ascending = false },
+                    .separator, .heading(String(localized: "Date")),
+                ]
+                + LibraryOrder.Period.allCases.map { period in
+                    .action(Self.name(of: period), isChecked: order.period == period) { order.period = period }
+                }
+        }
+
+        private var orderName: String {
+            order.ascending ? String(localized: "Ascending") : String(localized: "Descending")
+        }
+
+        private static func name(of sort: LibraryOrder.Sort) -> String {
+            switch sort {
+            case .date: String(localized: "Date")
+            case .name: String(localized: "Name")
+            }
+        }
+
+        private static func name(of period: LibraryOrder.Period) -> String {
+            switch period {
+            case .all: String(localized: "All dates")
+            case .today: String(localized: "Today")
+            case .lastWeek: String(localized: "Last 7 days")
+            case .older: String(localized: "Older")
+            }
+        }
 
         /// Kind on the left, chat on the right.
         private func filters(_ listed: [LibraryItem]) -> some View {
@@ -218,16 +431,14 @@ struct LibraryReading {
                     }
                 }
                 Spacer(minLength: 0)
-                Picker("Chat", selection: $chat) {
-                    Text("All Chats").tag(Contact.ID?.none)
-                    ForEach(chats(in: listed)) { contact in
-                        Text(contact.name).tag(Contact.ID?.some(contact.id))
-                    }
-                }
-                .pickerStyle(.menu)
-                .labelsHidden()
-                .fixedSize()
-                .accessibilityLabel(Text("Chat"))
+                DesktopSelect(
+                    selection: $chat,
+                    options: Group {
+                        Text("All Chats").tag(Contact.ID?.none)
+                        ForEach(chats(in: listed)) { contact in
+                            Text(contact.name).tag(Contact.ID?.some(contact.id))
+                        }
+                    }, name: Text("Chat"))
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
@@ -249,7 +460,7 @@ struct LibraryReading {
             } else if shown.isEmpty {
                 DesktopState(
                     symbol: "magnifyingglass", title: Text("No matches"),
-                    detail: Text("Try another search or choose All Chats."))
+                    detail: Text("Try another search, chat or date."))
             }
         }
 

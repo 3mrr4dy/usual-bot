@@ -434,10 +434,10 @@ struct MarkdownView: View {
                 .padding(.top, 4)
         case .listItem(let marker, let depth, let text):
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(marker).foregroundStyle(Theme.secondaryInk).frame(minWidth: 14, alignment: .trailing)
+                Text(marker).foregroundStyle(Theme.secondaryInk).zoomedFrame(minWidth: 14, alignment: .trailing)
                 replyText(styled(text)).environment(\.layoutDirection, layoutDirection)
             }
-            .padding(.leading, CGFloat(depth) * 18)
+            .zoomedPadding(.leading, CGFloat(depth) * 18)
             .mirrored(TextDirection.startsRightToLeft(text))
         case .quote(let text):
             replyText(styled(text), ink: Theme.secondaryInk)

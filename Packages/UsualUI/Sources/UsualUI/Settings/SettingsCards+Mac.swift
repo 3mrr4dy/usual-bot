@@ -31,7 +31,13 @@
         @State private var width: CGFloat = 0
         @AccessibilityFocusState private var found: SettingsGroup?
         @Environment(\.settingsTarget) private var target
+        @Environment(\.windowZoom) private var zoom
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        /// Worked out at actual size, then grown, so a zoomed page keeps its proportions.
+        private var gutter: CGFloat {
+            SettingsLook.gutter(page: width / Zoom.factor(zoom)) * Zoom.factor(zoom)
+        }
 
         var body: some View {
             ScrollViewReader { scroller in
@@ -41,9 +47,9 @@
                             SettingsCard(section: section, found: $found)
                         }
                     }
-                    .frame(maxWidth: 760, alignment: .leading)
+                    .zoomedFrame(maxWidth: 760, alignment: .leading)
                     .frame(maxWidth: .infinity)
-                    .padding(.horizontal, SettingsLook.gutter(page: width))
+                    .padding(.horizontal, gutter)
                     .padding(.top, 16)
                     .padding(.bottom, 32)
                 }
@@ -55,7 +61,7 @@
                     isScrolled = scrolled
                 }
                 .safeAreaInset(edge: .top, spacing: 0) {
-                    SettingsBar(isScrolled: isScrolled, inset: SettingsLook.gutter(page: width) + SettingsLook.inset)
+                    SettingsBar(isScrolled: isScrolled, gutter: gutter)
                 }
                 .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
                 .task(id: target) {
@@ -75,7 +81,7 @@
     /// The page's name: large, then small and centred over a hairline once you've scrolled.
     private struct SettingsBar: View {
         let isScrolled: Bool
-        let inset: CGFloat
+        let gutter: CGFloat
         @Environment(\.settingsTitle) private var title
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -84,9 +90,10 @@
                 ZStack {
                     Text(title)
                         .scaledFont(size: 22, weight: .semibold)
-                        .frame(maxWidth: 760 - SettingsLook.inset * 2, alignment: .leading)
+                        .zoomedPadding(.horizontal, SettingsLook.inset)
+                        .zoomedFrame(maxWidth: 760, alignment: .leading)
                         .frame(maxWidth: .infinity)
-                        .padding(.horizontal, inset)
+                        .padding(.horizontal, gutter)
                         .opacity(isScrolled ? 0 : 1)
                         .accessibilityAddTraits(.isHeader)
                     Text(title)
@@ -97,7 +104,7 @@
                 }
                 .lineLimit(1)
                 .foregroundStyle(Theme.ink)
-                .frame(height: SettingsLook.bar)
+                .zoomedFrame(height: SettingsLook.bar)
                 .background { Theme.pane.ignoresSafeArea(edges: .top) }
                 .overlay(alignment: .bottom) { DesktopRule().opacity(isScrolled ? 1 : 0) }
                 .animation(DesktopControls.fade(reduceMotion, 0.15), value: isScrolled)
@@ -108,6 +115,7 @@
     private struct SettingsCard: View {
         let section: SectionConfiguration
         let found: AccessibilityFocusState<SettingsGroup?>.Binding
+        @Zoomed private var radius: CGFloat = SettingsLook.cardRadius
 
         /// On the section, or, where a view of several gave it to its rows, on the first of them.
         private var group: SettingsGroup? {
@@ -134,7 +142,7 @@
                         .scaledFont(size: 14, weight: .medium)
                         .foregroundStyle(Theme.ink)
                         .textCase(nil)
-                        .padding(.horizontal, SettingsLook.inset)
+                        .zoomedPadding(.horizontal, SettingsLook.inset)
                         .accessibilityAddTraits(.isHeader)
                 }
                 if isBare {
@@ -144,10 +152,10 @@
                 }
                 if !section.footer.isEmpty {
                     section.footer
-                        .scaledFont(size: 12.5)
+                        .scaledFont(size: 12)
                         .foregroundStyle(Theme.secondaryInk)
                         .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, SettingsLook.inset)
+                        .zoomedPadding(.horizontal, SettingsLook.inset)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -158,27 +166,27 @@
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(section.content) { row in
                     if row.id != section.content.first?.id {
-                        DesktopRule().padding(.horizontal, SettingsLook.inset)
+                        DesktopRule().zoomedPadding(.horizontal, SettingsLook.inset)
                     }
-                    row
-                        .padding(.vertical, 8)
-                        .frame(maxWidth: .infinity, minHeight: SettingsLook.rowHeight, alignment: .leading)
-                        .padding(.horizontal, SettingsLook.inset)
+                    DesktopFormRow(row: row)
                 }
             }
             .scaledFont(size: 14)
             .foregroundStyle(Theme.ink)
+            .environment(\.formRowRoom, DesktopFormRowRoom(height: SettingsLook.rowHeight, vertical: 8))
+            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
             .background { SettingsCardFill() }
         }
     }
 
     /// The card: a step off the pane in dark mode, an edge in light, where the two are one colour.
     struct SettingsCardFill: View {
+        @Zoomed private var radius: CGFloat = SettingsLook.cardRadius
         @Environment(\.colorScheme) private var scheme
         @Environment(\.colorSchemeContrast) private var contrast
 
         var body: some View {
-            let shape = RoundedRectangle(cornerRadius: SettingsLook.cardRadius, style: .continuous)
+            let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
             shape.fill(Theme.surface)
                 .overlay {
                     if contrast == .increased {

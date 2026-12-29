@@ -184,7 +184,7 @@ struct PastedTextTile: View {
                         .foregroundStyle(Theme.secondaryInk)
                         .lineLimit(1)
                 }
-                .frame(maxWidth: 200, alignment: .leading)
+                .zoomedFrame(maxWidth: 200, alignment: .leading)
                 .fixedSize(horizontal: true, vertical: false)
             }
             .padding(.leading, 12)

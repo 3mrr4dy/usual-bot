@@ -6,8 +6,8 @@
     // MARK: - Which are open
 
     /// The sessions open as tabs in the main window, by ID, as on the web (`sessionTabs.ts`). A tab is
-    /// only a way back to a session: closing one touches no session, draft or reply. Kept while the
-    /// window shows one gateway, and gone with it: signing out or switching starts again.
+    /// only a way back to a session: closing one touches no session, draft or reply. This device
+    /// remembers their IDs for each gateway (`SessionMarks.openTabs`) until you sign out of it.
     @MainActor @Observable final class SessionTabs {
         /// In order. One shows only while the gateway lists its session.
         private(set) var ids: [Contact.ID] = []
@@ -19,6 +19,13 @@
 
         /// The tabs to show, of the sessions listed now.
         func open(listed: Set<Contact.ID>) -> [Contact.ID] { ids.filter(listed.contains) }
+
+        /// The tabs open last time, before any you opened since.
+        func restore(_ saved: [Contact.ID]) {
+            var known = Set(ids)
+            let old = saved.filter { SessionRef(id: $0) != nil && known.insert($0).inserted }
+            ids = Array(old.suffix(max(0, Self.most - ids.count))) + ids
+        }
 
         /// A tab of its own for `id`, after the one you're in.
         func add(_ id: Contact.ID) {
@@ -111,6 +118,7 @@
         let isShown: Bool
         let select: (Contact.ID) -> Void
         let detail: Detail
+        @State private var host = SessionActions.Host()
 
         var body: some View {
             let items = self.items
@@ -124,7 +132,27 @@
                             select(SessionRef.newID)
                         })
                 }
-                detail
+                detail.environment(\.sessionActions, model.map { SessionActions(model: $0, host: host) })
+            }
+            .sessionSheets($host.sheet, model: model) { id in
+                tabs.add(id)
+                select(id)
+            }
+            // Before the first save, which would forget them.
+            .onChange(of: model?.activeGateway?.id, initial: true) {
+                if let model { tabs.restore(model.sessionMarks.openTabs) }
+            }
+            .onChange(of: tabs.ids) { _, ids in model?.sessionMarks.openTabs = ids }
+            // The remembered tabs show once their sessions are listed: the one open is among them.
+            .onChange(of: model?.sessions.hasLoaded) { _, loaded in
+                if loaded == true, let model {
+                    tabs.show(model.sessions.selectedID, listed: Self.listed(model))
+                }
+            }
+            // Archiving a session closes its tab, as on the web.
+            .onChange(of: model?.sessionMarks.archivedIDs ?? []) { old, new in
+                guard let model else { return }
+                for id in new.subtracting(old) where tabs.ids.contains(id) { close(id, in: model) }
             }
             // The strip is on the line of the window buttons, where the chat's name is without it.
             .ignoresSafeArea(.container, edges: items.isEmpty ? [] : .top)

@@ -19,7 +19,7 @@ struct RoutineOptions: View {
                     Text("Stop after a number of runs")
                 }
                 if let times = draft.repeatTimes {
-                    Stepper(value: Binding(get: { times }, set: { draft.repeatTimes = $0 }), in: 1...999) {
+                    CountStepper(value: Binding(get: { times }, set: { draft.repeatTimes = $0 }), range: 1...999) {
                         Text(times == 1 ? "After 1 run" : "After \(times) runs").monospacedDigit()
                     }
                     if let done = routine?.repeatCompleted, done > 0 {
@@ -30,22 +30,34 @@ struct RoutineOptions: View {
             if features.continuity {
                 Toggle(isOn: $draft.continuity) {
                     Text("Each run sees the last one's output")
+                    #if os(macOS)
+                        Text("So \(agentName) can skip what it already told you.")
+                    #endif
                 }
-                hint("So \(agentName) can skip what it already told you.")
+                #if os(iOS)
+                    hint("So \(agentName) can skip what it already told you.")
+                #endif
             }
             if features.missedRuns {
-                Picker("Missed runs", selection: $draft.catchUp) {
+                SettingsPicker(selection: $draft.catchUp) {
                     Text("Hermes's default").tag(Bool?.none)
                     Text("Run once when back").tag(Bool?.some(true))
                     Text("Skip them").tag(Bool?.some(false))
+                } label: {
+                    Text("Missed runs")
+                    #if os(macOS)
+                        Text("For runs due while the gateway was off.")
+                    #endif
                 }
                 .pickerStyle(.menu)
-                .clickable()
-                hint("For runs due while the gateway was off.")
+                #if os(iOS)
+                    hint("For runs due while the gateway was off.")
+                #endif
             }
         } header: {
             Text("Options")
         }
+        .settingsBare()
     }
 
     /// On, it starts at the count it had, or 5.

@@ -34,7 +34,7 @@
                     code(for: GatewaySetup(address: saved.address, name: saved.name))
                     VStack(spacing: 0) {
                         reachRow(saved)
-                        Divider().padding(.leading, 40)
+                        DesktopRule().padding(.leading, 40)
                         signInRow
                     }
                     .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
@@ -48,14 +48,16 @@
                     Spacer()
                     Button("Later", action: done)
                         .keyboardShortcut(.cancelAction)
+                        .buttonStyle(.clickable(.bordered))
                     Button("Done", action: done)
                         .keyboardShortcut(.defaultAction)
                         .buttonStyle(.inkProminent)
                 }
             }
             .padding(20)
+            .keepsWindowZoom()
             // Shorter than Settings' 560-point pages, so the sheet stays inside the window.
-            .zoomedFrame(width: 420, height: 520)
+            .sheetFrame(width: 420, height: 520)
             .background(Theme.window)
             .task(id: model.activeGateway?.address) {
                 signIn = nil
@@ -71,7 +73,7 @@
                     .interpolation(.none)
                     .resizable()
                     .scaledToFit()
-                    .frame(width: 160, height: 160)
+                    .zoomedFrame(width: 160, height: 160)
                     // Dark on light, with a margin, in dark mode too: cameras read it that way.
                     .padding(14)
                     .background(Color.white, in: RoundedRectangle(cornerRadius: 12))
@@ -157,10 +159,10 @@
                         Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.needsYouInk)
                     }
                 }
-                .frame(width: 20, height: 20)
+                .zoomedFrame(width: 20, height: 20)
                 .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    title.foregroundStyle(Theme.ink)
+                    title.scaledFont(size: 14).foregroundStyle(Theme.ink)
                     if let detail {
                         detail
                             .scaledFont(size: 12)

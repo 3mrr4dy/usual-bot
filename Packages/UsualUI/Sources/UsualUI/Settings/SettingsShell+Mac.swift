@@ -38,16 +38,12 @@
                         .scrollIndicators(.never)
                 }
                 .padding(12)
-                .frame(width: SettingsShellLook.column)
+                .zoomedFrame(width: SettingsShellLook.column)
                 DesktopRule(vertical: true).ignoresSafeArea()
                 panel.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .background { Theme.pane.ignoresSafeArea() }
-            .frame(
-                minWidth: SettingsShellLook.minimum.width, idealWidth: SettingsShellLook.ideal.width,
-                maxWidth: .infinity, minHeight: SettingsShellLook.minimum.height,
-                idealHeight: SettingsShellLook.ideal.height, maxHeight: .infinity
-            )
+            .modifier(SettingsWindowFrame())
             // The page's own title is the only one, as on the web; the window keeps its name for
             // the Window menu and VoiceOver.
             .toolbar(removing: .title)
@@ -91,7 +87,7 @@
                 }
             }
             .padding(.horizontal, 12)
-            .frame(height: 36)
+            .zoomedFrame(height: 36)
             .background { SettingsFieldFill(isFocused: focus == .search) }
             .background {
                 // ⌘F, as in the app's other windows.
@@ -200,7 +196,7 @@
                 HStack(spacing: 12) {
                     Image(systemName: page.icon)
                         .scaledFont(size: 14)
-                        .frame(width: 18)
+                        .zoomedFrame(width: 18)
                         .accessibilityHidden(true)
                     Text(page.title)
                         .scaledFont(size: 14, weight: .medium)
@@ -208,9 +204,9 @@
                     Spacer(minLength: 0)
                     if worthDoing > 0 { WorthDoingMark(count: worthDoing) }
                 }
-                .foregroundStyle(isOn || isHovered ? Theme.ink : Theme.secondaryInk)
+                .foregroundStyle(Theme.ink)
                 .padding(.horizontal, 12)
-                .frame(minHeight: DesktopControls.row)
+                .zoomedFrame(minHeight: DesktopControls.row)
                 .desktopRow(isOn: isOn, isHovered: isHovered)
                 .overlay {
                     if isFocused {
@@ -292,15 +288,15 @@
                     Image(systemName: entry.page.icon)
                         .scaledFont(size: 14)
                         .foregroundStyle(Theme.secondaryInk)
-                        .frame(width: 18)
+                        .zoomedFrame(width: 18)
                         .accessibilityHidden(true)
-                    Text(entry.title).scaledFont(size: 13.5, weight: .medium).foregroundStyle(Theme.ink)
+                    Text(entry.title).scaledFont(size: 14, weight: .medium).foregroundStyle(Theme.ink)
                     Spacer(minLength: 8)
                     Text(entry.page.title).scaledFont(size: 12).foregroundStyle(Theme.secondaryInk)
                 }
                 .lineLimit(1)
                 .padding(.horizontal, 12)
-                .frame(minHeight: 44)
+                .zoomedFrame(minHeight: 44)
                 .desktopRow(isOn: isPicked, isHovered: isHovered)
             }
             .buttonStyle(.clickable)
@@ -314,10 +310,11 @@
     struct SettingsFieldFill: View {
         var isFocused = false
         var isHovered = false
+        @Zoomed private var radius: CGFloat = 10
         @Environment(\.colorSchemeContrast) private var contrast
 
         var body: some View {
-            let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+            let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
             shape.fill(isHovered ? Theme.ink.opacity(0.05) : .clear)
                 .overlay {
                     shape.strokeBorder(

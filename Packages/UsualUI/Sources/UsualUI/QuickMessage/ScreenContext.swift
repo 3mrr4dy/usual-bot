@@ -137,7 +137,10 @@ public struct ScreenGrabFailure: LocalizedError, Sendable {
     /// After the panel said why: macOS asks, and the grab goes ahead if it's allowed.
     public func askMacOS(for grab: ScreenGrab) async {
         status = nil
-        if await grabber.requestAccess(grab.permission) {
+        let ticket = generation
+        let granted = await grabber.requestAccess(grab.permission)
+        guard generation == ticket else { return }
+        if granted {
             await take(grab)
         } else {
             status = .denied(grab.permission)
@@ -157,15 +160,21 @@ public struct ScreenGrabFailure: LocalizedError, Sendable {
     }
 
     /// After the message went.
+    private var generation = 0
+
     public func clear() {
+        generation &+= 1
         clips = []
-        if status != .grabbing { status = nil }
+        status = nil
     }
 
     private func take(_ grab: ScreenGrab) async {
+        let ticket = generation
         status = .grabbing
         do {
-            guard var clip = try await grabber.grab(grab) else {
+            let grabbed = try await grabber.grab(grab)
+            guard generation == ticket else { return }
+            guard var clip = grabbed else {
                 status = nil
                 return
             }
@@ -180,6 +189,7 @@ public struct ScreenGrabFailure: LocalizedError, Sendable {
             }
             clips.append(clip)
         } catch {
+            guard generation == ticket else { return }
             status = .problem((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
         }
     }

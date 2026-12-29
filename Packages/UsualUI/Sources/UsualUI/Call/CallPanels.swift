@@ -83,9 +83,9 @@ struct CallSettingsPanel: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .padding(.horizontal, sidePad)
-        .padding(.top, topPad)
-        .padding(.bottom, bottomPad)
+        .zoomedPadding(.horizontal, sidePad)
+        .zoomedPadding(.top, topPad)
+        .zoomedPadding(.bottom, bottomPad)
         .onChange(of: language) {
             voice = ""
             languageChanged()
@@ -212,7 +212,7 @@ struct CallSettingsPanel: View {
         let label = Text(title).scaledFont(size: titleSize).foregroundStyle(Theme.ink)
         let menu = picker().labelsHidden().pickerStyle(.menu).tint(Theme.callPanelSecondary)
             #if os(macOS)
-                .frame(minWidth: 111, minHeight: 24)
+                .zoomedFrame(minWidth: 111, minHeight: 24)
             #endif
         return ViewThatFits(in: .horizontal) {
             HStack {

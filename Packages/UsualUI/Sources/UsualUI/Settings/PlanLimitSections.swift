@@ -39,7 +39,7 @@ private struct PlanLimitRow: View {
                         Capsule().fill(tint).frame(width: proxy.size.width * min(limit.usedPercent, 100) / 100)
                     }
                 }
-                .frame(height: 6)
+                .zoomedFrame(height: 6)
                 .accessibilityHidden(true)
         }
         .padding(.vertical, 2)

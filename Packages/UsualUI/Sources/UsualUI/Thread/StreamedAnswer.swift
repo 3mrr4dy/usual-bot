@@ -17,6 +17,7 @@
         @State private var memory = ProgressMemory()
         @Environment(\.conversationSight) private var sight
         @Environment(\.dynamicTypeSize) private var zoom
+        @Environment(\.botConversation) private var withBots
 
         var body: some View {
             // A kept conversation out of sight isn't drawn for each lot. Shown again, it catches up.
@@ -32,8 +33,9 @@
                 answer(ReplySegment.split(blocks))
                     // The room the finished message takes (`ItemView`, `MessageRow`), so nothing
                     // moves as it comes.
-                    .padding(.top, line || joinsAbove ? 0 : Theme.zoomed(Theme.turnSpacing, for: zoom))
-                    .padding(.bottom, Theme.replyBarRoom(for: zoom))
+                    .fixedPadding(.top, Theme.rowRoom(joins: line || joinsAbove, bubbles: withBots, for: zoom))
+                    // Beside a bubble, the hover bar needs no room under it.
+                    .fixedPadding(.bottom, withBots ? 0 : Theme.replyBarRoom(for: zoom))
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel(Text("\(agentName), still writing"))
                     // Without a fade, or the words would be there twice as the message takes over.

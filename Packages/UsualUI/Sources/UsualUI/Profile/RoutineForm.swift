@@ -43,18 +43,18 @@ struct RoutineForm<Content: View>: View {
     #if os(macOS)
         private var inPanel: some View {
             content()
-                .clientForm()
+                .clientForm(isPage: true)
                 .thinScroller()
                 .safeAreaInset(edge: .top, spacing: 0) {
                     title
-                        .scaledFont(size: 17, weight: .semibold)
+                        .scaledFont(size: 15, weight: .semibold)
                         .foregroundStyle(Theme.ink)
                         .lineLimit(2)
                         .accessibilityAddTraits(.isHeader)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         // Level with the panel's round buttons, between them.
-                        .padding(.leading, SidePanelIcon.size + 22)
-                        .padding(.trailing, 2 * SidePanelIcon.size + 24)
+                        .zoomedPadding(.leading, SidePanelIcon.size + 22)
+                        .zoomedPadding(.trailing, 2 * SidePanelIcon.size + 24)
                         .padding(.top, 14)
                         .padding(.bottom, 8)
                 }
@@ -78,7 +78,7 @@ struct RoutineForm<Content: View>: View {
                 if let busy {
                     HStack(spacing: 6) {
                         ProgressView().controlSize(.small)
-                        Text(busy).foregroundStyle(.secondary)
+                        Text(busy).scaledFont(size: 12.5).foregroundStyle(Theme.secondaryInk)
                     }
                     .accessibilityElement(children: .combine)
                 }
@@ -95,8 +95,8 @@ struct RoutineForm<Content: View>: View {
             .buttonStyle(.clickable(.bordered))
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
-            .background(Theme.window)
-            .overlay(alignment: .top) { Divider() }
+            .background(Theme.pane)
+            .overlay(alignment: .top) { DesktopRule() }
         }
     #endif
 }

@@ -55,7 +55,7 @@ struct AppDetailSheet: View {
             }
         }
         #if os(macOS)
-            .zoomedFrame(width: 440, height: 520)
+            .sheetFrame(width: 440, height: 520)
         #endif
         .task {
             // Show its tools straight away, unless it's off or already tested.
@@ -80,11 +80,7 @@ struct AppDetailSheet: View {
 
     private var header: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: AppSymbol.name(for: server))
-                .zoomedFont(size: 18)
-                .foregroundStyle(Theme.secondaryInk)
-                .zoomedFrame(width: 36, height: 36)
-                .background(Theme.selection, in: RoundedRectangle(cornerRadius: 9))
+            ServiceTile(name: server.name, symbol: AppSymbol.name(for: server), side: 36)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(server.url ?? ([server.command ?? ""] + server.args).joined(separator: " "))

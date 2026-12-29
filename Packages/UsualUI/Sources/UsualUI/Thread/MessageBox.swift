@@ -51,6 +51,8 @@ struct MessageBox: View {
         var sessionBot: SessionBotButton? = nil
         /// Chats only: the chat's side questions, before its model. Not while you dictate or record.
         var sideQuestions: SideQuestionsButton? = nil
+        /// Chats only: the gateway's saved prompts, for the button, ⌃⌘P and `/prompts`.
+        var savedPrompts: SavedPromptLibrary? = nil
     #endif
     /// Chats: the Bot whose speech-to-text hears gateway dictation. Rooms leave it `nil`: the
     /// gateway's own profile, whatever the routing.
@@ -78,6 +80,10 @@ struct MessageBox: View {
         @AppStorage(AppPreferences.commandReturnKey) private var commandReturn = false
         @State private var input = TypingFocus.Input()
         @State private var quoteField = QuoteField()
+        /// Saved Prompts is open, and what for.
+        @State private var promptsOpening: PromptsOpening?
+        /// Where the cursor goes once Saved Prompts has closed, in UTF-16.
+        @State private var cursorAfterPrompts: Int?
         @Environment(\.messageBoxTakesTyping) private var takesTypingHere
         /// The terminal drawer's shell, when focused, takes the keys it's typed and pasted itself.
         @State private var shellHasFocus = false
@@ -319,7 +325,7 @@ struct MessageBox: View {
     }
     private var rowSpacing: CGFloat {
         #if os(macOS)
-            sessionBot != nil ? Theme.zoomed(12, for: dynamicTypeSize) : 4
+            Theme.zoomed(sessionBot != nil ? 12 : 4, for: dynamicTypeSize)
         #else
             4
         #endif
@@ -336,7 +342,7 @@ struct MessageBox: View {
     /// The text's least room in the one row: a take's status and the model's name give way to it.
     private var minTextWidth: CGFloat? {
         #if os(macOS)
-            lineDraws || model != nil || sideQuestions != nil
+            lineDraws || model != nil || sideQuestions != nil || savedPrompts != nil
                 ? Theme.zoomed(DictationStatus.fieldRoom, for: dynamicTypeSize) : nil
         #else
             nil
@@ -617,6 +623,7 @@ struct MessageBox: View {
                     openEditor()
                     return .handled
                 }
+                .modifier(promptsPresenter)
             #endif
     }
 
@@ -675,7 +682,7 @@ struct MessageBox: View {
                 // grows less than its zoom, so there wrapping decides.
                 ComposerLayout(
                     expanded: expanded || largeText, expandsAbove: expandsAbove,
-                    wrappedIndent: Self.expandedLeading - fieldLeading,
+                    wrappedIndent: Theme.zoomed(Self.expandedLeading - fieldLeading, for: dynamicTypeSize),
                     rowSpacing: rowSpacing,
                     fillSpacing: barDraws ? DictationBar.fillSpacing : nil,
                     minTextWidth: minTextWidth
@@ -726,8 +733,8 @@ struct MessageBox: View {
                             Text(text)
                                 .chatFont(size: Self.fontSize)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.leading, fieldLeading)
-                                .padding(.vertical, Self.fieldPadding)
+                                .zoomedPadding(.leading, fieldLeading)
+                                .zoomedPadding(.vertical, Self.fieldPadding)
                                 .allowsHitTesting(false)
                                 .accessibilityHidden(true)
                         }
@@ -754,7 +761,7 @@ struct MessageBox: View {
                     #if os(macOS)
                         // A take or a voice note needs the row.
                         if let sessionBot, !dictation.isActive, !voiceNotes.isRecording {
-                            sessionBot
+                            sessionBot.held(isSending: voiceNotes.isSending, isPreparing: videos.isPreparing)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .layoutValue(key: ComposerLayout.RoleKey.self, value: .fill)
                         }
@@ -815,19 +822,7 @@ struct MessageBox: View {
             }
             #if os(macOS)
                 .background {
-                    RoundedRectangle(cornerRadius: cornerRadius)
-                    .fill(Theme.surface)
-                    .shadow(color: .black.opacity(0.06), radius: 6, y: 2)
-                }
-                .overlay {
-                    RoundedRectangle(cornerRadius: cornerRadius)
-                    .strokeBorder(Theme.boxEdge, lineWidth: 1)
-                    // The box you type in has a slightly firmer edge.
-                    .overlay {
-                        RoundedRectangle(cornerRadius: cornerRadius)
-                        .strokeBorder(Theme.ink.opacity(focused ? 0.12 : 0), lineWidth: 1)
-                    }
-                    .allowsHitTesting(false)
+                    ComposerCapsule(cornerRadius: cornerRadius, focused: focused)
                 }
             #else
                 .glassEffect(Self.glass, in: RoundedRectangle(cornerRadius: cornerRadius))
@@ -962,11 +957,19 @@ struct MessageBox: View {
         return String(name)
     }
 
-    private var commandSuggestions: [SlashCommand] {
+    private var commandSuggestions: [Suggestion] {
         guard let commands, let query = slashQuery else { return [] }
         let matches = commands.matching(query)
         // Typed in full: nothing left to pick.
-        return matches.count == 1 && matches[0].name == "/" + query ? [] : matches
+        if matches.count == 1, matches[0].name == "/" + query { return [] }
+        #if os(macOS)
+            if canOpenPrompts, let own = SavedPromptsCommand.offered(for: query, beside: commands.list) {
+                return SlashCommands.matching(query, in: commands.list + [own]).map {
+                    $0 == own ? .savedPrompts($0) : .command($0)
+                }
+            }
+        #endif
+        return matches.map(Suggestion.command)
     }
 
     /// Puts the picked name in place of the `/word` being typed.
@@ -979,7 +982,8 @@ struct MessageBox: View {
     /// The `/` menu's matches, else the `@` menu's.
     private var menu: [Suggestion] {
         guard menuText != dismissedText else { return [] }
-        if !commandSuggestions.isEmpty { return commandSuggestions.map(Suggestion.command) }
+        let commands = commandSuggestions
+        if !commands.isEmpty { return commands }
         return suggestions.map(Suggestion.mention)
     }
 
@@ -992,6 +996,11 @@ struct MessageBox: View {
         switch item {
         case .command(let command): complete(with: command)
         case .mention(let mention): complete(with: mention)
+        case .savedPrompts:
+            #if os(macOS)
+                // The command goes; what was typed before it stays.
+                openPrompts(leaving: String(menuText.dropLast((slashQuery?.count ?? 0) + 1)))
+            #endif
         }
     }
 
@@ -1157,7 +1166,7 @@ struct MessageBox: View {
                 // On Mac, onSubmit can fire after the same key commits the marked text.
                 .onSubmit { submit() }
             #endif
-            .padding(.leading, fieldLeading)
+            .zoomedPadding(.leading, fieldLeading)
             #if os(macOS)
                 // Clear of the scroll knob, and as far from the box's edge as the leading side.
                 .padding(.trailing, 8)
@@ -1165,7 +1174,7 @@ struct MessageBox: View {
             #if os(iOS)
                 .padding(.trailing, expandShows ? DraftExpandButton.extraTrailing : 0)
             #endif
-            .padding(.vertical, Self.fieldPadding)
+            .zoomedPadding(.vertical, Self.fieldPadding)
             .onGeometryChange(for: CGFloat.self, of: \.size.height) {
                 fieldHeight = $0; MotionWatch.box($0)
             }
@@ -1194,6 +1203,7 @@ struct MessageBox: View {
                 } else {
                     #if os(macOS)
                         if let sideQuestions, !dictation.isActive { sideQuestions.id(conversation) }
+                        if canOpenPrompts { SavedPromptsButton { openPrompts() } }
                         if let model, !dictation.isActive { model.id(conversation) }
                     #endif
                     cornerMic
@@ -1283,13 +1293,12 @@ struct MessageBox: View {
     }
 
     #if os(macOS)
-        /// The box's corner while a reply runs, with or without a draft: a filled disc in ink, the
-        /// size of Send. The menu bar's ⌘. stops too (`stopReply`).
+        /// The box's corner while a reply runs, with or without a draft: Send's disc, in the Bot's
+        /// colour. The menu bar's ⌘. stops too (`stopReply`).
         private var macStop: some View {
             RoundButton(
                 systemImage: "stop.fill", label: String(localized: "Stop"), help: stopLabel,
-                shortcut: .stop.spoken(), prominent: false, fill: Theme.primary, ink: Theme.primaryInk,
-                scale: 14, action: stop
+                shortcut: .stop.spoken(), action: stop
             )
             .testFrame("boxStop")
         }
@@ -1632,6 +1641,13 @@ struct MessageBox: View {
             voiceNotes.finish()
             return
         }
+        #if os(macOS)
+            // Also with the menu closed, or words after it: the command is never sent.
+            if canOpenPrompts, let rest = SavedPromptsCommand.rest(of: text, beside: commands?.list ?? []) {
+                openPrompts(leaving: rest)
+                return
+            }
+        #endif
         guard canSubmit else { return }
         // Send while dictating sends what you said, once its last words are in. On-device words
         // already in the box go at once, as before: its last words can take up to `settleLimit`.
@@ -1680,6 +1696,87 @@ struct MessageBox: View {
         quotes?.wrappedValue.removeAll(where: quoted.contains)
         putKeyboardAway()
     }
+
+    #if os(macOS)
+        // MARK: Saved prompts
+
+        /// Not while a take or a voice note has the box.
+        private var canOpenPrompts: Bool { savedPrompts != nil && !dictation.isActive && !voiceNotes.isRecording }
+
+        /// The text Saved Prompts is for: another gateway, chat or edit closes it.
+        private var promptsOwner: String {
+            "\(savedPrompts?.id ?? "") \(conversation) \(editing?.wrappedValue == true)"
+        }
+
+        private var promptsPresenter: SavedPromptsPresenter {
+            SavedPromptsPresenter(
+                library: savedPrompts, owner: promptsOwner, takesKey: takesTyping && canOpenPrompts && !editorOpen,
+                isOpen: Binding(
+                    get: { promptsOpening.map { $0.owner == promptsOwner } ?? false },
+                    set: { if !$0 { promptsOpening = nil } }),
+                // A quote among your words isn't yours to save.
+                draft: said, open: { openPrompts() }, insert: insertPrompt,
+                left: {
+                    promptsOpening = nil
+                    cursorAfterPrompts = nil
+                }, closed: promptsClosed)
+        }
+
+        /// `rest` is the draft without the `/prompts` that opened it.
+        private func openPrompts(leaving rest: String? = nil) {
+            guard canOpenPrompts else { return }
+            if let rest {
+                longPaste.forgetUndo()
+                replaceText(with: rest)
+                promptsOpening = PromptsOpening(owner: promptsOwner, text: rest, cursor: rest.utf16.count)
+            } else {
+                promptsOpening = PromptsOpening(owner: promptsOwner, text: text, cursor: boxCursor)
+            }
+            cursorAfterPrompts = promptsOpening?.cursor
+        }
+
+        /// The cursor in the box, read before the sheet takes the keyboard.
+        private var boxCursor: Int? {
+            guard focused else { return nil }
+            if let editor = input.window?.firstResponder as? NSTextView, editor.isFieldEditor, editor.string == text {
+                return NSMaxRange(editor.selectedRange())
+            }
+            return DraftCaret.closeOffset(panelCaret: nil, selection: selection, in: text)
+        }
+
+        /// A prompt joins what's typed, at the cursor or after it all. It replaces and sends nothing.
+        private func insertPrompt(_ prompt: String) -> Bool {
+            guard !prompt.isEmpty, let opening = promptsOpening, opening.owner == promptsOwner else { return false }
+            let placed = quotes?.wrappedValue.filter(\.isPlaced) ?? []
+            let joined = PromptInsertion(
+                // The text can have changed under the sheet, as when a message comes back unsent.
+                prompt, into: text, at: opening.text == text ? opening.cursor : nil,
+                keepingWhole: InlineQuotes.marks(in: text, quotes: placed).map(\.range))
+            longPaste.forgetUndo()
+            replaceText(with: joined.text)
+            cursorAfterPrompts = joined.cursor
+            return true
+        }
+
+        /// Back to typing, where the cursor was or after the prompt that went in.
+        private func promptsClosed() {
+            focused = true
+            let kept = text
+            let cursor = cursorAfterPrompts ?? kept.utf16.count
+            cursorAfterPrompts = nil
+            let window = input.window
+            Task { @MainActor in
+                // As in `closeEditor`: AppKit can select the whole draft some turns after focus, and
+                // the next key would replace it.
+                for _ in 0..<12 {
+                    guard text == kept else { return }
+                    selection = DraftCaret.selection(utf16: cursor, in: text)
+                    restoreBoxCaret(cursor, in: window)
+                    try? await Task.sleep(for: .milliseconds(15))
+                }
+            }
+        }
+    #endif
 
     // MARK: Long pastes and voice notes
 
@@ -1998,10 +2095,6 @@ private struct RoundButton: View {
     var spins = false
     /// A take is running: Send and Queue come and go at once (`TakeSwap`), not with `main`'s fade.
     var inTake = false
-    /// The circle and symbol in colours of their own: the Mac's Stop, ink with a square in the
-    /// pane's colour.
-    var fill: Color?
-    var ink: Color?
     var scale: CGFloat = 12
     let action: () -> Void
     @Environment(\.isEnabled) private var isEnabled
@@ -2010,12 +2103,15 @@ private struct RoundButton: View {
         Button(action: action) {
             ComposerGlyph(
                 systemImage: systemImage, scale: scale, weight: .bold, prominent: prominent,
-                spinning: pressed && spins, ink: ink)
+                spinning: pressed && spins)
         }
-        .composerGlass(prominent: prominent, fill: fill)
+        .composerGlass(prominent: prominent)
         // The bar's Send and its spinner are two buttons: the glass style would fade one into the other.
         .modifier(SpinSwap(on: spins, spinning: pressed && spins, inTake: inTake))
-        .opacity(prominent && dimsWhenOff && !isEnabled ? 0.4 : 1)
+        // The Mac's disc dims itself.
+        #if os(iOS)
+            .opacity(prominent && dimsWhenOff && !isEnabled ? 0.4 : 1)
+        #endif
         .scaleEffect(pressed && !spins ? 0.86 : 1)
         // The bar's Send turns into its spinner at once.
         .animation(spins ? nil : .snappy(duration: 0.15), value: pressed)

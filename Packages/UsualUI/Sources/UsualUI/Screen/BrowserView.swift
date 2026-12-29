@@ -22,7 +22,7 @@ struct BrowserView: View {
     var body: some View {
         VStack(spacing: 0) {
             bar
-            Divider()
+            DesktopRuleLine()
             stage
         }
         .background(Theme.window)

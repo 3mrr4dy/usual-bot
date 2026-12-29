@@ -60,19 +60,21 @@ struct AskHermesSheet: View {
                 } label: {
                     HStack(spacing: 12) {
                         Image(systemName: topic.symbol)
-                            .frame(width: 24)
+                            .clientFont(size: 15, phone: 17)
+                            .zoomedFrame(width: 24)
                             .foregroundStyle(Theme.secondaryInk)
                             .accessibilityHidden(true)
                         Text(topic.title).foregroundStyle(Theme.ink)
                         Spacer(minLength: 0)
-                        Image(systemName: "chevron.forward")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(Theme.secondaryInk)
-                            .accessibilityHidden(true)
+                        RowChevron()
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.clickable(.plain))
+                #if os(macOS)
+                    .formRowOpens()
+                #else
+                    .buttonStyle(.clickable(.plain))
+                #endif
             }
         } header: {
             Text("What should Hermes set up?")
@@ -86,7 +88,7 @@ struct AskHermesSheet: View {
     @ViewBuilder private var writing: some View {
         Section {
             TextEditor(text: $message)
-                .frame(minHeight: 120)
+                .zoomedFrame(minHeight: 120)
                 .textInputTint()
                 .accessibilityLabel(Text("Message"))
                 .formRowField()
@@ -120,7 +122,7 @@ struct AskHermesSheet: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Run this on \(machine) instead:")
                         Text(command)
-                            .font(.system(.callout, design: .monospaced))
+                            .clientFont(size: 13, phone: 16, design: .monospaced)
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             #if os(macOS)
@@ -256,7 +258,7 @@ private struct AsksHermes: ViewModifier {
                 )
                 #if os(macOS)
                     // Fits inside Settings' window, which is 640 by 560.
-                    .zoomedFrame(width: 480, height: 500)
+                    .sheetFrame(width: 480, height: 500)
                 #else
                     .appPreferences()
                 #endif

@@ -112,9 +112,9 @@ struct DraftEditor: View {
                 HStack {
                     Button(action: close) {
                         Image(systemName: "xmark")
-                            .font(.system(size: 12, weight: .bold))
+                            .zoomedFont(size: 12, weight: .bold)
                             .foregroundStyle(Theme.secondaryInk)
-                            .frame(width: 30, height: 30)
+                            .zoomedFrame(width: 30, height: 30)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(Text("Close"))
@@ -124,7 +124,7 @@ struct DraftEditor: View {
                     if queue != nil, isRunning {
                         Button(action: queueSend) {
                             Image(systemName: "text.line.last.and.arrowtriangle.forward")
-                                .frame(width: 30, height: 30)
+                                .zoomedFrame(width: 30, height: 30)
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(Text("Queue"))
@@ -133,9 +133,9 @@ struct DraftEditor: View {
                     }
                     Button(action: send) {
                         Image(systemName: "arrow.up")
-                            .font(.system(size: 12, weight: .bold))
+                            .zoomedFont(size: 12, weight: .bold)
                             .foregroundStyle(.white)
-                            .frame(width: 30, height: 30)
+                            .zoomedFrame(width: 30, height: 30)
                             .background(accent, in: Circle())
                     }
                     .buttonStyle(.plain)
@@ -154,7 +154,7 @@ struct DraftEditor: View {
                     attach()
                     Spacer()
                     Text("Esc closes · ⌘Return sends")
-                        .font(.system(size: 11))
+                        .zoomedFont(size: 11)
                         .foregroundStyle(Theme.secondaryInk)
                     Spacer()
                     mic

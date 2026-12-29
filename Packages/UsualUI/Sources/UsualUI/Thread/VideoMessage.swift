@@ -99,7 +99,7 @@ struct VideoMessage: View {
             .overlay(alignment: .bottomTrailing) {
                 Text(PlayableText.time(video.duration))
                     // On a fixed-size video, so it doesn't grow with the text.
-                    .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                    .scaledFont(size: 11.5, weight: .semibold).monospacedDigit()
                     .foregroundStyle(.white)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 3)

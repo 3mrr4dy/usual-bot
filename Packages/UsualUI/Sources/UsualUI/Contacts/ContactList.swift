@@ -8,6 +8,9 @@ import SwiftUI
 /// The Unread filter keeps chats with something unread or waiting on you, and a pill floats over
 /// the list while unread chats are scrolled out of sight.
 struct ContactList: View {
+    /// Mac: how far the sidebar's footer fades out over the list (`RootView.sidebarFooter`).
+    static let footerFade: CGFloat = 28
+
     let contacts: [Contact]
     /// How the list is grouped; `nil` lists everything together.
     var sections: SidebarSections?
@@ -18,6 +21,7 @@ struct ContactList: View {
     /// The narrow window's rail: avatars only.
     var compact = false
     @Binding var selection: Contact.ID?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// Messages that match `query`, shown under the chats (iPhone; the Mac searches in its palette).
     var messages: [MessageHit] = []
     /// Whether the gateway is still searching older messages, or can't be asked.
@@ -205,7 +209,13 @@ struct ContactList: View {
                         #if os(macOS)
                             .railHoverPill(compact)
                         #endif
-                        .padding(.vertical, 10)
+                        .padding(.top, 10)
+                        #if os(macOS)
+                            // Clear of the fade over the footer.
+                            .zoomedPadding(.bottom, Self.footerFade)
+                        #else
+                            .padding(.bottom, 10)
+                        #endif
                     }
                 }
                 .animation(.smooth(duration: 0.2), value: jump)
@@ -523,7 +533,8 @@ struct ContactList: View {
                 dragGeometry.blocks[block.id] = $0
             }
             .background(
-                dropTarget == .block(block.id) ? Theme.selection : .clear, in: RoundedRectangle(cornerRadius: 12)
+                dropTarget == .block(block.id) ? Theme.sidebarSelection : .clear,
+                in: Theme.sidebarRowShape(for: dynamicTypeSize)
             )
         }
 
@@ -551,18 +562,17 @@ struct ContactList: View {
         @ViewBuilder private func row(_ contact: Contact, byID: [Contact.ID: Contact]) -> some View {
             let isSelected = contact.id == selection
             let members = Self.members(of: contact, in: byID)
+            let shape = Theme.sidebarRowShape(for: dynamicTypeSize)
             let row = Button {
                 selection = contact.id
             } label: {
                 ContactRow(contact: contact, members: members, compact: compact)
                     .padding(.horizontal, compact ? 6 : 10)
-                    .padding(.vertical, 4)
-                    .background(
-                        isSelected ? Theme.selection : .clear, in: RoundedRectangle(cornerRadius: 12)
-                    )
-                    .hoverHighlight(in: RoundedRectangle(cornerRadius: 12))
+                    .padding(.vertical, compact ? 4 : 5)
+                    .background(isSelected ? Theme.sidebarSelection : .clear, in: shape)
+                    .hoverHighlight(in: shape, isSidebar: true)
                     .railHover(contact, members: members, enabled: compact)
-                    .contentShape(RoundedRectangle(cornerRadius: 12))
+                    .contentShape(shape)
             }
             .buttonStyle(OpensOnPress { selection = contact.id })
             // ⌘-double-click opens the chat in a window of its own, as a Finder folder in a new tab.

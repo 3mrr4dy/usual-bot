@@ -65,23 +65,21 @@ struct WhoAnswersSection: View {
 
     var body: some View {
         Section {
-            Picker("Who answers", selection: $routing) {
+            SettingsPicker("Who answers", selection: $routing) {
                 ForEach(modes, id: \.self) { Text($0.title).tag($0) }
             }
-            .clickable()
             if routing == .lead {
                 if members.isEmpty {
                     Text("Pick the Bots, then the lead.")
                         .foregroundStyle(Theme.secondaryInk)
                 } else {
-                    Picker(
+                    SettingsPicker(
                         "Lead",
                         selection: Binding(
                             get: { LeadChoice.resolved(lead, among: members) }, set: { lead = $0 })
                     ) {
                         ForEach(members) { Text($0.name).tag(Optional($0.id)) }
                     }
-                    .clickable()
                 }
             }
         } footer: {
@@ -169,7 +167,7 @@ struct RoomSettingsSheet: View {
             .disabled(isSaving)
         }
         #if os(macOS)
-            .zoomedFrame(width: 440, height: 520)
+            .sheetFrame(width: 440, height: 520)
         #endif
     }
 

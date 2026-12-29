@@ -138,6 +138,7 @@ struct MessageRow<Content: View>: View {
     /// What detection found in `text`, once it has run.
     @State private var detected: DetectedTextFound?
     #if os(macOS)
+        @Environment(\.sessionActions) private var sessionActions
         @Environment(\.windowZoom) private var zoom
     #endif
     #if os(iOS)
@@ -177,7 +178,12 @@ struct MessageRow<Content: View>: View {
                 .background { Color.clear.contentShape(Rectangle()) }
                 .contextMenu { if let actions { menu(actions) } }
                 .padding(isMine ? .leading : .trailing, slot)
-                .overlay(alignment: barAlignment) { placedBar }
+                // Under a reply the bar hangs from the message's bottom by its own top. The guide has
+                // to be out here: macOS 26.7 drops one set inside `placedBar`'s `if`, and the bar
+                // then sat on the reply's last line.
+                .overlay(alignment: barAlignment) {
+                    placedBar.alignmentGuide(.bottom) { $0[isBeside ? .bottom : .top] }
+                }
                 // Near the message shows the bar: where the bar goes, hidden bar and all, and a
                 // margin on the outer side. No further above or below, where it would reach the
                 // next message and show two bars at once.
@@ -329,6 +335,13 @@ struct MessageRow<Content: View>: View {
         if let pins = actions.pins, pins.canPin(item) {
             Button(pins.isPinned(item) ? "Unpin" : "Pin") { pins.toggle(item) }
         }
+        #if os(macOS)
+            if let sessionActions, let chat = chatContact?.id, !isWriting,
+                SessionActions.canBranch(item, in: chat)
+            {
+                Button("Branch from Here") { sessionActions.branch(from: item, in: chat) }
+            }
+        #endif
         // VoiceOver can't grey an action out, so they're offered only while they'd run.
         if actions.rewindUnavailable(item) == nil {
             if actions.canEdit(item) { Button("Edit") { actions.edit(item) } }
@@ -472,7 +485,6 @@ struct MessageRow<Content: View>: View {
             }
             .padding(.top, barGap)
             .padding(atRight ? .trailing : .leading, isMine ? 0 : (atRight ? 0 : bubbleInset) - barIconInset)
-            .alignmentGuide(.bottom) { $0[isMine ? .bottom : .top] }
         }
 
         /// How far beside the message, away from the bar, the pointer still counts as on it.
@@ -555,6 +567,7 @@ struct MessageRow<Content: View>: View {
                     ForEach(MessageBarItems.menu(item, actions, isMine: isBeside, canRead: canRead), id: \.self) {
                         menuItem($0, actions)
                     }
+                    branchButton
                     rewindButtons(actions)
                 } label: {
                     Image(systemName: "ellipsis").zoomedFrame(width: 28, height: defaultBarHeight)
@@ -663,7 +676,17 @@ struct MessageRow<Content: View>: View {
             readButton
             markUnreadButton(actions)
             pinButton(actions)
+            branchButton
             rewindButtons(actions)
+        }
+
+        /// In a session: a new one that starts with the words up to this message.
+        @ViewBuilder private var branchButton: some View {
+            if let sessionActions, let chat = chatContact?.id, !isWriting,
+                SessionActions.canBranch(item, in: chat)
+            {
+                BranchButton(actions: sessionActions, item: item, chat: chat)
+            }
         }
 
         /// An emoji as an image, for a menu palette.

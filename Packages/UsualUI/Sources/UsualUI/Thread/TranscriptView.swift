@@ -748,6 +748,9 @@ struct ItemView: View, Equatable {
     var used: ReplyTools? = nil
     @Environment(\.highlightedItem) private var highlighted
     @Environment(\.editingFrom) private var editingFrom
+    #if os(macOS)
+        @Environment(\.botConversation) private var withBots
+    #endif
     @Environment(\.waitingAsks) private var waitingAsks
     @Environment(\.drawsReplyBubble) private var drawsBubble
     #if os(macOS)
@@ -767,9 +770,8 @@ struct ItemView: View, Equatable {
             .opacity(editingFrom.map { item.id > $0 } == true ? 0.4 : 1)
             .animation(.easeOut(duration: 0.15), value: editingFrom)
             #if os(macOS)
-                // 24 pt between turns: the stack's 12, and this 12 when a reply doesn't join the one
-                // above. After a session's reply it's 32, with the room it leaves for its hover bar.
-                .padding(.top, joinsAbove ? 0 : Theme.zoomed(Theme.turnSpacing, for: dynamicTypeSize))
+                // After a session's reply there's more, the room it leaves for its hover bar.
+                .fixedPadding(.top, Theme.rowRoom(joins: joinsAbove, bubbles: withBots, for: dynamicTypeSize))
             #endif
             // Behind the row, not over it. A message is outlined round its bubble instead: a box
             // the column's width left a short one sitting at one end.
@@ -923,6 +925,7 @@ struct UserBubbleContent: View {
     var joinsAbove = false
     var joinsBelow = false
     @Environment(\.botConversation) private var withBots
+    @Environment(\.dynamicTypeSize) private var zoom
     @Environment(\.chatContact) private var chatContact
     @Environment(\.chatFinder) private var finder
     @Environment(\.sentImages) private var sentImages
@@ -995,8 +998,8 @@ struct UserBubbleContent: View {
                 }
                 .foregroundStyle(Theme.userBubbleInk)
                 .messageTextSelection()
-                .padding(.horizontal, withBots ? BotBubble.padding.width : Theme.bubblePadding)
-                .padding(.vertical, withBots ? BotBubble.padding.height : 9)
+                .zoomedPadding(.horizontal, withBots ? BotBubble.padding.width : Theme.bubblePadding)
+                .zoomedPadding(.vertical, withBots ? BotBubble.padding.height : Theme.bubblePaddingAbove)
                 .background { fill }
             }
         }
@@ -1006,10 +1009,11 @@ struct UserBubbleContent: View {
     @ViewBuilder private var fill: some View {
         if withBots {
             BotBubble(
-                shape: BotBubble.corners(isMine: true, joinsAbove: joinsAbove, joinsBelow: joinsBelow),
+                shape: BotBubble.corners(
+                    isMine: true, joinsAbove: joinsAbove, joinsBelow: joinsBelow, zoom: zoom),
                 yours: chatContact?.accent ?? Theme.userBubble)
         } else {
-            RoundedRectangle(cornerRadius: 18).fill(Theme.userBubble)
+            RoundedRectangle(cornerRadius: Theme.zoomed(18, for: zoom)).fill(Theme.userBubble)
         }
     }
 

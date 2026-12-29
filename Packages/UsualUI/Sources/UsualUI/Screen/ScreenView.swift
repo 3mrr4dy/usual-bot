@@ -18,7 +18,7 @@ struct ScreenView: View {
     var body: some View {
         VStack(spacing: 0) {
             controlBar
-            Divider()
+            DesktopRuleLine()
             stage
         }
         .background(Theme.window)

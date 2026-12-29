@@ -210,6 +210,7 @@ extension View {
 
         var body: some View {
             content
+                .keepsWindowZoom()
                 .fixedSize()
                 .modifier(DesktopFloatSurface())
                 .onGeometryChange(for: CGSize.self) {

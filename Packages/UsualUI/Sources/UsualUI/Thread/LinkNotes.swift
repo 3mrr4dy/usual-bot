@@ -81,7 +81,7 @@ struct ConnectionNotice: View {
         Group {
             if isShown, status.applies, !status.isOnline {
                 ConnectionNoticeBar(subject: subject, asOf: asOf)
-                    .padding(.bottom, Self.overBoxSpacing)
+                    .zoomedPadding(.bottom, Self.overBoxSpacing)
                     .showsOverComposer()
                     .transition(.opacity)
             } else {
@@ -147,7 +147,7 @@ struct ConnectionNoticeBar: View {
             }
         }
         .padding(.leading, 14)
-        .padding(.trailing, StatusLook.actionInset)
+        .zoomedPadding(.trailing, StatusLook.actionInset)
         .zoomedFrame(minHeight: StatusLook.strip)
         .frame(maxWidth: .infinity, alignment: .leading)
         .statusSurface()

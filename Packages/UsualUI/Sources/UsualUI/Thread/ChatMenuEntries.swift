@@ -11,6 +11,7 @@
         @Environment(\.chatLinking) private var linking
         @Environment(\.pushSettings) private var push
         @Environment(\.gatewayOnline) private var isOnline
+        @Environment(\.sessionActions) private var sessionActions
         @AppStorage("showsTerminal") private var showsTerminal = false
         /// The terminal is the Advanced view's.
         @AppStorage(AppPreferences.advancedViewKey) private var advanced = false
@@ -25,11 +26,13 @@
                 entries += [
                     .heading(contact.name),
                     .action(
-                        String(localized: "View Profile"), systemImage: "person.crop.circle", action: { toggleProfile() }),
+                        String(localized: "View Profile"), systemImage: "person.crop.circle",
+                        action: { toggleProfile() }),
                     .separator,
                 ]
             }
             entries += tools(contact, thread: thread, controls: controls)
+            if let sessionActions { entries += sessionActions.entries(for: contact.id) }
             entries.append(.separator)
             // A session follows its Bot's alerts.
             if !SessionRef.isSession(contact.id) { entries += alerts(contact) }

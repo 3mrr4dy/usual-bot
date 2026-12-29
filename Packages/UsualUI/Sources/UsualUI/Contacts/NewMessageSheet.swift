@@ -34,7 +34,7 @@ struct NewMessageSheet: View {
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(contact.name).lineLimit(1)
                                     if contact.kind != .agent {
-                                        Text("Room").font(.caption).foregroundStyle(Theme.secondaryInk)
+                                        Text("Room").scaledFont(size: 11.5).foregroundStyle(Theme.secondaryInk)
                                     }
                                 }
                                 Spacer(minLength: 8)

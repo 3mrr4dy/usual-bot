@@ -160,10 +160,7 @@ private struct ChoiceRow: View {
                         .lineLimit(Self.summaryLines)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.right")
-                    .scaledFont(size: 12, weight: .semibold)
-                    .foregroundStyle(Theme.secondaryInk)
-                    .accessibilityHidden(true)
+                RowChevron()
             }
             .padding(.vertical, 2)
             .contentShape(Rectangle())
@@ -175,7 +172,7 @@ private struct ChoiceRow: View {
             .accessibilityValue(Text(summary))
         }
         // A row that opens the next page, as a list's navigation row: no button chrome.
-        .buttonStyle(.clickable)
+        .formRowOpens()
     }
 }
 

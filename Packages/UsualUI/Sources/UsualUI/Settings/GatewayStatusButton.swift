@@ -52,15 +52,18 @@ import SwiftUI
                                 \.layoutDirection,
                                 TextDirection.of(name) == .rightToLeft ? .rightToLeft : .leftToRight)
                         if let subline {
-                            Text(verbatim: subline)
-                                .desktopText(.subline, color: link.isOnline ? Theme.ink : nil)
-                                .lineLimit(1)
+                            // Whole words at any width: a word or two where the sentence is too long.
+                            ViewThatFits(in: .horizontal) {
+                                sublineText(subline.long)
+                                sublineText(subline.short)
+                            }
                         }
                     }
-                    Spacer(minLength: 0)
+                    // Not a `Spacer`: its own gap cut the words short beside the footer's buttons.
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(.leading, 6)
-                .padding(.trailing, 8)
+                .padding(.trailing, 2)
                 .zoomedFrame(height: Self.height)
             }
         }
@@ -81,14 +84,20 @@ import SwiftUI
             return first.map { String($0).uppercased() } ?? ""
         }
 
+        private func sublineText(_ words: String) -> some View {
+            Text(verbatim: words)
+                .desktopText(.subline, color: link.isOnline ? Theme.ink : nil)
+                .lineLimit(1)
+        }
+
         /// Nothing while all is well. Another gateway's news shows here, so it's seen without the menu.
-        private var subline: String? {
+        private var subline: (long: String, short: String)? {
             switch link {
-            case .connecting: return String(localized: "Connecting…")
-            case .offline: return String(localized: "Offline, retrying…")
+            case .connecting: return (String(localized: "Connecting…"), String(localized: "Connecting…"))
+            case .offline: return (String(localized: "Offline, retrying…"), String(localized: "Offline"))
             case .online:
                 let other = model.gateways.first { model.gatewaysWithNews.contains($0.id) }
-                return other.map { String(localized: "New on \($0.displayName)") }
+                return other.map { (String(localized: "New on \($0.displayName)"), String(localized: "New")) }
             }
         }
 

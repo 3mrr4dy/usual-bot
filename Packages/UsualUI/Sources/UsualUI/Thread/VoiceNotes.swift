@@ -266,7 +266,7 @@ struct VoiceNoteLevels: View {
         HStack(spacing: 8) {
             Circle()
                 .fill(Color.red)
-                .frame(width: 8, height: 8)
+                .zoomedFrame(width: 8, height: 8)
                 .opacity(recorder.phase == .recording ? 1 : 0.3)
             Text(VoiceNoteRecorder.clock(recorder.seconds))
                 .scaledFont(size: 13).monospacedDigit()
@@ -324,7 +324,7 @@ struct VoiceNoteTile: View {
                         .lineLimit(2)
                 }
             }
-            .frame(maxWidth: 220, alignment: .leading)
+            .zoomedFrame(maxWidth: 220, alignment: .leading)
             .fixedSize(horizontal: true, vertical: false)
         }
         .padding(.leading, 12)

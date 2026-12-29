@@ -49,7 +49,7 @@ struct NewBotSheet: View {
             }
         }
         #if os(macOS)
-            .zoomedFrame(width: 420, height: 620)
+            .sheetFrame(width: 420, height: 620)
         #endif
         .task { await editing.checkBackups() }
     }
@@ -78,6 +78,7 @@ struct NewBotSheet: View {
                     .frame(maxWidth: .infinity)
                     .multilineTextAlignment(.center)
             }
+            .settingsBare()
             Section {
                 FormRowLabel("Name") {
                     TextField("Name", text: $name, prompt: Text("Bot name"))

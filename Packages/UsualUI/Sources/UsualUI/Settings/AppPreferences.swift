@@ -31,12 +31,16 @@ extension EnvironmentValues {
 
 extension View {
     /// Apply at each window and panel root so preferences update every surface immediately.
-    /// `zooms`: the Mac's View ▸ Zoom applies here. Settings, a window of the system's own, doesn't.
-    public func appPreferences(zooms: Bool = true) -> some View { modifier(PreferencesStyle(zooms: zooms)) }
+    /// Standalone windows take ⌘= as well as the menu's ⌘+. The main window handles this
+    /// separately so tables and image viewers can take over while they are open.
+    public func appPreferences(zooms: Bool = true, secondaryZoomKeys: Bool = false) -> some View {
+        modifier(PreferencesStyle(zooms: zooms, secondaryZoomKeys: secondaryZoomKeys))
+    }
 }
 
 private struct PreferencesStyle: ViewModifier {
     let zooms: Bool
+    let secondaryZoomKeys: Bool
     @AppStorage(AppPreferences.appearanceKey) private var appearance = "system"
     @AppStorage(AppPreferences.textSizeKey) private var textSize = 0
     #if os(macOS)
@@ -51,6 +55,7 @@ private struct PreferencesStyle: ViewModifier {
             .environment(\.messageTextSize, Theme.scaled(Theme.messageSize + textAdjustment, for: textSizeCategory))
             #if os(macOS)
                 .modifier(MacZoom(size: zooms ? Zoom.size(zoom) : .large))
+                .zoomKeys($zoom, enabled: zooms && secondaryZoomKeys)
                 .environment(\.windowZoom, zooms ? Zoom.size(zoom) : .large)
                 .progressViewStyle(DesktopProgressStyle())
                 .toggleStyle(.systemSwitch)

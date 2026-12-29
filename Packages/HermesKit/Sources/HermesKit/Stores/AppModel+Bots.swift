@@ -254,6 +254,7 @@ extension AppModel {
         renamedAgents[old] = new
         // First, so the chat made under the new ID finds what waits to send.
         drafts.move(from: old, to: new)
+        moveNewSessionDraft(from: old, to: new)
         if let thread = threads.removeValue(forKey: old) {
             let released = thread.release()
             if threads[new] == nil, thread.phase == .ready {
@@ -266,6 +267,7 @@ extension AppModel {
         pictures.move(old, to: new)
         sections.renameAgent(from: old, to: new)
         snoozes.renameAgent(from: old, to: new)
+        botPauses?.rename(from: old, to: new)
         sessionMarks.renameProfile(from: old, to: new)
         phone.renameAgent(from: old, to: new)
         if let index = contacts.firstIndex(where: { $0.id == old }) {
@@ -283,6 +285,7 @@ extension AppModel {
         pictures.forget(id)
         sections.forget(id)
         snoozes.forget(id)
+        botPauses?.forget(id)
         phone.forgetAgent(id)
         drafts.forget(id)
         alertsCleared?(id)

@@ -75,7 +75,7 @@ public struct RootView<ConnectOptions: View, GatewayMenu: View>: View {
                             }
                         }
                     }
-                    .zoomedFrame(width: 520, height: 400)
+                    .sheetFrame(width: 520, height: 400)
                 }
             #endif
             #if os(macOS)
@@ -110,7 +110,7 @@ public struct RootView<ConnectOptions: View, GatewayMenu: View>: View {
                 YoureInSheet(model: model) { model.youreIn = nil }
                     .environment(\.botPictures, model.pictures)
                     #if os(macOS)
-                        .zoomedFrame(width: 440, height: 560)
+                        .sheetFrame(width: 440, height: 560)
                     #endif
             }
             // "I'm new", once Hermes is connected (`AppModel.requestedFirstBot`).
@@ -756,7 +756,7 @@ struct ContactsSplitView<Footer: View>: View {
                 ToolbarItem(placement: .navigation) {
                     // In the rail it stays, empty, keeping the title area's height.
                     if showsRail {
-                        Color.clear.frame(width: 0, height: 1).accessibilityHidden(true)
+                        Color.clear.frame(width: 1, height: 1).accessibilityHidden(true)
                     } else {
                         SidebarBar(showsSessions: sessions == nil ? nil : $sessionsSide, fit: barFit) {
                             HStack(spacing: 0) {
@@ -765,6 +765,7 @@ struct ContactsSplitView<Footer: View>: View {
                                         .accessibilityLabel(Text("Collapse Sidebar"))
                                         .systemTip("Collapse Sidebar", shortcut: .sidebar)
                                 }
+                                if barFit.showsFilter { unreadMenu }
                                 if barFit.showsSearch { searchButton }
                                 if barFit.showsNew { newButton }
                             }
@@ -848,10 +849,10 @@ struct ContactsSplitView<Footer: View>: View {
     @ViewBuilder private func chatList(compact: Bool) -> some View {
         #if os(macOS)
             if showsSessions, let sessions {
-                SessionListView(model: sessions, compact: compact, selection: picking) { id in
-                    sessionTabs.add(id)
-                    selection = id
-                }
+                SessionListView(
+                    model: sessions, compact: compact, selection: picking,
+                    openTab: { id in sessionTabs.add(id); selection = id },
+                    showMessage: { show($0) })
             } else {
                 botList(compact: compact)
             }
@@ -865,18 +866,19 @@ struct ContactsSplitView<Footer: View>: View {
         chatList(compact: compact)
         #if os(macOS)
             // The list scrolls under the window buttons and the toolbar, on the chat header's glass,
-            // and under the footer, which floats in glass like the chat's message box.
+            // and fades out over the footer.
             .safeAreaBar(edge: .top, spacing: 0) {
                 // The wide list's is in the toolbar (`SidebarBar`).
                 if sessions != nil, compact {
-                    SidebarModeSwitch(showsSessions: $sessionsSide, compact: true)
+                    SidebarModeSwitch(
+                        showsSessions: $sessionsSide, compact: true, scale: SidebarBarFit.scale(at: dynamicTypeSize))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 4)
                 }
             }
             .overlay(alignment: .top) { HeaderGlass(ground: Theme.window).frame(height: 0) }
             .safeAreaBar(edge: .bottom, spacing: 0) { sidebarFooter(compact: compact) }
-            .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
+            .scrollEdgeEffectStyle(.soft, for: .top)
             .background(Theme.window)
         #else
             .safeAreaInset(edge: .bottom) {
@@ -922,7 +924,23 @@ struct ContactsSplitView<Footer: View>: View {
             // The list's 10 pt side inset, so the glass lines up with the rows' highlight and the
             // top bar; level with the message box at the bottom.
             .padding(.horizontal, compact ? 0 : 10)
-            .padding(.bottom, ThreadPane.barEdgeMargin)
+            .zoomedPadding(.bottom, ThreadPane.barEdgeMargin)
+            .padding(.top, 4)
+            // The whole list's width, or in the rail a row's badge showed beside the circle.
+            .frame(maxWidth: .infinity)
+            // Solid, with a fade over it, so no row shows through the account (`scroll-edges`).
+            .background {
+                Theme.window
+                    .overlay(alignment: .top) {
+                        let fade = zoomed(Double(ContactList.footerFade))
+                        LinearGradient(
+                            colors: [Theme.window.opacity(0), Theme.window], startPoint: .top, endPoint: .bottom
+                        )
+                        .frame(height: fade)
+                        .offset(y: -fade)
+                    }
+                    .allowsHitTesting(false)
+            }
         }
     #endif
 
@@ -1055,7 +1073,9 @@ struct ContactsSplitView<Footer: View>: View {
         private var canLeaveRail: Bool { windowRoom.fitsFullList }
 
         private var barFit: SidebarBarFit {
-            SidebarBarFit(sidebar: sidebarWidth, hasSwitch: sessions != nil, showsSessions: showsSessions)
+            SidebarBarFit(
+                sidebar: sidebarWidth, hasSwitch: sessions != nil, showsSessions: showsSessions,
+                scale: SidebarBarFit.scale(at: dynamicTypeSize))
         }
 
         /// The sidebar's edge: drag it to resize. Let go narrower than a list fits and it settles
@@ -1287,30 +1307,32 @@ struct ContactsSplitView<Footer: View>: View {
         return readMarking.markAllRead
     }
 
-    #if os(iOS)
-        /// The Unread filter and Mark All as Read, beside New. Filled while the filter is on.
-        private var unreadMenu: some View {
-            Menu {
-                Toggle(
-                    "Unread Only", systemImage: "envelope.badge",
-                    isOn: $unreadOnly.animation(.smooth(duration: 0.2)))
-                Button("Mark All as Read", systemImage: "envelope.open") { markAllRead?() }
-                    .disabled(markAllRead == nil)
-            } label: {
-                Label(
-                    "Filter",
-                    systemImage: unreadOnly
-                        ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
-            }
-            .accessibilityLabel(Text("Filter"))
-            .accessibilityValue(unreadOnly ? Text("Unread only") : Text("All chats"))
+    /// The Unread filter and Mark All as Read, beside New. Filled while the filter is on.
+    private var unreadMenu: some View {
+        Menu {
+            Toggle(
+                "Unread Only", systemImage: "envelope.badge",
+                isOn: $unreadOnly.animation(.smooth(duration: 0.2)))
+            Button("Mark All as Read", systemImage: "envelope.open") { markAllRead?() }
+                .disabled(markAllRead == nil)
+        } label: {
+            Label(
+                "Filter",
+                systemImage: unreadOnly
+                    ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
         }
-    #endif
+        #if os(macOS)
+            .menuIndicator(.hidden)
+            .systemTip("Filter")
+        #endif
+        .accessibilityLabel(Text("Filter"))
+        .accessibilityValue(unreadOnly ? Text("Unread only") : Text("All chats"))
+    }
 
     @ViewBuilder private var newButton: some View {
         #if os(macOS)
             if showsSessions {
-                NewSessionButton(room: barFit.newSessionRoom, size: barFit.button) {
+                NewSessionButton(room: barFit.newSessionRoom, size: barFit.button, scale: barFit.scale) {
                     if NSEvent.modifierFlags.contains(.command) { sessionTabs.addBlank() }
                     selection = SessionRef.newID
                 }

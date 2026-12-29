@@ -7,28 +7,35 @@
     struct SidebarModeSwitch: View {
         @Binding var showsSessions: Bool
         let compact: Bool
+        /// The bar's (`SidebarBarFit.scale(at:)`).
+        var scale: CGFloat = 1
         @FocusState private var focused: Bool?
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
         nonisolated private static let gap: CGFloat = 2
         nonisolated private static func inset(_ compact: Bool) -> CGFloat { compact ? 2 : 3 }
         nonisolated private static func tab(_ compact: Bool) -> CGFloat { compact ? 28 : 30 }
-        nonisolated static func width(compact: Bool) -> CGFloat { 2 * (tab(compact) + inset(compact)) + gap }
+        nonisolated static func width(compact: Bool, scale: CGFloat = 1) -> CGFloat {
+            (2 * (tab(compact) + inset(compact)) + gap) * scale
+        }
 
         var body: some View {
-            HStack(spacing: Self.gap) {
+            SwiftUI.HStack(spacing: Self.gap * scale) {
                 side("Bots", tip: "Bots", icon: .bot, sessions: false)
                 side("Sessions", tip: "Sessions", icon: .messages, sessions: true)
             }
-            .background(alignment: showsSessions ? .trailing : .leading) {
+            .background {
+                // Only the circle slides. Animating the whole switch also animated the bar's scale,
+                // and the switch lay over the window's buttons until it settled.
                 Circle()
                     .fill(Color(light: 0xFFFFFF, dark: 0xF0F0F0, darkOpacity: 0.12))
-                    .frame(width: Self.tab(compact), height: Self.tab(compact))
+                    .frame(width: Self.tab(compact) * scale, height: Self.tab(compact) * scale)
+                    .frame(maxWidth: .infinity, alignment: showsSessions ? .trailing : .leading)
+                    .animation(reduceMotion ? nil : .smooth(duration: 0.2), value: showsSessions)
             }
-            .padding(Self.inset(compact))
+            .fixedPadding(.all, Self.inset(compact) * scale)
             .background(DesktopTokens.ink.opacity(0.05), in: Capsule())
             .fixedSize()
-            .animation(reduceMotion ? nil : .smooth(duration: 0.2), value: showsSessions)
             .accessibilityElement(children: .contain)
             .accessibilityLabel(Text("Sidebar"))
         }
@@ -40,10 +47,10 @@
             return Button {
                 showsSessions = sessions
             } label: {
-                SidebarIconView(icon: icon, size: compact ? 15 : 17)
+                SidebarIconView(icon: icon, size: (compact ? 15 : 17) * scale)
                     .accessibilityLabel(Text(title))
             }
-            .buttonStyle(SidebarTabButton(size: Self.tab(compact), isOn: isOn))
+            .buttonStyle(SidebarTabButton(size: Self.tab(compact) * scale, isOn: isOn))
             .focused($focused, equals: sessions)
             .focusEffectDisabled()
             .overlay {
@@ -177,23 +184,30 @@
         /// (measured from a screenshot), and the edge the list keeps.
         private static let lead: CGFloat = 97
         private static let edge: CGFloat = 10
+        /// The bar's own zoom: the window's, as far as the title area's height lets it grow.
+        let scale: CGFloat
 
-        init(sidebar: CGFloat, hasSwitch: Bool, showsSessions: Bool) {
+        static func scale(at zoom: DynamicTypeSize) -> CGFloat { min(max(Zoom.factor(zoom), 0.85), 1.2) }
+
+        init(sidebar: CGFloat, hasSwitch: Bool, showsSessions: Bool, scale: CGFloat = 1) {
+            self.scale = scale
             width = max(0, sidebar - Self.lead - Self.edge)
             self.hasSwitch = hasSwitch
             self.showsSessions = showsSessions
         }
 
         /// The rail's smaller switch, and closer buttons.
-        var isTight: Bool { width < 134 }
-        var button: CGFloat { isTight ? 24 : 32 }
-        private var switchWidth: CGFloat { hasSwitch ? SidebarModeSwitch.width(compact: isTight) : 0 }
+        var isTight: Bool { width < 134 * scale }
+        var button: CGFloat { (isTight ? 24 : 32) * scale }
+        private var switchWidth: CGFloat { hasSwitch ? SidebarModeSwitch.width(compact: isTight, scale: scale) : 0 }
         private func fits(_ buttons: Int) -> Bool { width >= switchWidth + CGFloat(buttons) * button }
 
         var showsNew: Bool { fits(1) }
         /// The Sessions list has a search of its own.
         var showsSearch: Bool { !showsSessions && fits(2) }
         var showsToggle: Bool { fits(showsSessions ? 2 : 3) }
+        /// Unread Only and Mark All as Read, which the View menu has too.
+        var showsFilter: Bool { !showsSessions && fits(4) }
         /// What New Session has to itself, less a gap after the switch.
         var newSessionRoom: CGFloat { width - switchWidth - (showsToggle ? button : 0) - 6 }
     }
@@ -208,25 +222,26 @@
 
         var body: some View {
             HStack(spacing: 0) {
-                if let showsSessions { SidebarModeSwitch(showsSessions: showsSessions, compact: fit.isTight) }
+                if let showsSessions { SidebarModeSwitch(showsSessions: showsSessions, compact: fit.isTight, scale: fit.scale) }
                 Spacer(minLength: 0)
                 actions
                     .labelStyle(.iconOnly)
                     .menuStyle(.button)
-                    .buttonStyle(SidebarBarButton(size: fit.button))
+                    .buttonStyle(SidebarBarButton(size: fit.button, glyph: 15 * fit.scale))
                     .accessibilityElement(children: .contain)
                     .fixedSize()
             }
-            .frame(width: fit.width, height: 36)
+            .frame(width: fit.width, height: 36 * fit.scale)
         }
     }
 
     private struct SidebarBarButton: ButtonStyle {
         let size: CGFloat
+        let glyph: CGFloat
 
         func makeBody(configuration: Configuration) -> some View {
             configuration.label
-                .font(.system(size: 15))
+                .font(.system(size: glyph))
                 .modifier(RoundBarButton(size: size, isPressed: configuration.isPressed))
         }
     }
@@ -291,23 +306,25 @@
         let room: CGFloat
         /// The bar's other buttons' size (`SidebarBarFit`).
         let size: CGFloat
+        let scale: CGFloat
         let action: () -> Void
 
         var body: some View {
+            let hasWords = room >= 62 * scale
             Button(action: action) {
-                HStack(spacing: 5) {
-                    Image(systemName: "plus").font(.system(size: 11, weight: .semibold))
-                    if room >= 110 {
+                SwiftUI.HStack(spacing: 5 * scale) {
+                    Image(systemName: "plus").font(.system(size: 11 * scale, weight: .semibold))
+                    if room >= 110 * scale {
                         Text("New Session")
-                    } else if room >= 62 {
+                    } else if hasWords {
                         Text("New")
                     }
                 }
-                .font(.system(size: 12, weight: .medium))
+                .font(.system(size: 12 * scale, weight: .medium))
                 .lineLimit(1)
                 .fixedSize()
                 .foregroundStyle(Theme.ink)
-                .padding(.horizontal, room >= 62 ? 10 : 0)
+                .fixedPadding(.horizontal, hasWords ? 10 * scale : 0)
                 .frame(minWidth: size, minHeight: size)
                 .background(DesktopTokens.ink.opacity(0.05), in: Capsule())
                 .contentShape(Capsule())

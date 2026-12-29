@@ -64,8 +64,16 @@
         @AppStorage(Self.heightKey) private var height = 260.0
         @AppStorage(Self.tabKey) private var tab = TerminalTab.shell
         @State private var dragStart: Double?
+        @Environment(\.dynamicTypeSize) private var dynamicTypeSize
         @FocusState private var shellFocused: Bool
         @Environment(\.gatewayOnline) private var isOnline
+
+        private var zoom: Double { Zoom.factor(dynamicTypeSize) }
+
+        /// The height kept is the one at actual size.
+        private var shownHeight: Double {
+            min(max(height * zoom, Self.heightRange.lowerBound), Self.heightRange.upperBound)
+        }
 
         var body: some View {
             VStack(spacing: 0) {
@@ -79,7 +87,7 @@
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .frame(height: height)
+            .frame(height: shownHeight)
             .background(TerminalStyle.background)
             .environment(\.colorScheme, .dark)
             .overlay(alignment: .top) { grip }
@@ -95,7 +103,7 @@
                 tabButton(.commands, title: Text("\(contact.name)'s Commands"))
                 if tab == .shell, let place = terminal.place {
                     Text(verbatim: Self.describe(place))
-                        .font(Font(TerminalStyle.font(size: 11)))
+                        .font(Font(TerminalStyle.font(size: 11 * zoom)))
                         .foregroundStyle(TerminalStyle.secondaryInk)
                         .lineLimit(1)
                         .truncationMode(.head)
@@ -106,7 +114,7 @@
                     HStack(spacing: 4) {
                         Text("Hide")
                         Text(verbatim: "⌘J")
-                            .font(.system(size: 10))
+                            .scaledFont(size: 10)
                             .padding(.horizontal, 4)
                             .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(TerminalStyle.divider))
                     }
@@ -159,17 +167,18 @@
                 .fill(Color.primary.opacity(0.001))
                 .frame(height: 8)
                 .overlay {
-                    Capsule().fill(TerminalStyle.divider).frame(width: 36, height: 3).offset(y: -1)
+                    Capsule().fill(TerminalStyle.divider).zoomedFrame(width: 36, height: 3).offset(y: -1)
                 }
                 .pointerStyle(.frameResize(position: .top))
                 .gesture(
                     DragGesture(minimumDistance: 1, coordinateSpace: .global)
                         .onChanged { drag in
-                            let start = dragStart ?? height
+                            let start = dragStart ?? shownHeight
                             dragStart = start
-                            height = min(
-                                max(start - drag.translation.height, Self.heightRange.lowerBound),
-                                Self.heightRange.upperBound)
+                            height =
+                                min(
+                                    max(start - drag.translation.height, Self.heightRange.lowerBound),
+                                    Self.heightRange.upperBound) / zoom
                         }
                         .onEnded { _ in dragStart = nil }
                 )

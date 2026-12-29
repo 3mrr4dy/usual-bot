@@ -84,7 +84,7 @@ struct XPostCard: View {
                 }
             }
             .padding(12)
-            .frame(maxWidth: 420, alignment: .leading)
+            .zoomedFrame(maxWidth: 420, alignment: .leading)
             .background(Theme.codeFill, in: RoundedRectangle(cornerRadius: 16))
             .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.border))
             .contentShape(RoundedRectangle(cornerRadius: 16))
@@ -110,7 +110,7 @@ struct XPostCard: View {
         } label: {
             HStack(spacing: 10) {
                 XMark()
-                    .frame(width: 36, height: 36)
+                    .zoomedFrame(width: 36, height: 36)
                     .background(Theme.border.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Post on X")
@@ -125,7 +125,7 @@ struct XPostCard: View {
                 Spacer(minLength: 0)
             }
             .padding(8)
-            .frame(maxWidth: 380, alignment: .leading)
+            .zoomedFrame(maxWidth: 380, alignment: .leading)
             .background(Theme.codeFill, in: RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.border))
             .contentShape(RoundedRectangle(cornerRadius: 12))

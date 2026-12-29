@@ -145,7 +145,9 @@ struct RoomAvatar: View {
             if members.count > 1 {
                 AgentAvatar(contact: members[1].settled, size: memberSize, cutOut: true)
                     .overlay(alignment: .bottomTrailing) { StatusDot(activity: activity, avatar: shown - offset) }
-                    .offset(x: offset, y: offset)
+                    // Not `offset`, which doesn't turn round for right-to-left as the frame does.
+                    .padding(.leading, offset)
+                    .padding(.top, offset)
             }
         }
         .frame(width: shown, height: shown, alignment: .topLeading)

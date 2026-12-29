@@ -54,7 +54,7 @@ struct SettingsLink: View {
                         .accessibilityHidden(true)
                 }
                 .foregroundStyle(Theme.ink)
-                .frame(minHeight: 40)
+                .zoomedFrame(minHeight: 40)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.clickable)

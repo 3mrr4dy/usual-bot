@@ -109,6 +109,10 @@
             if !NSApp.isActive { model.lock.restartAway() }
         }
 
+        func installServices(_ open: OpenWindowAction) {
+            MacDraftService.shared.register(model: model, open: open)
+        }
+
         /// Brings the main window forward, opening it again if it was closed.
         func showMainWindow() {
             NSApp.activate()
@@ -255,6 +259,7 @@
                 let openSettings = openSettings
                 controller.openSettings = { openSettings() }
                 controller.openReport = { openWindow(id: ProblemReportWindow.id) }
+                controller.installServices(openWindow)
                 #if DEBUG
                     // USUALBOT_WINDOW_WIDTH=560 opens the window that wide, for screenshots of the
                     // narrow layout.

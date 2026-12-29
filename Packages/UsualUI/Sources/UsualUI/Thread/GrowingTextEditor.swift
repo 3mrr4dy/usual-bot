@@ -69,7 +69,7 @@ struct GrowingTextHeight: Equatable {
                 .lineSpacing(spacing)
                 .frame(height: metrics.height(content: layout.contentHeight ?? metrics.lines(1)))
                 .background(EditorAnchor(layout: layout, text: text, metrics: metrics).accessibilityHidden(true))
-                .padding(.trailing, scrolls ? Self.knobGutter : 0)
+                .zoomedPadding(.trailing, scrolls ? Self.knobGutter : 0)
                 .overlay(alignment: .topLeading) {
                     if text.isEmpty {
                         Text(placeholder)

@@ -10,6 +10,7 @@ extension View {
         #if os(macOS)
             // An editor's own background would square off the box.
             scrollContentBackground(.hidden).labelsHidden().formField(state)
+                .containerValue(\.formRowIsField, true)
         #else
             self
         #endif
@@ -22,6 +23,68 @@ extension View {
         #else
             buttonStyle(.clickable(.borderless))
         #endif
+    }
+}
+
+/// A line across, the app's own on the Mac.
+struct DesktopRuleLine: View {
+    var body: some View {
+        #if os(macOS)
+            DesktopRule()
+        #else
+            Divider()
+        #endif
+    }
+}
+
+extension View {
+    /// The icon at the end of a section's header, such as New Routine's plus: a round target on the
+    /// Mac that doesn't make the header taller.
+    @ViewBuilder func headerIconButton() -> some View {
+        #if os(macOS)
+            labelStyle(.iconOnly)
+                .menuStyle(.button)
+                .menuIndicator(.hidden)
+                .buttonStyle(DesktopIconButtonStyle(side: 28))
+                .desktopFocusRing(in: Circle())
+                .zoomedPadding(.vertical, -4)
+                .zoomedPadding(.trailing, -6)
+        #else
+            labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .menuStyle(.button)
+                .menuIndicator(.hidden)
+                .clickable()
+        #endif
+    }
+}
+
+extension View {
+    /// An icon in a row, such as Edit or Remove: a round target with its wash on the Mac.
+    @ViewBuilder func rowIconButton() -> some View {
+        #if os(macOS)
+            labelStyle(.iconOnly)
+                .buttonStyle(DesktopIconButtonStyle(side: 28))
+                .desktopFocusRing(in: Circle())
+        #else
+            labelStyle(.iconOnly)
+                .buttonStyle(.clickable(.borderless))
+                .foregroundStyle(.secondary)
+        #endif
+    }
+}
+
+/// The arrow at the end of a row that opens something. It turns with the language.
+struct RowChevron: View {
+    var body: some View {
+        Image(systemName: "chevron.forward")
+            #if os(macOS)
+                .scaledFont(size: 11.5, weight: .medium)
+            #else
+                .imageScale(.small)
+            #endif
+            .foregroundStyle(Theme.secondaryInk)
+            .accessibilityHidden(true)
     }
 }
 
@@ -40,11 +103,12 @@ struct FormRowLabel<Control: View>: View {
             VStack(alignment: .leading, spacing: 6) {
                 // The control has the same name for VoiceOver.
                 Text(title)
-                    .scaledFont(size: 13, weight: .medium)
-                    .foregroundStyle(Theme.ink)
+                    .scaledFont(size: 12.5, weight: .medium)
+                    .foregroundStyle(Theme.secondaryInk)
                     .accessibilityHidden(true)
                 control()
             }
+            .containerValue(\.formRowIsField, true)
         #else
             control()
         #endif

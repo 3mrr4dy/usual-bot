@@ -18,6 +18,7 @@ struct ReportProblemView: View {
     let request: ReportRequest
 
     @State private var whatHappened = ""
+    @Zoomed private var pictureHeight: CGFloat = 220
     @State private var includesScreenshot = false
     @State private var picture: Image?
     @State private var report: ProblemReport?
@@ -35,7 +36,7 @@ struct ReportProblemView: View {
             Section {
                 TextEditor(text: $whatHappened)
                     .textInputTint()
-                    .frame(minHeight: 90)
+                    .zoomedFrame(minHeight: 90)
                     .accessibilityLabel(Text("What happened"))
                     .formRowField()
             } header: {
@@ -86,7 +87,7 @@ struct ReportProblemView: View {
                         picture
                             .resizable()
                             .scaledToFit()
-                            .frame(maxHeight: 220)
+                            .frame(maxHeight: pictureHeight)
                             .frame(maxWidth: .infinity)
                             .accessibilityLabel(Text("Screenshot of the screen"))
                     }
@@ -94,7 +95,7 @@ struct ReportProblemView: View {
                     picture
                         .resizable()
                         .scaledToFit()
-                        .frame(maxHeight: 220)
+                        .frame(maxHeight: pictureHeight)
                         .frame(maxWidth: .infinity)
                         .opacity(includesScreenshot ? 1 : 0.4)
                         .accessibilityLabel(Text("Screenshot of the window"))

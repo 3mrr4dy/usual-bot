@@ -47,8 +47,9 @@ struct RoutineTemplateForm: View {
                 } header: {
                     Text(verbatim: template.summary)
                         .textCase(nil)
-                        .zoomedFont(.subheadline)
+                        .clientFont(.subheadline)
                 }
+                .settingsBare()
                 schedule
                 if template.hasDelivery { results }
                 Section {
@@ -74,12 +75,9 @@ struct RoutineTemplateForm: View {
         return VStack(alignment: .leading, spacing: 6) {
             switch field.kind {
             case .time:
-                DatePicker(selection: time(value), displayedComponents: .hourAndMinute) {
-                    Text(verbatim: field.label)
-                }
-                .clickable()
+                TimeField(title: Text(verbatim: field.label), selection: time(value))
             case .choice, .days:
-                Picker(selection: value) {
+                SettingsPicker(selection: value) {
                     // The current value stays a choice even if the list leaves it out.
                     ForEach(choices(field, current: value.wrappedValue), id: \.self) { option in
                         Text(verbatim: field.title(for: option)).tag(option)
@@ -92,6 +90,10 @@ struct RoutineTemplateForm: View {
             case .text:
                 // The field shows its prompt, not its label, so the label goes above.
                 Text(verbatim: field.label)
+                    #if os(macOS)
+                        .scaledFont(size: 12.5, weight: .medium)
+                        .foregroundStyle(Theme.secondaryInk)
+                    #endif
                     .accessibilityHidden(true)
                 TextField(text: value, prompt: Text(verbatim: Self.sentence(field.help))) {
                     Text(verbatim: field.label)
@@ -128,16 +130,15 @@ struct RoutineTemplateForm: View {
 
     private var results: some View {
         Section {
-            Picker("Send results to", selection: $delivery) {
+            RadioChoices(title: "Send results to", selection: $delivery) {
                 RoutineDeliveryChoices(list: list, original: nil)
             }
-            .clickable()
+        } header: {
             #if os(macOS)
-                .pickerStyle(.radioGroup)
-            #else
-                .pickerStyle(.menu)
+                Text("Send results to")
             #endif
         }
+        .settingsBare()
         .task { await list.loadDeliveryTargets() }
     }
 

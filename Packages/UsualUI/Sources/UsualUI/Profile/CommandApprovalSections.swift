@@ -51,24 +51,24 @@ import SwiftUI
                     } label: {
                         HStack(alignment: .center, spacing: 10) {
                             Image(systemName: setting.mode == choice ? "checkmark.circle.fill" : "circle")
-                                .foregroundStyle(setting.mode == choice ? Color.accentColor : Theme.secondaryInk)
+                                .foregroundStyle(setting.mode == choice ? Theme.newLine : Theme.secondaryInk)
+                                .scaledFont(size: 17)
                                 .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(choice.title).fontWeight(.medium)
-                                Text(choice.detail).font(.callout).foregroundStyle(.secondary)
+                                Text(choice.detail).clientFont(.subheadline).foregroundStyle(.secondary)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                             Spacer(minLength: 0)
                         }
-                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .formRowOpens()
                     .accessibilityAddTraits(setting.mode == choice ? .isSelected : [])
                     .disabled(!online || setting.mode == nil || setting.busy || setting.problem != nil)
                 }
                 if let problem = setting.problem {
                     HStack {
-                        Text(problem).font(.callout).foregroundStyle(.secondary)
+                        Text(problem).clientFont(.subheadline).foregroundStyle(.secondary)
                         Spacer()
                         Button("Try Again") { Task { await apply(nil) } }.disabled(!online || setting.busy)
                     }
@@ -81,7 +81,7 @@ import SwiftUI
                     }
                 }
             } footer: {
-                Text(note).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(note).fixedSize(horizontal: false, vertical: true)
             }
             .task(id: online) { if online { await apply(nil) } }
             .confirmationDialog(
@@ -146,11 +146,14 @@ import SwiftUI
                 if unsure || chat.mode == .bypass || profile.mode == .never {
                     Button(action: open) {
                         Image(systemName: "exclamationmark.shield.fill")
-                            .foregroundStyle(Theme.needsYouInk).frame(width: 28, height: 28)
+                            .scaledFont(size: 14)
+                            .foregroundStyle(Theme.needsYouInk)
+                            .zoomedFrame(width: 28, height: 28)
                             .background(Theme.needsYouInk.opacity(0.1), in: Circle())
                     }
-                    .buttonStyle(.plain)
-                    .help(unsure ? "Check command approvals" : "Commands can run without asking")
+                    .buttonStyle(.clickable)
+                    .desktopFocusRing(in: Circle())
+                    .tip(unsure ? "Check command approvals" : "Commands can run without asking", hint: false)
                     .accessibilityLabel(unsure ? "Check command approvals" : "Commands can run without asking")
                 }
             }

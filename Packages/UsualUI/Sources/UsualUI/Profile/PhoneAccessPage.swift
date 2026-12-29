@@ -129,7 +129,7 @@ struct PhoneAccessPage: View {
             if let detail {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                    Text(detail).zoomedFont(.subheadline).foregroundStyle(Theme.secondaryInk)
+                    Text(detail).clientFont(.subheadline).foregroundStyle(Theme.secondaryInk)
                 }
             } else {
                 Text(title)
@@ -246,7 +246,7 @@ struct PhoneCalendarsPage: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(calendar.title).foregroundStyle(Theme.ink)
                                 if !calendar.writable {
-                                    Text("Read only").zoomedFont(.subheadline).foregroundStyle(Theme.secondaryInk)
+                                    Text("Read only").clientFont(.subheadline).foregroundStyle(Theme.secondaryInk)
                                 }
                             }
                             Spacer(minLength: 8)

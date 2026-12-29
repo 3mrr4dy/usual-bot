@@ -301,8 +301,8 @@ struct AttachmentChips: View {
                     }
                 }
             }
-            .padding(.horizontal, Self.margin)
-            .padding(.top, Self.margin)
+            .zoomedPadding(.horizontal, Self.margin)
+            .zoomedPadding(.top, Self.margin)
         }
         .sheet(item: $marking) { attachment in
             let before = marked[attachment.id]

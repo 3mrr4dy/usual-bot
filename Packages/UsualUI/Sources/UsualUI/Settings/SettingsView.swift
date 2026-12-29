@@ -51,7 +51,7 @@ public struct SettingsView: View {
             .toggleStyle(.systemSwitch)
             .labeledContentStyle(SettingsRowStyle())
             .asksHermes(model: model)
-            .appPreferences(zooms: false)
+            .appPreferences(secondaryZoomKeys: true)
             .reportsProblems(model: model)
             .diagnosticsName("settings")
         #else
@@ -262,7 +262,10 @@ public struct SettingsView: View {
                 #if os(macOS)
                     PluginsSettings(model: model, checks: pluginChecks) { model.askHermes($0) }
                     if model.isSignedIn {
-                        Section { Button("Check Again") { pluginChecks += 1 } }.settingsBare()
+                        Section {
+                            Button("Check Again") { pluginChecks += 1 }.buttonStyle(.clickable(.bordered))
+                        }
+                        .settingsBare()
                     }
                 #else
                     EmptyView()
@@ -301,7 +304,7 @@ public struct SettingsView: View {
                 destination: URL(string: "https://github.com/usual-labs/usual-bot#license")!)
             ReportProblemButton()
             Text("Not made by, affiliated with or endorsed by Nous Research.")
-                .font(.footnote).foregroundStyle(.secondary)
+                .clientFont(.footnote).foregroundStyle(Theme.secondaryInk)
         }
     }
 

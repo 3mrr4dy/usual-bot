@@ -126,7 +126,7 @@ struct FoldedRow<Label: View, Rows: View>: View {
                     .accessibilityHidden(true)
             }
         }
-        .padding(.leading, symbol == nil ? 0 : Self.iconInset)
+        .zoomedPadding(.leading, symbol == nil ? 0 : Self.iconInset)
         .scaledFont(size: 13)
         .foregroundStyle(Theme.secondaryInk)
         .zoomedFrame(minHeight: 28)
@@ -141,7 +141,7 @@ struct FoldedRow<Label: View, Rows: View>: View {
                 .overlay(alignment: .leading) {
                     Capsule().fill(Theme.secondaryInk.opacity(0.35)).frame(width: 1.5)
                 }
-                .padding(.leading, Self.iconInset + iconWidth / 2)
+                .zoomedPadding(.leading, Self.iconInset).fixedPadding(.leading, iconWidth / 2)
                 .zoomedFrame(maxWidth: Theme.bubbleWidth, alignment: .leading)
         } else {
             // The width a reply is offered, so a list or a long line wraps where a reply wraps.

@@ -8,7 +8,7 @@
     /// Settings › Gateway, which Gateways… opens.
     struct FooterMenu: View {
         enum Row: Hashable, Identifiable {
-            case copyCode(String), report, gateways, needsYou, inbox, routines, settings
+            case copyCode(String), report, gateways, needsYou, inbox, routines, apps, settings
 
             var id: String {
                 switch self {
@@ -18,6 +18,7 @@
                 case .needsYou: "needs-you"
                 case .inbox: "inbox"
                 case .routines: "routines"
+                case .apps: "apps"
                 case .settings: "settings"
                 }
             }
@@ -39,14 +40,14 @@
                 ForEach(rows.filter { !Self.always.contains($0) }) { button($0) }
                 button(.gateways)
                 PopUpSeparator()
-                ForEach([Row.needsYou, .inbox, .routines]) { button($0) }
+                ForEach([Row.needsYou, .inbox, .routines, .apps]) { button($0) }
                 PopUpSeparator()
                 button(.settings)
             }
         }
 
         /// The rows it has whatever the connection's state.
-        static let always: [Row] = [.gateways, .needsYou, .inbox, .routines, .settings]
+        static let always: [Row] = [.gateways, .needsYou, .inbox, .routines, .apps, .settings]
 
         private var name: String { model.activeGateway?.displayName ?? gateway.displayName }
 
@@ -131,6 +132,7 @@
             case .needsYou: (String(localized: "Needs You"), "checklist", Self.shown(NeedsYou.count(in: model)))
             case .inbox: (String(localized: "Inbox"), "tray", Self.shown(model.inbox.unreadCount))
             case .routines: (String(localized: "Routines"), "clock", "⇧⌘R")
+            case .apps: (String(localized: "Workspace"), "square.grid.2x2", "⇧⌘A")
             case .settings: (String(localized: "Settings"), "gearshape", "⌘,")
             }
         }

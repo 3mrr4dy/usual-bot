@@ -174,13 +174,15 @@ struct ProfilePanel: View {
                     if let controls {
                         ChatActions(contact: contact, thread: thread, controls: controls, look: .buttons)
                             // As wide as the form's cards, which reach past its headers.
-                            .padding(.horizontal, -10)
+                            .padding(.horizontal, -14)
                     }
+                    BotPausedLine(contact: contact, showsDetail: false)
+                        .padding(.horizontal, -14)
                 }
                 .textCase(nil)
-                // As the pages' titles, under the panel's round buttons.
-                .padding(.top, 8)
-                .padding(.bottom, 14)
+                // Under the panel's round buttons.
+                .padding(.top, 12)
+                .padding(.bottom, 4)
             #else
                 header
                     .textCase(nil)
@@ -196,6 +198,7 @@ struct ProfilePanel: View {
                 PhoneChatSection(thread: thread, agentName: contact.name, agentDefault: contact.details)
             }
         #else
+            macAbout
             if let thread {
                 ChatModelSection(thread: thread, agentName: contact.name, agentDefault: contact.details)
             }
@@ -229,6 +232,10 @@ struct ProfilePanel: View {
         // For Back Up, which shows only once the gateway says it can.
         await botEditing?.checkBackups()
         if isOnline { await vault.refresh() }
+        #if os(macOS)
+            // Paused or resumed on another device.
+            await screens?.syncBotPauses()
+        #endif
     }
 
     @ViewBuilder private func page(_ tab: Tab, top: AnyView? = nil) -> some View {
@@ -280,7 +287,7 @@ struct ProfilePanel: View {
                     ? String(localized: "Back to Routines") : String(localized: "Back to \(contact.name)")
                 let title = Text(verbatim: titleText)
                 Button(action: goBack) {
-                    SidePanelIcon(systemName: "chevron.left")
+                    SidePanelIcon(systemName: "chevron.backward")
                 }
                 .buttonStyle(.clickable)
                 .keyboardShortcut("[", modifiers: .command)
@@ -309,7 +316,7 @@ struct ProfilePanel: View {
                             .foregroundStyle(Theme.ink)
                             .accessibilityAddTraits(.isHeader)
                         Text(contact.name)
-                            .zoomedFont(.subheadline)
+                            .scaledFont(size: 13)
                             .foregroundStyle(Theme.secondaryInk)
                     }
                     Spacer(minLength: 0)
@@ -373,51 +380,64 @@ struct ProfilePanel: View {
 
     private var statusLine: some View {
         HStack(spacing: 5) {
-            Circle().fill(dotColor).frame(width: 7, height: 7)
+            Circle().fill(dotColor).zoomedFrame(width: 7, height: 7)
             Text(status)
         }
-        .zoomedFont(.subheadline)
+        .clientFont(size: 13, phone: 15)
         .foregroundStyle(Theme.secondaryInk)
         .accessibilityElement(children: .combine)
     }
 
-    /// The Bot's picture beside its name and what it's doing, then its description, cut to three
-    /// lines until More.
-    private var macHeader: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
-                avatar(size: 56)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(contact.name)
-                        .scaledFont(size: 20, weight: .semibold)
-                        .foregroundStyle(Theme.ink)
-                        .lineLimit(2)
-                        .accessibilityAddTraits(.isHeader)
-                    statusLine
-                }
-                Spacer(minLength: 0)
+    #if os(macOS)
+        /// The Bot's picture, its name and what it's doing, centred as on the web.
+        private var macHeader: some View {
+            VStack(spacing: 3) {
+                avatar(size: 76)
+                    .padding(.bottom, 8)
+                Text(contact.name)
+                    .scaledFont(size: 19, weight: .medium)
+                    .foregroundStyle(Theme.ink)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .accessibilityAddTraits(.isHeader)
+                statusLine
             }
+            .frame(maxWidth: .infinity)
+        }
+
+        /// The Bot's description on a card, a long one cut to four lines until Show More.
+        @ViewBuilder private var macAbout: some View {
             if let description = contact.details?.description {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(description)
-                        .scaledFont(size: 13.5)
-                        .foregroundStyle(Theme.secondaryInk)
-                        .lineLimit(showsWholeDescription ? nil : 3)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .textSelection(.enabled)
-                    if description.count > Self.longDescription {
-                        Button(showsWholeDescription ? "Less" : "More") { showsWholeDescription.toggle() }
-                            .buttonStyle(.clickable(.borderless))
-                            .zoomedFont(.subheadline)
+                Section {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(description)
+                            .scaledFont(size: 14)
+                            .lineSpacing(3)
+                            .foregroundStyle(Theme.ink)
+                            .naturalTextDirection()
+                            .lineLimit(showsWholeDescription ? nil : 4)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled)
+                        if description.count > Self.longDescription {
+                            Button(showsWholeDescription ? "Show Less" : "Show More") {
+                                showsWholeDescription.toggle()
+                            }
+                            .buttonStyle(.clickable)
+                            .scaledFont(size: 13, weight: .medium)
+                            .foregroundStyle(Theme.secondaryInk)
+                            .desktopFocusRing(in: RoundedRectangle(cornerRadius: 4))
+                        }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                } header: {
+                    ProfileSectionHeader("About")
                 }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
+    #endif
 
-    /// About where three lines run out at the panel's narrowest.
-    private static let longDescription = 140
+    /// About where four lines run out at the panel's narrowest.
+    private static let longDescription = 190
 
     /// What the Bot is doing, or why it can't be reached.
     /// The sidebar badge's colour for a Bot that needs you; otherwise the connection's.
@@ -453,7 +473,7 @@ struct ProfileForm<Content: View>: View {
             if let top { top }
             content()
         }
-        .clientForm()
+        .clientForm(ruled: false, isPage: true)
         .thinScroller()
         .toggleStyle(.systemSwitch)
     }
@@ -474,21 +494,19 @@ struct ProfileSectionHeader<Action: View>: View {
     var body: some View {
         HStack {
             Text(title)
-                .zoomedFont(.subheadline)
+                .clientFont(size: 13, phone: 15)
                 .foregroundStyle(Theme.secondaryInk)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
-            // A ghost button, the developer's choice over a filled one. A system style, which a
-            // menu (New Item) takes too.
+            // A ghost button, the developer's choice over a filled one. A menu (New Item) takes it
+            // too.
             action()
-                .labelStyle(.iconOnly)
-                .buttonStyle(.borderless)
-                .menuStyle(.button)
-                .menuIndicator(.hidden)
-                .zoomedFont(size: 13, weight: .medium)
-                .foregroundStyle(Theme.secondaryInk)
+                .headerIconButton()
+                #if os(iOS)
+                    .zoomedFont(size: 13, weight: .medium)
+                    .foregroundStyle(Theme.secondaryInk)
+                #endif
                 .textCase(nil)
-                .clickable()
                 .fixedSize()
         }
     }

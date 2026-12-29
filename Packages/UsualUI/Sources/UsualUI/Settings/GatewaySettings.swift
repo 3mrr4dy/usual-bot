@@ -29,7 +29,7 @@ struct GatewaySettings: View {
             Group {
                 if showsModel, model.isSignedIn {
                     Section {
-                        Button("Gateway", systemImage: "chevron.left") { showsModel = false }
+                        Button("Gateway", systemImage: "chevron.backward") { showsModel = false }
                             .buttonStyle(DesktopActionStyle())
                     }
                     .settingsBare()
@@ -244,7 +244,7 @@ struct GatewaySettings: View {
                 if let url = URL(string: "hermes://open/settings"),
                     NSWorkspace.shared.urlForApplication(toOpen: url) != nil
                 {
-                    Link("Open Hermes for More Settings", destination: url)
+                    SettingsLink(title: Text("Open Hermes for More Settings"), destination: url)
                 }
             #endif
         } header: {

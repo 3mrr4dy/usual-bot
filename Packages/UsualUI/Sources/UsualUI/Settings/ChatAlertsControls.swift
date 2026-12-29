@@ -26,7 +26,7 @@ struct ChatAlertsSection: View {
             let rules = push.alerts(for: contact.id)
             let locked = !push.alertsSettled || (push.alertsOnGateway && !isOnline)
             Section {
-                Picker("Notify Me", selection: level(push, rules)) {
+                SettingsPicker("Notify Me", selection: level(push, rules)) {
                     ForEach(ChatAlerts.Level.allCases, id: \.self) { level in
                         Text(level.title).tag(level)
                     }

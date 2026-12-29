@@ -24,8 +24,19 @@ public final class ConnectorList {
         public internal(set) var isConnected: Bool
         /// The vendor's words when the account needs attention.
         public internal(set) var statusReason: String?
-        /// Its accounts' IDs, which Disconnect removes. Retired ones are left alone.
-        public internal(set) var accountIDs: [String] = []
+        /// The catalog's own word for its kind, such as `developer-tools`.
+        public var category: String? = nil
+        /// The accounts signed in to it. Retired ones are left out. Empty for a connected app means
+        /// Hermes didn't list them, so they can't be changed one by one.
+        public internal(set) var accounts: [ConnectorAccount] = []
+
+        public var accountIDs: [String] { accounts.map(\.id) }
+        public var lapsedAccounts: [ConnectorAccount] { accounts.filter { !$0.isActive } }
+        /// Connected, or signed in once and needing it again.
+        public var isYours: Bool { isConnected || !accounts.isEmpty }
+        public var needsSignIn: Bool { isYours && (!isConnected || !lapsedAccounts.isEmpty) }
+        /// Signing in again adds an account when there are several, so it's offered for one alone.
+        public var canReconnect: Bool { needsSignIn && accounts.count <= 1 }
     }
 
     /// A connect under way, or why the last one didn't finish.
@@ -38,18 +49,30 @@ public final class ConnectorList {
 
     public let profile: String
     public private(set) var phase: Phase = .loading
-    public private(set) var connectors: [Connector] = []
+    public internal(set) var connectors: [Connector] = []
     public internal(set) var connecting: [Connector.ID: Connecting] = [:]
-    public internal(set) var disconnecting: Set<Connector.ID> = []
+    /// Apps with an account being renamed or removed.
+    public internal(set) var changing: Set<Connector.ID> = []
+    /// What each app's tool catalog holds, once asked for.
+    public internal(set) var catalogs: [Connector.ID: ToolCatalog] = [:]
     /// What just happened, when it's worth saying.
     public internal(set) var notice: String?
     public internal(set) var problem: String?
+    /// The app `notice` and `problem` are about.
+    public internal(set) var messageID: Connector.ID?
 
     let channel: @MainActor () -> JSONRPCChannel?
     let pollInterval: Duration
     /// Connects under way, by app: Hermes's operation for each.
     private var operations: [Connector.ID: String] = [:]
-    private var refreshing = false
+    /// The latest press of Connect for each app, so one stopped while Hermes was still answering
+    /// is skipped there too.
+    @ObservationIgnored private var attempts: [Connector.ID: UUID] = [:]
+    /// The latest read of each app's tools.
+    @ObservationIgnored var catalogReads: [Connector.ID: UUID] = [:]
+    @ObservationIgnored private var refreshing: Task<Void, Never>?
+    /// Goes up with each change made here: a list read before it is out of date.
+    @ObservationIgnored private var generation = 0
     /// The demo connects without a gateway.
     var isDemo = false
 
@@ -59,26 +82,53 @@ public final class ConnectorList {
         self.pollInterval = pollInterval
     }
 
-    private var owner: JSONValue { ["type": "account"] }
+    var owner: JSONValue { ["type": "account"] }
 
     /// Reloads the apps and which are connected. Keeps the old list if the reload fails.
     public func refresh() async {
-        guard !isDemo, !refreshing, let channel = channel() else { return }
-        refreshing = true
-        defer { refreshing = false }
+        guard !isDemo else { return }
+        if let refreshing { return await refreshing.value }
+        // Its own task: a page that closes mustn't leave the list half read for the next one.
+        let task = Task {
+            var read: Int
+            var asked: JSONRPCChannel?
+            repeat {
+                read = generation
+                asked = channel()
+                await load()
+            } while read != generation || asked !== channel()
+            refreshing = nil
+        }
+        refreshing = task
+        await task.value
+    }
+
+    /// After a change: a list being read now is from before it, so it's read again.
+    func reload() async {
+        generation += 1
+        await refresh()
+    }
+
+    private func load() async {
+        guard let channel = channel() else { return }
+        let read = generation
         do {
             let listed = try await channel.call(
                 "connectors.list", params: ["owner": owner, "profile": .string(profile)], timeout: .seconds(45))
             guard listed["available"]?.boolValue == true else {
+                guard isCurrent(channel, read) else { return }
                 connectors = []
                 phase = .unavailable
                 return
             }
             async let catalog = try? channel.call("connectors.catalog", params: ["profile": .string(profile)])
             async let accounts = try? channel.call("connectors.accounts", params: ["profile": .string(profile)])
-            connectors = Self.merge(listed: listed, catalog: await catalog, accounts: await accounts)
+            let merged = Self.merge(listed: listed, catalog: await catalog, accounts: await accounts)
+            guard isCurrent(channel, read) else { return }
+            if merged != connectors { connectors = merged }
             phase = .ready
         } catch GatewayError.rpc(code: 4031, _) {
+            guard isCurrent(channel, read) else { return }
             connectors = []
             phase = .unavailable
         } catch {
@@ -86,43 +136,43 @@ public final class ConnectorList {
         }
     }
 
+    private func isCurrent(_ channel: JSONRPCChannel, _ read: Int) -> Bool {
+        self.channel() === channel && read == generation
+    }
+
     /// The catalog names every app on offer; the list says which are connected. Connected first.
     static func merge(listed: JSONValue, catalog: JSONValue?, accounts: JSONValue?) -> [Connector] {
-        var rows: [String: (connected: Bool, reason: String?)] = [:]
+        var rows: [String: (connected: Bool?, reason: String?)] = [:]
         if case .array(let items) = listed["connectors"] {
             for item in items {
                 guard let slug = item["connector"]?.stringValue?.lowercased(), item["enabled"]?.boolValue != false
                 else { continue }
-                rows[slug] = (item["connected"]?.boolValue == true, item["status_reason"]?.stringValue?.nonBlank)
+                rows[slug] = (item["connected"]?.boolValue, item["status_reason"]?.stringValue?.nonBlank)
             }
         }
-        var ids: [String: [String]] = [:]
-        if case .array(let items) = accounts?["accounts"] {
-            for item in items where item["disabled"]?.boolValue != true {
-                guard let slug = item["connector"]?.stringValue?.lowercased(),
-                    let id = item["connection_id"]?.stringValue
-                else { continue }
-                ids[slug, default: []].append(id)
-            }
-        }
-        var entries: [(slug: String, name: String, summary: String?)] = []
+        let signedIn = ConnectorAccount.bySlug(accounts)
+        var entries: [(slug: String, name: String, summary: String?, category: String?)] = []
+        var named: Set<String> = []
         if case .array(let items) = catalog?["connectors"] {
-            entries = items.compactMap { item in
-                guard let slug = item["slug"]?.stringValue?.lowercased() else { return nil }
-                return (
-                    slug, item["name"]?.stringValue?.nonBlank ?? ConnectionRequest.Target.title(for: slug),
-                    item["description"]?.stringValue?.nonBlank
-                )
+            for item in items {
+                guard let slug = item["slug"]?.stringValue?.lowercased(), named.insert(slug).inserted
+                else { continue }
+                entries.append(
+                    (
+                        slug, item["name"]?.stringValue?.nonBlank ?? ConnectionRequest.Target.title(for: slug),
+                        item["description"]?.stringValue?.nonBlank, item["category"]?.stringValue?.nonBlank
+                    ))
             }
         }
-        for slug in rows.keys where !entries.contains(where: { $0.slug == slug }) {
-            entries.append((slug, ConnectionRequest.Target.title(for: slug), nil))
+        for slug in Set(rows.keys).union(signedIn.keys) where named.insert(slug).inserted {
+            entries.append((slug, ConnectionRequest.Target.title(for: slug), nil, nil))
         }
         let connectors = entries.map { entry in
-            Connector(
+            let accounts = signedIn[entry.slug] ?? []
+            return Connector(
                 slug: entry.slug, name: entry.name, summary: entry.summary,
-                isConnected: rows[entry.slug]?.connected ?? false, statusReason: rows[entry.slug]?.reason,
-                accountIDs: ids[entry.slug] ?? [])
+                isConnected: rows[entry.slug]?.connected ?? accounts.contains(where: \.isActive),
+                statusReason: rows[entry.slug]?.reason, category: entry.category, accounts: accounts)
         }
         return connectors.sorted { ($0.isConnected ? 0 : 1, $0.name) < ($1.isConnected ? 0 : 1, $1.name) }
     }
@@ -134,26 +184,38 @@ public final class ConnectorList {
         case .starting, .waiting: return
         case .failed, nil: break
         }
-        notice = nil
-        problem = nil
+        clearMessages()
         connecting[connector.id] = .starting
         if isDemo {
             connecting[connector.id] = .waiting
             try? await Task.sleep(for: .seconds(2))
+            guard connecting[connector.id] == .waiting else { return }
             finish(connector, as: .connected)
             return
         }
-        guard let channel = channel() else { return }
+        guard let channel = channel() else {
+            connecting[connector.id] = .failed(String(localized: "Reconnect to Hermes and try again."))
+            return
+        }
+        let attempt = UUID()
+        attempts[connector.id] = attempt
         do {
             let started = try await channel.call(
                 "connectors.connect",
                 params: ["owner": owner, "profile": .string(profile), "connectors": .array([.string(connector.slug)])],
                 timeout: .seconds(45))
             guard let id = started["op_id"]?.stringValue else { throw GatewayError.invalidResponse }
+            guard attempts[connector.id] == attempt else {
+                await skip(connector, operation: id, channel: channel)
+                return
+            }
             operations[connector.id] = id
             if try await settle(connector, started, open: open) { return }
             await wait(for: connector, operation: id, channel: channel, open: open)
         } catch {
+            // Stopped, or pressed again since.
+            guard attempts[connector.id] == attempt else { return }
+            operations[connector.id] = nil
             connecting[connector.id] = .failed(ConnectorErrors.describe(error))
         }
     }
@@ -198,12 +260,13 @@ public final class ConnectorList {
             guard operations[connector.id] == operation else { return }
             do {
                 let snapshot = try await channel.call("connectors.operation.status", params: params)
+                guard operations[connector.id] == operation else { return }
                 if try await settle(connector, snapshot, open: open) { return }
             } catch GatewayError.rpc(code: 4004, _) {
                 // Hermes let go of it; the list says how it ended.
                 operations[connector.id] = nil
                 connecting[connector.id] = nil
-                await refresh()
+                await reload()
                 return
             } catch {
                 continue
@@ -220,9 +283,16 @@ public final class ConnectorList {
             if let index = connectors.firstIndex(where: { $0.id == connector.id }) {
                 connectors[index].isConnected = true
                 connectors[index].statusReason = nil
+                #if DEBUG
+                    if isDemo { connectors[index].accounts = [.demo(connector.slug)] }
+                #endif
             }
+            messageID = connector.id
             notice = String(localized: "Connected \(connector.name).")
-            if !isDemo { Task { await refresh() } }
+            // Signing in can change which tools it has.
+            catalogs[connector.id] = nil
+            catalogReads[connector.id] = nil
+            if !isDemo { Task { await reload() } }
         case .skipped:
             connecting[connector.id] = nil
         case .expired, .notConnected:
@@ -235,52 +305,33 @@ public final class ConnectorList {
     /// Stops waiting for a connect here and on the gateway.
     public func cancelConnecting(_ connector: Connector) async {
         connecting[connector.id] = nil
+        attempts[connector.id] = nil
         guard let operation = operations.removeValue(forKey: connector.id), let channel = channel() else { return }
+        await skip(connector, operation: operation, channel: channel)
+    }
+
+    private func skip(_ connector: Connector, operation: String, channel: JSONRPCChannel) async {
         let answer: JSONValue = ["targets": .array([["name": .string(connector.slug), "status": "skipped"]])]
         _ = try? await channel.call(
             "connection.respond",
             params: ["owner": owner, "profile": .string(profile), "op_id": .string(operation), "result": answer])
     }
 
-    /// Removes every account of `connector` from the Nous Portal. The agent loses it everywhere.
-    public func disconnect(_ connector: Connector) async {
+    public func clearMessages() {
         notice = nil
         problem = nil
-        disconnecting.insert(connector.id)
-        defer { disconnecting.remove(connector.id) }
-        if !isDemo {
-            guard let channel = channel() else { return }
-            if connector.accountIDs.isEmpty {
-                problem = String(localized: "Couldn't find the \(connector.name) account to remove. Try again.")
-                await refresh()
-                return
-            }
-            do {
-                for id in connector.accountIDs {
-                    _ = try await channel.call(
-                        "connectors.accounts.remove",
-                        params: ["profile": .string(profile), "connection_id": .string(id)])
-                }
-            } catch {
-                problem = String(
-                    localized: "Couldn't disconnect \(connector.name): \(ConnectorErrors.describe(error))")
-                await refresh()
-                return
-            }
-        }
-        if let index = connectors.firstIndex(where: { $0.id == connector.id }) {
-            connectors[index].isConnected = false
-            connectors[index].accountIDs = []
-        }
-        notice = String(localized: "Disconnected \(connector.name).")
-        if !isDemo { await refresh() }
+        messageID = nil
     }
 
     #if DEBUG
         /// The demo's apps.
         func showDemo(_ connectors: [Connector]) {
             isDemo = true
-            self.connectors = connectors
+            self.connectors = connectors.map {
+                var connector = $0
+                if connector.isConnected { connector.accounts = [.demo(connector.slug)] }
+                return connector
+            }
             phase = .ready
         }
     #endif

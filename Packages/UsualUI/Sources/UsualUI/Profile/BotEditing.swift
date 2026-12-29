@@ -113,6 +113,9 @@ struct BotMenuItems: View {
     var includesRemoval = true
 
     var body: some View {
+        #if os(macOS)
+            PauseMenuItem(contact: contact)
+        #endif
         Group {
             Button("Rename", systemImage: "pencil") { edit = .rename(contact) }
             Button("Change Picture", systemImage: "photo") { edit = .picture(contact) }

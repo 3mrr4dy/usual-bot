@@ -96,7 +96,7 @@ struct VaultAddSheet: View {
             }
         }
         #if os(macOS)
-            .zoomedFrame(width: 440, height: 500)
+            .sheetFrame(width: 440, height: 500)
         #endif
     }
 

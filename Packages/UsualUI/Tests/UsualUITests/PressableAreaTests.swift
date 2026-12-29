@@ -104,13 +104,13 @@
 
         @Test func aFooterIconTakesAClickAnywhereInItsSquare() {
             let side = FooterIconButton.side
-            for hasNews in [false, true] {
+            for count in [0, 3, 120] {
                 let presses = Presses()
                 let (window, host) = host(
-                    FooterIconButton(title: "Inbox", systemImage: "tray", hasNews: hasNews) { presses.count += 1 },
+                    FooterIconButton(title: "Inbox", systemImage: "tray", count: count) { presses.count += 1 },
                     width: side, height: side)
                 defer { window.close() }
-                // The last is on the dot.
+                // The last is on the count.
                 let points = [
                     CGPoint(x: side / 2, y: side / 2), CGPoint(x: 2, y: side / 2), CGPoint(x: side - 2, y: side / 2),
                     CGPoint(x: side / 2, y: 2), CGPoint(x: side / 2, y: side - 2), CGPoint(x: side - 8, y: 8),

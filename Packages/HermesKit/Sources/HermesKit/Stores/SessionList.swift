@@ -13,6 +13,8 @@ public struct SessionRow: Identifiable, Hashable, Sendable {
     public var isArchived = false
     /// Made here, and not listed by the gateway yet.
     var isNew = false
+    /// How many messages the gateway has stored, when it says.
+    var messages: Int?
 
     public var id: Contact.ID { ref.id }
 
@@ -56,9 +58,17 @@ public final class SessionList {
     @ObservationIgnored private var isResetting = false
     /// The Bot you last chose for new sessions, by profile.
     public internal(set) var chosenProfile: String?
+    /// Files waiting in New Session, by the Bot they were added for. Only while the app runs, as in
+    /// any chat's box.
+    var newSessionFiles: [String: [Attachment]] = [:]
     /// A Bot has more sessions than were read.
     public var hasMore: Bool { !longer.isEmpty }
     private var longer: Set<String> = []
+
+    /// The link whose Hermes can't copy sessions, so the menu says so instead of failing again.
+    @ObservationIgnored weak var copiesMissing: JSONRPCChannel?
+    /// Sessions being copied now (`AppModel.duplicateSession`).
+    @ObservationIgnored var copying: Set<Contact.ID> = []
 
     /// The list is on screen, so changes on the gateway are read.
     @ObservationIgnored public var isShown = false
@@ -245,7 +255,8 @@ public final class SessionList {
                 if case .number(let seconds)? = session[key] { lastActive = Date(timeIntervalSince1970: seconds) }
             }
             return SessionRow(
-                ref: ref, title: title, preview: preview, lastActive: lastActive, isRunning: isRunning)
+                ref: ref, title: title, preview: preview, lastActive: lastActive, isRunning: isRunning,
+                messages: session["message_count"]?.intValue)
         }
     }
 
@@ -278,6 +289,9 @@ public final class SessionList {
         queued = []
         queuesAll = false
         emptied = []
+        copiesMissing = nil
+        copying = []
+        newSessionFiles = [:]
         longer = []
         pages = 1
         rows = []

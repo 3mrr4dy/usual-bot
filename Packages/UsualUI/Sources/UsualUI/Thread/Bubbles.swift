@@ -57,13 +57,14 @@ struct AgentBubble<Content: View>: View {
     @Environment(\.bubblesOnGlass) private var onGlass
     @Environment(\.drawsReplyBubble) private var drawsBubble
     @Environment(\.botConversation) private var withBots
+    @Environment(\.dynamicTypeSize) private var zoom
 
     var body: some View {
         if drawsBubble {
             UpToWidth(maximum: maximum) {
                 content
-                    .padding(.horizontal, withBots ? BotBubble.padding.width : Theme.bubblePadding)
-                    .padding(.vertical, withBots ? BotBubble.padding.height : 9)
+                    .zoomedPadding(.horizontal, withBots ? BotBubble.padding.width : Theme.bubblePadding)
+                    .zoomedPadding(.vertical, withBots ? BotBubble.padding.height : Theme.bubblePaddingAbove)
                     // In a reply split around a table, as wide as its widest part.
                     .fillsReplyWidth()
                     .background { fill }
@@ -71,7 +72,7 @@ struct AgentBubble<Content: View>: View {
                         if let found { FoundHighlight(item: found, cornerRadius: 24, jumpsHere: jumpsHere) }
                     }
             }
-            .padding(.trailing, Theme.agentSideRoom)
+            .zoomedPadding(.trailing, Theme.agentSideRoom)
         } else {
             content
                 .environment(\.replyFillsColumn, true)
@@ -85,7 +86,8 @@ struct AgentBubble<Content: View>: View {
 
     @ViewBuilder private var fill: some View {
         if withBots {
-            BotBubble(shape: BotBubble.corners(isMine: false, joinsAbove: joinsAbove, joinsBelow: joinsBelow))
+            BotBubble(shape: BotBubble.corners(
+                    isMine: false, joinsAbove: joinsAbove, joinsBelow: joinsBelow, zoom: zoom))
         } else {
             UnevenRoundedRectangle(
                 topLeadingRadius: joinsAbove ? 6 : 18, bottomLeadingRadius: joinsBelow ? 6 : 18,
@@ -129,13 +131,23 @@ struct BotBubble<Shape: InsettableShape>: View {
 }
 
 extension BotBubble where Shape == UnevenRoundedRectangle {
-    static var padding: CGSize { CGSize(width: 14, height: 8) }
+    /// A line is 18 pt tall here and 22 on the web, so 10 makes the web's 38 pt bubble.
+    static var padding: CGSize {
+        #if os(macOS)
+            CGSize(width: 14, height: 10)
+        #else
+            CGSize(width: 14, height: 8)
+        #endif
+    }
 
     /// Messages in a row share a nearly square corner on their sender's side.
-    static func corners(isMine: Bool, joinsAbove: Bool, joinsBelow: Bool) -> UnevenRoundedRectangle {
+    static func corners(
+        isMine: Bool, joinsAbove: Bool, joinsBelow: Bool, zoom: DynamicTypeSize = .large
+    ) -> UnevenRoundedRectangle {
         #if os(macOS)
-            let full = isMine ? DesktopTokens.radiusBubbleMine : DesktopTokens.radiusBubble
-            let joint = DesktopTokens.radiusBubbleJoined
+            let full = Theme.zoomed(
+                isMine ? DesktopTokens.radiusBubbleMine : DesktopTokens.radiusBubble, for: zoom)
+            let joint = Theme.zoomed(DesktopTokens.radiusBubbleJoined, for: zoom)
         #else
             let full: CGFloat = 19
             let joint: CGFloat = 4
@@ -177,14 +189,15 @@ extension View {
     }
 
     /// A faint fill under the pointer, on the Mac.
-    func hoverHighlight(in shape: some Shape) -> some View {
-        modifier(HoverHighlight(shape: shape))
+    func hoverHighlight(in shape: some Shape, isSidebar: Bool = false) -> some View {
+        modifier(HoverHighlight(shape: shape, isSidebar: isSidebar))
     }
 }
 
 /// A card in a conversation: on the Mac a Bot's bubble, as on the web, in Bots and Sessions alike.
 /// iPhone and the ⌥Space panel keep the system's fill.
 private struct CardSurface: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var zoom
     @Environment(\.bubblesOnGlass) private var onGlass
     #if os(macOS)
         private static let padding: CGFloat = 14
@@ -195,9 +208,9 @@ private struct CardSurface: ViewModifier {
     #endif
 
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Theme.zoomed(Self.radius, for: zoom), style: .continuous)
         content
-            .padding(Self.padding)
+            .zoomedPadding(.all, Self.padding)
             // Leading, or a card with short lines floats towards its middle.
             .zoomedFrame(maxWidth: Theme.bubbleWidth, alignment: .leading)
             .background {
@@ -207,7 +220,7 @@ private struct CardSurface: ViewModifier {
                     shape.fill(.fill.quaternary)
                 #endif
             }
-            .padding(.trailing, Theme.agentSideRoom)
+            .zoomedPadding(.trailing, Theme.agentSideRoom)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .contain)
     }
@@ -215,13 +228,21 @@ private struct CardSurface: ViewModifier {
 
 private struct HoverHighlight<Highlight: Shape>: ViewModifier {
     let shape: Highlight
+    let isSidebar: Bool
     @State private var isHovering = false
+
+    private var fill: Color {
+        #if os(macOS)
+            if isSidebar { return Theme.sidebarSelection.opacity(0.6) }
+        #endif
+        return Theme.selection.opacity(0.5)
+    }
 
     func body(content: Content) -> some View {
         content
             .background {
                 // A window behind others still tracks the pointer passing over it.
-                if isHovering { WhileActive { shape.fill(Theme.selection.opacity(0.5)) } }
+                if isHovering { WhileActive { shape.fill(fill) } }
             }
             .animation(.easeOut(duration: 0.1), value: isHovering)
             .onHover { isHovering = $0 }

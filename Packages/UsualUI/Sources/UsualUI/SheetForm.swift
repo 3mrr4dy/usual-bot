@@ -36,34 +36,45 @@ struct SheetForm<Content: View, Extra: View>: View {
             VStack(spacing: 0) {
                 HStack(spacing: 12) {
                     if let back { backButton(back).labelStyle(.iconOnly).buttonStyle(DesktopPillStyle()) }
-                    title.desktopType(.title).accessibilityAddTraits(.isHeader)
+                    title.desktopType(.heading).lineLimit(1).accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 0)
-                    if let busy {
-                        ProgressView().controlSize(.small)
-                        Text(busy).desktopType(.detail)
-                    }
                 }
                 .padding(.horizontal, 20)
-                .padding(.vertical, 16)
+                .padding(.vertical, 14)
                 DesktopRule()
-                content().clientForm().keepsWindowZoom()
-                if cancel != nil || action != nil || hasExtra {
+                content().clientForm()
+                if cancel != nil || action != nil || hasExtra || busy != nil {
                     DesktopRule()
                     HStack(spacing: 8) {
                         if hasExtra { extra().disabled(busy != nil) }
                         Spacer(minLength: 0)
-                        if let cancel { cancelButton(cancel).buttonStyle(DesktopPillStyle()) }
+                        // Beside the buttons it holds up, which stay where they are.
+                        if let busy {
+                            HStack(spacing: 6) {
+                                ProgressView().controlSize(.small)
+                                Text(busy).scaledFont(size: 12.5).foregroundStyle(Theme.secondaryInk)
+                            }
+                            .padding(.trailing, 4)
+                            .accessibilityElement(children: .combine)
+                        }
+                        if let cancel {
+                            cancelButton(cancel).buttonStyle(DesktopFilledButtonStyle(tone: .soft))
+                                .desktopFocusRing(in: Capsule())
+                        }
                         if let action {
                             mainButton(action)
                                 .buttonStyle(DesktopFilledButtonStyle(tone: .primary))
+                                .desktopFocusRing(in: Capsule())
                         }
                     }
-                    .padding(.horizontal, 18)
+                    .padding(.horizontal, 20)
                     .padding(.vertical, 12)
                     .background(DesktopTokens.dialogSurface)
                 }
             }
             .desktopSheet()
+            // All of it: the title and the buttons grow with the form.
+            .keepsWindowZoom()
             .interactiveDismissDisabled(busy != nil)
             .onExitCommand {
                 guard busy == nil else { return }
@@ -157,3 +168,27 @@ extension SheetForm where Extra == EmptyView {
             content: content)
     }
 }
+
+#if os(macOS)
+    extension View {
+        /// A sheet's size at the window's zoom, never taller than the screen: its form scrolls.
+        func sheetFrame(width: CGFloat, height: CGFloat) -> some View {
+            modifier(SheetFrame(width: width, height: height))
+        }
+    }
+
+    private struct SheetFrame: ViewModifier {
+        @Zoomed private var width: CGFloat
+        @Zoomed private var height: CGFloat
+
+        init(width: CGFloat, height: CGFloat) {
+            _width = Zoomed(wrappedValue: width)
+            _height = Zoomed(wrappedValue: height)
+        }
+
+        func body(content: Content) -> some View {
+            let room = (NSScreen.main?.visibleFrame.height ?? .infinity) - 48
+            content.frame(width: width, height: min(height, room))
+        }
+    }
+#endif

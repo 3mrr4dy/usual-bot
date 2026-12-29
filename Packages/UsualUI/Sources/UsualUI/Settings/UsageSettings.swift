@@ -14,7 +14,7 @@ struct UsageSettings: View {
             #if os(macOS)
                 if let openBotID {
                     Section {
-                        Button("All Bots", systemImage: "chevron.left") { self.openBotID = nil }
+                        Button("All Bots", systemImage: "chevron.backward") { self.openBotID = nil }
                             .buttonStyle(DesktopActionStyle())
                     }
                     .settingsBare()
@@ -61,7 +61,7 @@ struct UsageSettings: View {
         case .ready:
             if usage.bots.isEmpty {
                 Section {
-                    Text("No usage in the last \(usage.period.rawValue) days").font(.headline)
+                    Text("No usage in the last \(usage.period.rawValue) days").clientFont(.headline)
                         .foregroundStyle(Theme.ink)
                         .refreshMark(usage.isRefreshing)
                         .padding(.vertical, 4)
@@ -87,7 +87,7 @@ struct UsageSettings: View {
                     } label: {
                         BotUsageRow(bot: bot, total: total)
                     }
-                    .buttonStyle(.clickable(.plain))
+                    .formRowOpens()
                 #else
                     NavigationLink {
                         Form { BotUsageSections(model: model, botID: bot.id) }
@@ -246,7 +246,7 @@ private struct BotUsageSections: View {
                 if let contact = model.contacts.first(where: { $0.id == botID }) {
                     HStack(spacing: 10) {
                         AgentAvatar(contact: contact.with(activity: .idle), size: 32)
-                        Text(contact.name).font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
+                        Text(contact.name).clientFont(.title3, weight: .semibold).foregroundStyle(Theme.ink)
                     }
                 }
             }
@@ -294,7 +294,7 @@ private struct BotUsageRow: View {
                 ShareBar(fraction: share, color: bot.contact.accent)
             }
             #if os(macOS)
-                Image(systemName: "chevron.right").font(.caption).foregroundStyle(Theme.secondaryInk)
+                RowChevron()
             #endif
         }
         .padding(.vertical, 3)

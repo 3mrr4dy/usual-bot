@@ -16,8 +16,8 @@
         static let longestAddress = 72
 
         var body: some View {
-            VStack(alignment: .leading, spacing: 3 * zoom) {
-                HStack(spacing: 5 * zoom) {
+            SwiftUI.VStack(alignment: .leading, spacing: 3 * zoom) {
+                SwiftUI.HStack(spacing: 5 * zoom) {
                     Image(systemName: symbol)
                         .font(.system(size: 11 * zoom, weight: .semibold))
                         .foregroundStyle(color)

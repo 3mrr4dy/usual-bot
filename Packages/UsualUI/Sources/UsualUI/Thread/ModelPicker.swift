@@ -133,7 +133,7 @@ struct ModelList: View {
                 footer(model)
             }
             #if os(macOS)
-                .frame(width: 300)
+                .zoomedFrame(width: 300)
                 .fixedSize(horizontal: false, vertical: true)
             #else
                 // A sheet on iPhone: its full width, and the list to the bottom.

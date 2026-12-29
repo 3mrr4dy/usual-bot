@@ -21,22 +21,22 @@ struct ViewChoice: View {
         } label: {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).foregroundStyle(Theme.ink)
+                    Text(title).clientFont(.body).foregroundStyle(Theme.ink)
                     Text(detail)
-                        .zoomedFont(.caption)
+                        .clientFont(.caption)
                         .foregroundStyle(Theme.secondaryInk)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 8)
                 Image(systemName: "checkmark")
                     .fontWeight(.semibold)
-                    .foregroundStyle(Theme.ink)
+                    .foregroundStyle(Theme.newLine)
                     .opacity(advanced == value ? 1 : 0)
                     .accessibilityHidden(true)
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.clickable)
+        .formRowOpens()
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(advanced == value ? .isSelected : [])
     }

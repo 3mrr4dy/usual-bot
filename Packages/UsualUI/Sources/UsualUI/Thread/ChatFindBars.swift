@@ -88,7 +88,7 @@ private struct ChatFindingBars: View {
             }
         }
         .zoomedFrame(maxWidth: 560)
-        .padding(.horizontal, ThreadPane.composerMargin)
+        .zoomedPadding(.horizontal, ThreadPane.composerMargin)
         .padding(.top, finder.isFinding || finder.back != nil || finder.notice != nil || !pins.isEmpty ? 6 : 0)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: finder.isFinding)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: finder.back)

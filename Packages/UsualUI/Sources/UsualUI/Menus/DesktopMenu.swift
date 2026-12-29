@@ -546,7 +546,7 @@
         ) -> some View {
             let shape = RoundedRectangle(cornerRadius: zoomed(DesktopFloat.rowRadius), style: .continuous)
             let fill = isDestructive ? Theme.danger.opacity(0.12) : DesktopFloat.selection
-            return HStack(spacing: zoomed(10)) {
+            return HStack(spacing: 10) {
                 if showsIcon, let icon {
                     Image(systemName: icon)
                         .scaledFont(size: 14)

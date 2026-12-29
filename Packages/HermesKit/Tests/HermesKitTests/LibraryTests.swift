@@ -166,4 +166,69 @@ struct LibraryTests {
         #expect(export.fileName(botName: "Atlas/Two", on: day).hasPrefix("Atlas-Two chat 2027-"))
         #expect(export.fileName(botName: "Atlas", on: day).hasSuffix(".md"))
     }
+
+    private static let noon = Calendar.current.date(
+        from: DateComponents(year: 2026, month: 12, day: 29, hour: 12))!
+
+    private func item(_ title: String, daysAgo: Int?, position: Int = 0) -> LibraryItem {
+        let date = daysAgo.map { Calendar.current.date(byAdding: .day, value: -$0, to: Self.noon)! }
+        return LibraryItem(
+            contactID: "ops", itemID: 1, author: .you, date: date, kind: .file, title: title,
+            source: .gateway(title), profile: nil, position: position)
+    }
+
+    @Test func itemsGoUnderTheirDaysEitherWayRound() {
+        let items = [
+            item("a", daysAgo: 0), item("b", daysAgo: 1), item("c", daysAgo: 6), item("d", daysAgo: 7),
+            item("e", daysAgo: nil),
+        ]
+        var order = LibraryOrder()
+        var groups = order.groups(order.sorted(items), now: Self.noon)
+        #expect(groups.map(\.day) == [.today, .yesterday, .lastWeek, .older])
+        #expect(groups.map { $0.items.map(\.title) } == [["a"], ["b"], ["c"], ["d", "e"]])
+        order.ascending = true
+        groups = order.groups(order.sorted(items), now: Self.noon)
+        #expect(groups.flatMap(\.items).map(\.title) == ["e", "d", "c", "b", "a"])
+    }
+
+    @Test(arguments: [
+        (LibraryOrder.Period.all, "abcde"), (.today, "a"), (.lastWeek, "abc"), (.older, "de"),
+    ])
+    func aPeriodKeepsItsDays(period: LibraryOrder.Period, titles: String) {
+        let items = [
+            item("a", daysAgo: 0), item("b", daysAgo: 1), item("c", daysAgo: 6), item("d", daysAgo: 7),
+            item("e", daysAgo: nil),
+        ]
+        var order = LibraryOrder()
+        order.period = period
+        #expect(order.groups(items, now: Self.noon).flatMap(\.items).map(\.title).joined() == titles)
+    }
+
+    @Test func namesSortByNumberAndTiesKeepTheirOrder() {
+        var order = LibraryOrder()
+        order.sort = .name
+        order.ascending = true
+        let items = [
+            item("shot 10", daysAgo: 0), item("shot 2", daysAgo: 1), item("shot 2", daysAgo: 2, position: 1),
+        ]
+        let sorted = order.sorted(items)
+        #expect(sorted == [items[1], items[2], items[0]])
+        #expect(order.groups(sorted, now: Self.noon).map(\.day) == [nil])
+        order.ascending = false
+        #expect(order.sorted(items) == [items[0], items[1], items[2]])
+    }
+
+    /// Two rows of three and one, then a day of two: 0 1 2 / 3 / 4 5.
+    @Test func arrowsFollowTheGridAcrossDays() {
+        func go(_ from: Int, _ step: LibraryGrid.Step) -> Int {
+            LibraryGrid.index(from: from, step, groups: [4, 2], columns: 3)
+        }
+        #expect(go(2, .down) == 3)
+        #expect(go(3, .down) == 4)
+        #expect(go(5, .up) == 3)
+        #expect(go(1, .up) == 1)
+        #expect(go(5, .down) == 5)
+        #expect(go(5, .forward) == 5)
+        #expect(go(4, .back) == 3)
+    }
 }

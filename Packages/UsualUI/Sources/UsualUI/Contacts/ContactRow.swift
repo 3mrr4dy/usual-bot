@@ -47,7 +47,7 @@ struct ContactRow: View {
                 let nameLine =
                     dynamicTypeSize.isAccessibilitySize
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: Self.lineGap))
-                    : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+                    : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Theme.zoomed(8, for: dynamicTypeSize)))
                 nameLine {
                     name
                     #if os(iOS)
@@ -70,7 +70,7 @@ struct ContactRow: View {
                     if isUnread, !needsYou {
                         ContactIndicator(
                             needsYou: false, unreadCount: contact.unreadCount,
-                            isMarkedUnread: contact.isMarkedUnread)
+                            isMarkedUnread: contact.isMarkedUnread, isQuiet: isQuiet)
                     } else if contact.activity == .idle {
                         MutedMark(contact: contact, size: Self.previewSize - 2)
                     }
@@ -92,6 +92,15 @@ struct ContactRow: View {
     private var spokenAlerts: String {
         guard let push, push.isQuiet(contact.id) else { return "" }
         return push.alerts(for: contact.id).summary() ?? ""
+    }
+
+    /// The Mac's, as on the web: a muted chat's count is there without calling.
+    private var isQuiet: Bool {
+        #if os(macOS)
+            push?.isQuiet(contact.id) == true
+        #else
+            false
+        #endif
     }
 
     private var needsYou: Bool { contact.activity == .needsYou }
@@ -189,7 +198,7 @@ struct AvatarBadge: View {
         case .needsYou:
             NeedsYouDot()
         case .count(let count):
-            Text(count, format: .number)
+            Text(verbatim: UnreadMarks.shown(count))
                 .scaledFont(size: 10.5, weight: .semibold)
                 .foregroundStyle(Theme.primaryInk)
                 .padding(.horizontal, 4)
@@ -211,7 +220,7 @@ struct AvatarBadge: View {
 
 /// Marked unread, which has no count: Hermes keeps only that it's unread, not how much.
 struct UnreadDot: View {
-    /// The list's dot. A Mac pinned tile uses a smaller one, at the same ratio to its capsule.
+    /// The list's dot.
     var size: CGFloat = 12
 
     var body: some View {
@@ -258,19 +267,21 @@ struct ContactIndicator: View {
     let needsYou: Bool
     let unreadCount: Int
     var isMarkedUnread = false
-    /// The list's capsule. A Mac pinned tile passes a smaller one (`Metrics.macTile`).
+    /// A muted chat's count, in grey.
+    var isQuiet = false
+    /// The list's capsule. The Mac's session rail passes a smaller one (`Metrics.macTile`).
     var metrics = Metrics.row
 
     var body: some View {
         if needsYou {
             NeedsYouDot()
         } else if unreadCount > 0 {
-            Text(unreadCount, format: .number)
+            Text(verbatim: UnreadMarks.shown(unreadCount))
                 .scaledFont(size: metrics.number, weight: .semibold)
-                .foregroundStyle(Theme.primaryInk)
-                .padding(.horizontal, metrics.horizontalPadding)
+                .foregroundStyle(isQuiet ? Theme.secondaryInk : Theme.primaryInk)
+                .zoomedPadding(.horizontal, metrics.horizontalPadding)
                 .zoomedFrame(minWidth: metrics.capsule, minHeight: metrics.capsule)
-                .background(Capsule().fill(Theme.primary))
+                .background(Capsule().fill(isQuiet ? Theme.ink.opacity(0.15) : Theme.primary))
                 .accessibilityLabel(Text("\(unreadCount) unread"))
         } else if isMarkedUnread {
             UnreadDot(size: metrics.dot)
@@ -282,8 +293,12 @@ struct ContactIndicator: View {
         var number, capsule, horizontalPadding, dot: CGFloat
 
         /// The chat list, a folded section, and an iPhone pinned tile.
-        static let row = Metrics(number: 11.5, capsule: 20, horizontalPadding: 6, dot: 12)
-        /// A Mac pinned tile: 16 pt capsule, 10 pt number. The dot keeps the list's 12/20 ratio.
+        #if os(macOS)
+            static let row = Metrics(number: 11, capsule: 18, horizontalPadding: 5, dot: 10)
+        #else
+            static let row = Metrics(number: 11.5, capsule: 20, horizontalPadding: 6, dot: 12)
+        #endif
+        /// The Mac's session rail: 16 pt capsule, 10 pt number.
         static let macTile = Metrics(number: 10, capsule: 16, horizontalPadding: 5, dot: 12 * 16 / 20)
     }
 }

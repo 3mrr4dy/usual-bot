@@ -26,7 +26,7 @@ struct StopFailedBar: View {
                     .accessibilityHint(Text("Tries to stop the reply again"))
             }
             .padding(.leading, 14)
-            .padding(.trailing, StatusLook.actionInset)
+            .zoomedPadding(.trailing, StatusLook.actionInset)
             .zoomedFrame(minHeight: StatusLook.strip)
             .frame(maxWidth: .infinity, alignment: .leading)
             .statusSurface()

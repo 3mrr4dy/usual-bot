@@ -35,15 +35,14 @@
                 .padding(.trailing, 14)
                 .zoomedFrame(minHeight: 38)
                 .background {
-                    BotBubble(shape: BotBubble.corners(isMine: false, joinsAbove: joinsAbove, joinsBelow: false))
+                    BotBubble(shape: BotBubble.corners(isMine: false, joinsAbove: joinsAbove, joinsBelow: false, zoom: zoom))
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Text(verbatim: "\(contact.name), \(progress.text)"))
                 .testFrame("botLive")
                 .frame(maxWidth: .infinity, alignment: .leading)
                 // The room a one-line reply takes, so the chat's end holds still as it comes.
-                .padding(.top, joinsAbove ? 0 : Theme.zoomed(Theme.turnSpacing, for: zoom))
-                .padding(.bottom, Theme.replyBarRoom(for: zoom))
+                .fixedPadding(.top, Theme.rowRoom(joins: joinsAbove, bubbles: true, for: zoom))
                 // The reply takes its place at once: fading, the two would be there together.
                 .transition(.asymmetric(insertion: .opacity, removal: .identity))
             }

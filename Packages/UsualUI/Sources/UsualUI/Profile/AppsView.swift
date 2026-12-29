@@ -11,6 +11,7 @@ struct AppsView: View {
     var top: AnyView? = nil
 
     @State private var selected: MCPServer?
+    @State private var selectedConnector: ConnectorList.Connector?
     @State private var isAdding = false
     /// A server just added that wants signing in, opened once the add sheet has gone.
     @State private var openAfterAdding: MCPServer.ID?
@@ -37,7 +38,11 @@ struct AppsView: View {
                     "Other services \(agentName) can use in chat. They run on your gateway."
                 )
             }
-            if let connectors { ConnectorsSection(list: connectors, agentName: agentName) }
+            if let connectors {
+                ConnectorsSection(
+                    list: connectors, agentName: agentName, open: { selectedConnector = $0 },
+                    isCovered: selectedConnector != nil)
+            }
         }
         .task(id: list.profile) {
             // The connected accounts' section can be empty, with nothing to hang its own load on.
@@ -46,6 +51,11 @@ struct AppsView: View {
             _ = await (servers, accounts)
         }
         .sheet(item: $selected) { AppDetailSheet(list: list, server: $0, agentName: agentName) }
+        .sheet(item: $selectedConnector) { connector in
+            if let connectors {
+                ConnectorDetailSheet(list: connectors, connector: connector, agentName: agentName)
+            }
+        }
         .sheet(isPresented: $isAdding, onDismiss: openAddedServer) {
             AppAddSheet(
                 list: list,
@@ -79,7 +89,7 @@ struct AppsView: View {
 }
 
 /// Says a change hasn't reached running chats yet, and offers to apply it to the open one.
-private struct ApplyNote: View {
+struct ApplyNote: View {
     let list: MCPServerList
     let agentName: String
 
@@ -92,7 +102,7 @@ private struct ApplyNote: View {
                 Text(
                     "Apply it to use it in the open chat now. The next reply costs more."
                 )
-                .zoomedFont(.subheadline)
+                .clientFont(.subheadline)
                 .foregroundStyle(.secondary)
                 Button {
                     isApplying = true
@@ -114,9 +124,10 @@ private struct ApplyNote: View {
     }
 }
 
-private struct AppRow: View {
+struct AppRow: View {
     let server: MCPServer
     let list: MCPServerList
+    var canSwitch = true
     let open: () -> Void
 
     var body: some View {
@@ -124,17 +135,14 @@ private struct AppRow: View {
             // Plain, so a tap on the switch doesn't open the app too.
             Button(action: open) {
                 HStack(spacing: 12) {
-                    Image(systemName: AppSymbol.name(for: server))
-                        .foregroundStyle(.secondary)
-                        .zoomedFrame(width: 20)
-                        .accessibilityHidden(true)
+                    ServiceTile(name: server.name, symbol: AppSymbol.name(for: server))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(server.name)
                             .foregroundStyle(server.enabled ? Theme.ink : Theme.secondaryInk)
                             .lineLimit(1, accessibility: 3)
                         // A problem shows whole: it says what to do next.
                         statusLine
-                            .zoomedFont(.subheadline)
+                            .clientFont(.subheadline)
                             .lineLimit(isProblem ? nil : 2)
                             .fixedSize(horizontal: false, vertical: isProblem)
                     }
@@ -147,7 +155,7 @@ private struct AppRow: View {
             .accessibilityHint(Text("Shows its tools and settings"))
             if server.isFromPlugin {
                 Text("Plugin")
-                    .zoomedFont(.subheadline)
+                    .clientFont(.subheadline)
                     .foregroundStyle(.secondary)
                     .accessibilityHint(Text("From the \(server.plugin ?? "") plugin, so it can't be changed here"))
             } else {
@@ -159,6 +167,7 @@ private struct AppRow: View {
                     Text(server.name)
                 }
                 .labelsHidden()
+                .disabled(!canSwitch)
             }
         }
     }

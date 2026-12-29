@@ -3,8 +3,8 @@ import Testing
 
 @testable import UsualUI
 
-/// What a pinned tile shows for its chat: on the phone and the Mac the count sits beside the name
-/// and the rim keeps the status; in the rail the rim shows one of them, as it always has.
+/// What a pinned tile shows for its chat: on the phone the count sits beside the name and the rim
+/// keeps the status; on the Mac's tiles, as on the web, and in the rail the rim shows one of them.
 struct PinnedUnreadTests {
     private func marks(
         _ activity: Contact.Activity = .idle, count: Int = 0, marked: Bool = false, phone: Bool
@@ -37,19 +37,6 @@ struct PinnedUnreadTests {
         #expect(marks(marked: true, phone: false) == UnreadMarks(rim: .markedUnread, besideName: nil, nameIsBold: true))
         #expect(marks(phone: false) == UnreadMarks(rim: nil, besideName: nil, nameIsBold: false))
         #expect(marks(.working, marked: true, phone: false).rim == .working)
-    }
-
-    /// The Mac tiles read `Metrics.mac.countBesideName`.
-    @Test func onTheMacTheCountSitsBesideTheNameAndTheRimKeepsTheStatus() {
-        let beside = PinnedTile.Metrics.mac.countBesideName
-        #expect(marks(count: 3, phone: beside) == UnreadMarks(rim: nil, besideName: .count(3), nameIsBold: true))
-        #expect(
-            marks(.needsYou, count: 3, phone: beside)
-                == UnreadMarks(rim: .needsYou, besideName: .count(3), nameIsBold: true))
-        #expect(
-            marks(.working, count: 2, phone: beside)
-                == UnreadMarks(rim: .working, besideName: .count(2), nameIsBold: true))
-        #expect(marks(marked: true, phone: beside) == UnreadMarks(rim: nil, besideName: .dot, nameIsBold: true))
     }
 
     /// The name gives way to the mark, and the pair is centred.
@@ -191,7 +178,7 @@ struct PinnedUnreadTests {
             #expect(frames.name.width < laidOutWidth(wholeName, in: width))
             // The count is centred on the name's line.
             #expect(abs(frames.mark.midY - frames.name.midY) < 0.5)
-            #expect(frames.mark.height == 20)
+            #expect(frames.mark.height == 18)
         }
 
         @Test(arguments: [104, 140] as [CGFloat])
@@ -209,60 +196,6 @@ struct PinnedUnreadTests {
             }
         }
 
-        /// The Mac tile's line, 68 pt inside a 76 pt tile: a short name and the tile's count fit.
-        /// A name that still does not fit keeps the count on the rim.
-        @Test func aShortMacNameFitsTheCountAndALongOneDoesNot() {
-            let line: CGFloat = 68
-            func needed(_ name: String, count: Int = 0, marked: Bool = false) -> CGFloat {
-                laidOutWidth(
-                    HStack(spacing: NameBesideMark.gap) {
-                        Text(verbatim: name).scaledFont(size: 12).fixedSize()
-                        ContactIndicator(
-                            needsYou: false, unreadCount: count, isMarkedUnread: marked, metrics: .macTile)
-                    }
-                    .fixedSize(),
-                    in: line)
-            }
-            let atlas = needed("Atlas", count: 1)
-            #expect(atlas <= line, "Atlas \(atlas)")
-            let scribe = needed("Scribe", count: 1)
-            #expect(scribe <= line, "Scribe \(scribe)")
-            let marked = needed("Atlas", marked: true)
-            #expect(marked <= line, "marked \(marked)")
-            let capsule = laidOutWidth(
-                ContactIndicator(needsYou: false, unreadCount: 1, metrics: .macTile).fixedSize(), in: line)
-            #expect(capsule == 16, "capsule \(capsule)")
-            let long = needed("Wall of Decks", count: 1)
-            #expect(long > line, "Wall of Decks \(long)")
-        }
-
-        /// The Mac tile's capsule is 16 pt, and it sits on the name's cap-height middle.
-        @Test func aMacCountIsSixteenPointsAndSitsOnTheCapHeight() {
-            let frames = Frames()
-            let width: CGFloat = 76
-            host(
-                NameBesideMark(nameSize: 12) {
-                    TileName(name: "Atlas", size: 12, isBold: false)
-                        .onGeometryChange(for: CGRect.self) {
-                            $0.frame(in: .global)
-                        } action: {
-                            frames.name = $0
-                        }
-                    ContactIndicator(needsYou: false, unreadCount: 1, metrics: .macTile)
-                        .onGeometryChange(for: CGRect.self) {
-                            $0.frame(in: .global)
-                        } action: {
-                            frames.mark = $0
-                        }
-                }
-                .frame(width: width),
-                width: width, zoom: .large)
-            #expect(frames.mark.height == 16, "height \(frames.mark.height)")
-            let cap = NameBesideMark.capHeightMid(nameHeight: frames.name.height, nameSize: 12)
-            let delta = frames.mark.midY - (frames.name.minY + cap)
-            #expect(abs(delta) <= 0.5, "cap delta \(delta)")
-        }
-
         @Test(arguments: [76, 94] as [CGFloat])
         func aMacCountLeavesTheTileAsItWas(width: CGFloat) {
             for zoom in [DynamicTypeSize.small, .large, .xxxLarge] {
@@ -278,27 +211,12 @@ struct PinnedUnreadTests {
             }
         }
 
-        /// A long Mac name with a count keeps the width it has with nothing unread: the count
-        /// does not take letters from it.
-        @Test func aLongMacNameStaysWholeWhenTheCountCannotShareTheLine() {
-            let width: CGFloat = 76
-            let name = "Wall of Decks"
-            let plain = laidOutWidth(TileName(name: name, size: 12, isBold: false), in: 68)
-            let unread = laidOutWidth(TileName(name: name, size: 12, isBold: true), in: 68)
-            #expect(unread == plain, "plain \(plain) unread \(unread)")
-            let tile = layOut(contact(name, count: 3), width: width, zoom: .large, metrics: .mac).tile.size
-            #expect(tile.width == width)
-        }
-
-        /// Pixels that change when a count arrives: on a short name they sit on the name's line;
-        /// on a long name they sit on the picture's rim.
-        @Test func aMacCountSitsBesideAShortNameAndOnALongNamesRim() {
-            let short = changedBand(name: "Atlas", count: 1)
-            #expect(short.beside > short.rim, "Atlas beside \(short.beside) rim \(short.rim)")
-            let marked = changedBand(name: "Atlas", marked: true)
-            #expect(marked.beside > marked.rim, "marked beside \(marked.beside) rim \(marked.rim)")
-            let long = changedBand(name: "Wall of Decks", count: 1)
-            #expect(long.rim > long.beside, "long rim \(long.rim) beside \(long.beside)")
+        /// Pixels that change when a count arrives are all on the picture's rim, whatever the name.
+        @Test func aMacCountSitsOnTheRimAndLeavesTheNameAlone() {
+            for name in ["Atlas", "Wall of Decks"] {
+                let count = changedBand(name: name, count: 1)
+                #expect(count.rim > 0 && count.beside == 0, "\(name): rim \(count.rim) beside \(count.beside)")
+            }
         }
 
         private func changedBand(name: String, count: Int = 0, marked: Bool = false) -> (

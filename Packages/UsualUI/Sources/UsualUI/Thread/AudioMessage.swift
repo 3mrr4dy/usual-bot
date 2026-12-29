@@ -16,6 +16,12 @@ struct AudioMessage: View {
     @State private var showsTranscript = false
     @State private var speed: Float = 1
 
+    #if os(macOS)
+        private static let width: CGFloat = 300
+    #else
+        private static let width: CGFloat = 280
+    #endif
+
     private var playback: MediaPlayback { .shared }
     private var name: String { (path as NSString).lastPathComponent }
     private var key: String { MediaPlayback.key(scope: scope, profile: profile, path: path) }
@@ -36,30 +42,30 @@ struct AudioMessage: View {
                     .lineLimit(1, accessibility: 3)
                     .truncationMode(.middle)
             }
-            HStack(spacing: 10) {
-                playButton
-                VStack(alignment: .leading, spacing: 2) {
-                    Waveform(levels: summary?.levels ?? [], progress: progress, seek: seek)
-                        .zoomedFrame(height: 26)
-                        .accessibilityElement()
-                        .accessibilityLabel(Text(isVoice ? "Voice memo position" : "Position in \(name)"))
-                        .accessibilityValue(Text(positionDescription))
-                        .accessibilityAdjustableAction { direction in
-                            guard let duration = summary?.duration, isCurrent else { return }
-                            let step: TimeInterval = direction == .increment ? 5 : -5
-                            playback.seek(to: min(duration, playback.elapsed + step))
+            #if os(macOS)
+                // One row, played left to right in any language, as on the web.
+                HStack(spacing: 10) {
+                    playButton
+                    waveform(height: 30)
+                    time
+                    if summary != nil { speedButton }
+                    if !isVoice, let url = phase.url { SaveShareMenu(url: url, name: name) }
+                }
+                .environment(\.layoutDirection, .leftToRight)
+            #else
+                HStack(spacing: 10) {
+                    playButton
+                    VStack(alignment: .leading, spacing: 2) {
+                        waveform(height: 26)
+                        HStack(spacing: 6) {
+                            time
+                            Spacer(minLength: 0)
+                            if isVoice, summary != nil { speedButton }
+                            if let url = phase.url { SaveShareMenu(url: url, name: name) }
                         }
-                    HStack(spacing: 6) {
-                        Text(timeText)
-                            .scaledFont(size: 11.5).monospacedDigit()
-                            .foregroundStyle(Theme.secondaryInk)
-                            .accessibilityHidden(true)
-                        Spacer(minLength: 0)
-                        if isVoice, summary != nil { speedButton }
-                        if let url = phase.url { SaveShareMenu(url: url, name: name) }
                     }
                 }
-            }
+            #endif
             if let problem {
                 Text(problem)
                     .scaledFont(size: 12)
@@ -68,13 +74,34 @@ struct AudioMessage: View {
             }
             if let transcript { transcriptView(transcript) }
         }
-        .zoomedFrame(width: 280, alignment: .leading)
+        .zoomedFrame(width: Self.width, alignment: .leading)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(isVoice ? "Voice memo" : "Audio \(name)"))
         .task(id: key) { await load() }
     }
 
     // MARK: - Parts
+
+    private func waveform(height: CGFloat) -> some View {
+        Waveform(levels: summary?.levels ?? [], progress: progress, seek: seek)
+            .zoomedFrame(height: height)
+            .accessibilityElement()
+            .accessibilityLabel(Text(isVoice ? "Voice memo position" : "Position in \(name)"))
+            .accessibilityValue(Text(positionDescription))
+            .accessibilityAdjustableAction { direction in
+                guard let duration = summary?.duration, isCurrent else { return }
+                let step: TimeInterval = direction == .increment ? 5 : -5
+                playback.seek(to: min(duration, playback.elapsed + step))
+            }
+    }
+
+    private var time: some View {
+        Text(timeText)
+            .scaledFont(size: 12).monospacedDigit()
+            .foregroundStyle(Theme.secondaryInk)
+            .fixedSize()
+            .accessibilityHidden(true)
+    }
 
     private var playButton: some View {
         Button {
@@ -92,11 +119,23 @@ struct AudioMessage: View {
                     Image(systemName: isCurrent && playback.isPlaying ? "pause.fill" : "play.fill")
                 }
             }
-            .zoomedFont(size: 13, weight: .bold)
-            .zoomedFrame(width: 20, height: 20)
+            #if os(macOS)
+                .zoomedFont(size: 14, weight: .bold)
+                .foregroundStyle(Theme.primaryInk)
+                .zoomedFrame(width: 36, height: 36)
+            #else
+                .zoomedFont(size: 13, weight: .bold)
+                .zoomedFrame(width: 20, height: 20)
+            #endif
         }
-        .buttonStyle(.inkProminent)
-        .buttonBorderShape(.circle)
+        #if os(macOS)
+            // A disc of its own: the system's circle came out an ellipse round a wide symbol.
+            .buttonStyle(BareButtonStyle(filled: true, fill: Theme.primary))
+            .desktopFocusRing(in: Circle())
+        #else
+            .buttonStyle(.inkProminent)
+            .buttonBorderShape(.circle)
+        #endif
         .disabled(phase == .loading || phase.isUnplayable)
         .accessibilityLabel(Text(playLabel))
         .tip(playLabel)
@@ -122,10 +161,22 @@ struct AudioMessage: View {
         } label: {
             Text(speedText)
                 .scaledFont(size: 11.5, weight: .semibold).monospacedDigit()
+                #if os(macOS)
+                    .foregroundStyle(Theme.ink)
+                    .zoomedFrame(width: 36, height: 20)
+                    .background(Theme.ink.opacity(0.1), in: Capsule())
+                    .hoverHighlight(in: Capsule())
+                    .contentShape(Capsule())
+                #endif
         }
-        .buttonStyle(.clickable(.bordered))
-        .buttonBorderShape(.capsule)
-        .controlSize(.mini)
+        #if os(macOS)
+            .buttonStyle(.clickable)
+            .desktopFocusRing(in: Capsule())
+        #else
+            .buttonStyle(.clickable(.bordered))
+            .buttonBorderShape(.capsule)
+            .controlSize(.mini)
+        #endif
         .accessibilityLabel(Text("Playback speed \(speedText)"))
         .tip("Playback speed")
     }
@@ -134,8 +185,18 @@ struct AudioMessage: View {
 
     private func transcriptView(_ text: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Button(showsTranscript ? "Hide Transcript" : "Show Transcript") {
+            Button {
                 withAnimation(.easeOut(duration: 0.15)) { showsTranscript.toggle() }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(showsTranscript ? "Hide Transcript" : "Show Transcript")
+                    #if os(macOS)
+                        Image(systemName: "chevron.down")
+                            .zoomedFont(size: 9, weight: .semibold)
+                            .rotationEffect(.degrees(showsTranscript ? 180 : 0))
+                            .accessibilityHidden(true)
+                    #endif
+                }
             }
             .buttonStyle(.clickable(.borderless))
             .scaledFont(size: 12.5, weight: .medium)
@@ -244,19 +305,23 @@ struct Waveform: View {
     let levels: [Float]
     let progress: Double
     let seek: (Double) -> Void
+    @Zoomed private var bar: CGFloat = 2
 
     var body: some View {
+        let bar = bar
+        let step = bar * 2
         GeometryReader { geometry in
             // One canvas, not a view per bar: a chat of voice memos had thousands of bars to build
             // and lay out each time it opened.
             Canvas { context, size in
-                let count = max(1, Int((size.width + 2) / 4))
+                let count = max(1, Int((size.width + bar) / step))
                 for index in 0..<count {
-                    let height = max(3, size.height * CGFloat(level(index, of: count)))
-                    let bar = CGRect(x: CGFloat(index) * 4, y: (size.height - height) / 2, width: 2, height: height)
+                    let height = max(bar * 1.5, size.height * CGFloat(level(index, of: count)))
+                    let mark = CGRect(
+                        x: CGFloat(index) * step, y: (size.height - height) / 2, width: bar, height: height)
                     let played = Double(index) / Double(count) < progress
                     context.fill(
-                        Capsule().path(in: bar), with: .color(played ? Theme.ink : Theme.secondaryInk.opacity(0.35)))
+                        Capsule().path(in: mark), with: .color(played ? Theme.ink : Theme.secondaryInk.opacity(0.35)))
                 }
             }
             .frame(width: geometry.size.width, height: geometry.size.height, alignment: .leading)

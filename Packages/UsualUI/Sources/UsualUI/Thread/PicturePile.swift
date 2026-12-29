@@ -207,14 +207,14 @@ struct PicturePile: View {
     private func capsule(_ count: Int) -> some View {
         HStack(spacing: 5) {
             Image(systemName: "square.on.square")
-                .font(.system(size: 12))
+                .zoomedFont(size: 12)
                 .foregroundStyle(.white)
             Text("\(count)")
                 .scaledFont(size: 13, weight: .semibold)
                 .foregroundStyle(.white)
         }
         .padding(.horizontal, 8)
-        .frame(minWidth: 24, minHeight: 24)
+        .zoomedFrame(minWidth: 24, minHeight: 24)
         .background(Theme.pictureButtonBacking, in: Capsule())
         .padding(8)
         .accessibilityHidden(true)

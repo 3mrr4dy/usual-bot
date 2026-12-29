@@ -56,7 +56,7 @@ import SwiftUI
                 library: LibraryReading(model), chatName: { $0 }, isShown: .constant(false), showInChat: { _, _ in },
                 closesWithWindow: true
             )
-            .appPreferences()
+            .appPreferences(secondaryZoomKeys: true)
             .environment(\.media, model.media)
             .environment(\.botPictures, model.pictures)
             .environment(\.gatewayOnline, model.isOnline)

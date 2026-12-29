@@ -133,6 +133,10 @@ struct ConversationScroll<Content: View>: View {
                 #if os(iOS)
                     .padding(.vertical, 16)
                 #endif
+                #if os(macOS)
+                    // The words start inside the message box's round ends, as on the web.
+                    .padding(.horizontal, 8)
+                #endif
                 .inConversationColumn(margin: ThreadPane.contentMargin)
                 .frame(maxWidth: .infinity)
                 #if os(iOS)

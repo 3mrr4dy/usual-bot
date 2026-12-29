@@ -31,7 +31,7 @@ struct WorthDoingRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).foregroundStyle(Theme.ink)
                 subtitle
-                    .scaledFont(size: 13)
+                    .clientFont(size: 12, phone: 13)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)

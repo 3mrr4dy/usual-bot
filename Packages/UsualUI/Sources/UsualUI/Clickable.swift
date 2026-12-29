@@ -121,10 +121,22 @@ struct IconButton: View {
         Button(action: action) {
             Label(title, systemImage: systemImage)
                 .labelStyle(.iconOnly)
+                #if os(macOS)
+                    .scaledFont(size: DesktopControls.iconGlyph)
+                    .foregroundStyle(Theme.secondaryInk)
+                #endif
                 .zoomedFrame(width: side, height: side)
+                #if os(macOS)
+                    .hoverHighlight(in: Circle())
+                #endif
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.clickable(.borderless))
+        #if os(macOS)
+            .buttonStyle(.clickable)
+            .desktopFocusRing(in: Circle())
+        #else
+            .buttonStyle(.clickable(.borderless))
+        #endif
     }
 }
 

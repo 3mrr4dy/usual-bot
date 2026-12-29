@@ -110,7 +110,7 @@ struct RoutineEditor: View {
 
     private var when: some View {
         field("When") {
-            Picker("Repeats", selection: $choice.preset) {
+            SettingsPicker("Repeats", selection: $choice.preset) {
                 ForEach(RoutineSchedule.Preset.allCases) { preset in
                     Text(Self.title(preset)).tag(preset)
                 }
@@ -118,7 +118,7 @@ struct RoutineEditor: View {
             .clickable()
             .pickerStyle(.menu)
             if choice.preset == .weekly {
-                Picker("Day", selection: $choice.weekday) {
+                SettingsPicker("Day", selection: $choice.weekday) {
                     // Monday first, as most calendars here start the week.
                     ForEach([1, 2, 3, 4, 5, 6, 0], id: \.self) { day in
                         Text(RoutineSchedule.weekdayName(day)).tag(day)
@@ -128,25 +128,24 @@ struct RoutineEditor: View {
                 .pickerStyle(.menu)
             }
             if choice.preset.hasTime {
-                DatePicker("Time", selection: time, displayedComponents: .hourAndMinute)
-                    .clickable()
+                TimeField(title: Text("Time"), selection: time)
             }
             if choice.preset.hasAmount {
                 HStack(spacing: 10) {
-                    Stepper(value: $choice.amount, in: 1...999) {
+                    CountStepper(value: $choice.amount, range: 1...999) {
                         (choice.preset == .once ? Text("In \(choice.amount)") : Text("Every \(choice.amount)"))
                             .monospacedDigit()
                     }
                     .accessibilityValue(Text(RoutineSchedule.plainWords(choice.expression ?? "")))
-                    Picker("Unit", selection: $choice.unit) {
-                        Text("minutes").tag(RoutineSchedule.Unit.minutes)
-                        Text("hours").tag(RoutineSchedule.Unit.hours)
-                        Text("days").tag(RoutineSchedule.Unit.days)
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .clickable()
-                    .fixedSize()
+                    #if os(macOS)
+                        DesktopSelect(selection: $choice.unit, options: units, name: Text("Unit"))
+                    #else
+                        Picker("Unit", selection: $choice.unit) { units }
+                            .labelsHidden()
+                            .pickerStyle(.menu)
+                            .clickable()
+                            .fixedSize()
+                    #endif
                 }
             }
             if choice.preset == .custom {
@@ -167,19 +166,19 @@ struct RoutineEditor: View {
         }
     }
 
+    @ViewBuilder private var units: some View {
+        Text("minutes").tag(RoutineSchedule.Unit.minutes)
+        Text("hours").tag(RoutineSchedule.Unit.hours)
+        Text("days").tag(RoutineSchedule.Unit.days)
+    }
+
     private var results: some View {
         field("Send results to") {
-            Picker("Send results to", selection: $draft.delivery) {
+            RadioChoices(title: "Send results to", selection: $draft.delivery) {
                 RoutineDeliveryChoices(list: list, original: original)
             }
             .clickable()
             .labelsHidden()
-            // Radio buttons on the Mac; iPhone has none, so a menu there.
-            #if os(macOS)
-                .pickerStyle(.radioGroup)
-            #else
-                .pickerStyle(.menu)
-            #endif
             Text(resultsHint)
                 .scaledFont(size: 12)
                 .foregroundStyle(Theme.secondaryInk)
@@ -253,6 +252,7 @@ struct RoutineEditor: View {
         } header: {
             Text(label)
         }
+        .settingsBare()
     }
 
     /// The row under the picker says how long: "In 30 minutes".

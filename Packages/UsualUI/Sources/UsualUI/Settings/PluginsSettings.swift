@@ -77,14 +77,14 @@ struct PluginsCardRow<Status: View, Action: View>: View {
         HStack(spacing: 12) {
             Image(systemName: symbol)
                 .scaledFont(size: 17)
-                .frame(width: 24)
+                .zoomedFrame(width: 24)
                 .foregroundStyle(Theme.secondaryInk)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 6) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).foregroundStyle(Theme.ink)
                     line
-                        .scaledFont(size: 13)
+                        .scaledFont(size: 12)
                         .lineLimit(lines)
                         .tipWhenCut(whole ?? "")
                         .fixedSize(horizontal: false, vertical: true)

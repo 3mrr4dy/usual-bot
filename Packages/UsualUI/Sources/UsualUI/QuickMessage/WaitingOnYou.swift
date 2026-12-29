@@ -205,7 +205,11 @@ public struct WaitingRow: View {
             }
         }
         .buttonBorderShape(.capsule)
-        .controlSize(.large)
+        #if os(macOS)
+            .controlSize(.regular)
+        #else
+            .controlSize(.large)
+        #endif
     }
 
     private var isApproval: Bool {

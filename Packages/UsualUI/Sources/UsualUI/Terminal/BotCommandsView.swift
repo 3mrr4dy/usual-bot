@@ -44,7 +44,7 @@
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Circle()
                         .fill(dot(step.state))
-                        .frame(width: 6, height: 6)
+                        .zoomedFrame(width: 6, height: 6)
                         .accessibilityHidden(true)
                     if let date {
                         Text(date, format: .dateTime.hour().minute())

@@ -49,12 +49,11 @@ struct VaultView: View {
 
     private var items: some View {
         Section {
-            Picker("Show", selection: $filter) {
+            SettingsPicker("Show", selection: $filter) {
                 ForEach(Filter.allCases, id: \.self) { option in
                     Text("\(Text(option.title)) (\(list.items.filter(option.includes).count))").tag(option)
                 }
             }
-            .clickable()
             let shown = list.items.filter(filter.includes)
             if shown.isEmpty {
                 EmptyNote(symbol: "key", title: "Nothing here", detail: filter.emptyText)
@@ -164,7 +163,7 @@ private struct VaultItemRow: View {
                     .lineLimit(1, accessibility: 3)
                 if !details.isEmpty {
                     Text(details)
-                        .zoomedFont(.subheadline)
+                        .clientFont(.subheadline)
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                 }
@@ -172,20 +171,16 @@ private struct VaultItemRow: View {
             Spacer(minLength: 8)
             if let edit {
                 Button("Edit \(item.label)", systemImage: "pencil", action: edit)
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.clickable(.borderless))
-                    .foregroundStyle(.secondary)
+                    .rowIconButton()
                     .tip("Edit", hint: false)
             }
             if item.isRemovable {
                 Button("Remove \(item.label)", systemImage: "trash", role: .destructive, action: remove)
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.clickable(.borderless))
-                    .foregroundStyle(.secondary)
+                    .rowIconButton()
                     .tip("Remove", hint: false)
             } else {
                 Text(manager)
-                    .zoomedFont(.subheadline)
+                    .clientFont(.subheadline)
                     .foregroundStyle(.secondary)
             }
         }
@@ -227,7 +222,7 @@ private struct VaultSourceRow: View {
                     .foregroundStyle(source.installed ? Theme.ink : Theme.secondaryInk)
                     .lineLimit(1, accessibility: 3)
                 Text(status)
-                    .zoomedFont(.subheadline)
+                    .clientFont(.subheadline)
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 8)

@@ -247,7 +247,7 @@ struct JSONTreeView: View {
                 .rotationEffect(.degrees(isOpen ? 90 : 0))
                 .foregroundStyle(Theme.secondaryInk)
                 .opacity(row.node.isContainer ? 1 : 0)
-                .frame(width: 12)
+                .zoomedFrame(width: 12)
                 .accessibilityHidden(true)
             if let label = row.label {
                 Text(verbatim: "\(label):").foregroundStyle(Theme.secondaryInk)
@@ -256,7 +256,7 @@ struct JSONTreeView: View {
                 .foregroundStyle(Theme.ink)
                 .lineLimit(row.node.isContainer ? 1 : 4)
         }
-        .padding(.leading, CGFloat(row.depth) * 14)
+        .zoomedPadding(.leading, CGFloat(row.depth) * 14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .onTapGesture { if row.node.isContainer { toggle(row.id) } }

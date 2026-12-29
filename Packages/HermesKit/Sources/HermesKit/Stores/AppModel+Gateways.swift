@@ -135,6 +135,10 @@ extension AppModel {
         let other = gateways.first { $0.address != gateway }
         alertsCleared?(nil)
         leave(forgetting: true)
+        if let gone = gateways.first(where: { $0.address == gateway }) {
+            forgetSavedPrompts(of: gone.id)
+            forgetCopiedPauses(of: gone)
+        }
         gateways.removeAll { $0.address == gateway }
         gatewayList.save(gateways)
         gatewayList.activeAddress = other?.address

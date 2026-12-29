@@ -5,7 +5,8 @@
 
     /// A message's words on the Mac, in one AppKit text view: a drag selects across paragraphs,
     /// headings, list items and quotes, as in a web page. With words selected, Add to chat (its
-    /// button, the right-click menu or ⌘L) quotes them in the message box, at its cursor.
+    /// button, the right-click menu or ⌘L) quotes them in the message box, at its cursor, and Save as
+    /// Prompt keeps them for other messages.
     struct MessageText: View {
         let content: MessageTextContent
         @Environment(\.quoteSelection) private var quoteSelection
@@ -18,12 +19,17 @@
         @State private var baseline = FirstBaseline()
         /// The states of the pull requests and issues its links name, as they come.
         @State private var states: [TrackedLink: TrackedLinkStatus] = [:]
+        @Environment(\.screens) private var app
+        /// Words being saved as a prompt.
+        @State private var promptWords: PromptWords?
+        /// Only a message you've saved from carries the sheet.
+        @State private var savesPrompts = false
 
         var body: some View {
             let anchor: CGPoint? = quoteSelection == nil ? nil : selection?.anchor
             let button: CGRect? = anchor.map { AddToChatButton.frame(over: $0, size: buttonSize) }
             MessageTextView(
-                content: content, highlight: foundWords.highlight, quote: quoteAction,
+                content: content, highlight: foundWords.highlight, quote: quoteAction, save: saveAction,
                 button: button, baseline: baseline, states: states, fills: fills
             ) { selection = $0 }
             .modifier(InlineLinkLookup(links: InlineLink.tracked(in: content), states: $states))
@@ -44,6 +50,28 @@
             }
             // Fades in and out; it doesn't trail the selection as that grows.
             .animation(.easeOut(duration: 0.16), value: selection == nil)
+            .background {
+                if savesPrompts, let app {
+                    Color.clear
+                        .accessibilityHidden(true)
+                        .sheet(item: $promptWords) { words in
+                            SavePromptView(model: app, text: words.text) { promptWords = nil }
+                        }
+                }
+            }
+        }
+
+        private struct PromptWords: Identifiable {
+            let id = UUID()
+            let text: String
+        }
+
+        private var saveAction: ((String) -> Void)? {
+            guard app != nil else { return nil }
+            return { words in
+                savesPrompts = true
+                promptWords = PromptWords(text: words)
+            }
         }
 
         /// Only a reply's own words: a table's cells and code keep to theirs.
@@ -135,6 +163,8 @@
         /// Find's words, to mark in it.
         let highlight: FindHighlight?
         let quote: ((SelectedWords) -> Void)?
+        /// Opens the selected words as a new saved prompt.
+        let save: ((String) -> Void)?
         /// Where Add to chat is drawn over the text.
         let button: CGRect?
         let baseline: FirstBaseline
@@ -149,6 +179,7 @@
 
         func updateNSView(_ view: SelectableTextView, context: Context) {
             view.quote = quote
+            view.save = save
             view.selected = selected
             view.button = button
             view.show(content)
@@ -181,6 +212,8 @@
     final class SelectableTextView: NSTextView {
         /// Quotes the selected words; `nil` where messages can't be replied to.
         var quote: ((SelectedWords) -> Void)?
+        /// Opens the selected words as a new saved prompt; `nil` where there's no app to keep them.
+        var save: ((String) -> Void)?
         var selected: (SelectedWords?) -> Void = { _ in }
         /// Where Add to chat is drawn over this text, in its coordinates. The pointer there is the
         /// button's.
@@ -555,6 +588,12 @@
             quote(words)
         }
 
+        /// Opens the selection as a new saved prompt.
+        @objc func saveWords(_ sender: Any?) {
+            guard let save, let words = currentWords() else { return }
+            save(words.text)
+        }
+
         override func performKeyEquivalent(with event: NSEvent) -> Bool {
             if Self.isQuoteKey(event), quote != nil,
                 window?.firstResponder === self, selectedRange().length > 0
@@ -580,6 +619,14 @@
             else { return nil }
             if selectionTouchesLink { Self.showWritten(selectedWords, in: menu) }
             Self.dropEditing(from: menu)
+            if save != nil {
+                let item = NSMenuItem(
+                    title: String(localized: "Save as Prompt"), action: #selector(saveWords(_:)), keyEquivalent: "")
+                item.image = NSImage(systemSymbolName: "bookmark", accessibilityDescription: nil)
+                item.target = self
+                menu.insertItem(item, at: 0)
+                menu.insertItem(.separator(), at: 1)
+            }
             if quote != nil {
                 let item = NSMenuItem(
                     title: String(localized: "Add to Chat"), action: #selector(quoteWords(_:)), keyEquivalent: "l")
@@ -587,7 +634,7 @@
                 item.image = NSImage(systemSymbolName: "ellipsis.bubble", accessibilityDescription: nil)
                 item.target = self
                 menu.insertItem(item, at: 0)
-                menu.insertItem(.separator(), at: 1)
+                if save == nil { menu.insertItem(.separator(), at: 1) }
             }
             return menu
         }

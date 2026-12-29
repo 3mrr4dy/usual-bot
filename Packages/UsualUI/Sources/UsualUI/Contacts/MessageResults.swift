@@ -143,7 +143,7 @@ extension View {
         overlay(alignment: .top) {
             if let state {
                 FindingNotice(state: state, dismiss: dismiss)
-                    .padding(.top, FindingNotice.top)
+                    .zoomedPadding(.top, FindingNotice.top)
                     .transition(.opacity)
             }
         }

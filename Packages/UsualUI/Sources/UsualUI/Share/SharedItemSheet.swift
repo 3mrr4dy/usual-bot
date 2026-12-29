@@ -47,7 +47,7 @@ struct SharedItemSheet: View {
             }
         }
         #if os(macOS)
-            .zoomedFrame(width: 420, height: 520)
+            .sheetFrame(width: 420, height: 520)
         #endif
     }
 

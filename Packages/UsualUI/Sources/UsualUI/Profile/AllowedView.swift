@@ -43,7 +43,7 @@ struct AllowedSheet: View {
             Form { AllowedSections(list: list, thread: thread, agentName: agentName) }
         }
         #if os(macOS)
-            .zoomedFrame(width: 460, height: 520)
+            .sheetFrame(width: 460, height: 520)
         #endif
         .task(id: list.profile) { await list.refresh() }
     }
@@ -73,7 +73,7 @@ private struct AllowedSections: View {
                 Text(
                     "Hermes keeps them in command_allowlist in \(agentName)'s config.yaml."
                 )
-                .zoomedFont(.subheadline)
+                .clientFont(.subheadline)
                 .foregroundStyle(.secondary)
             case .ready:
                 rules
@@ -112,7 +112,7 @@ private struct AllowedSections: View {
                         .lineLimit(2)
                         .truncationMode(.middle)
                     Text("And commands like it")
-                        .zoomedFont(.subheadline)
+                        .clientFont(.subheadline)
                         .foregroundStyle(.secondary)
                 }
                 .accessibilityElement(children: .combine)
@@ -178,7 +178,7 @@ private struct AllowedSections: View {
 
     private func covers(_ rule: AlwaysAllowList.Rule) -> some View {
         Text(rule.covers)
-            .zoomedFont(.subheadline)
+            .clientFont(.subheadline)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
     }

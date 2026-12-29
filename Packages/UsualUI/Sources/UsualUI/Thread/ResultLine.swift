@@ -183,7 +183,7 @@ struct ReportPeek: View {
                 .buttonStyle(.clickable)
                 .scaledFont(size: 12.5, weight: .medium)
                 .foregroundStyle(Theme.secondaryInk)
-                .padding(.leading, inset)
+                .zoomedPadding(.leading, inset)
             }
         }
         // Only this report: Show All used to animate every message's wrap with it.
@@ -206,7 +206,7 @@ struct ReportPeek: View {
             MarkdownView(shown)
                 .frame(maxWidth: fillsWidth ? .infinity : nil, alignment: .leading)
                 .fadesOut(faded)
-                .padding(.leading, inset)
+                .zoomedPadding(.leading, inset)
         }
     }
 

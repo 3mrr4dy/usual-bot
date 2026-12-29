@@ -33,7 +33,7 @@ struct WaitingSheet: View {
             .animation(.smooth(duration: 0.2), value: rows.map(\.id))
         }
         #if os(macOS)
-            .zoomedFrame(width: 600, height: 520)
+            .sheetFrame(width: 600, height: 520)
         #endif
         .environment(\.botPictures, model.pictures)
         .environment(\.gatewayOnline, model.isOnline)

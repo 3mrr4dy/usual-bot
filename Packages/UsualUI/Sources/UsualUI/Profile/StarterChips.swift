@@ -25,7 +25,7 @@ struct StarterChipStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaledFont(size: 15)
+            .clientFont(size: 14, phone: 15)
             .lineLimit(1)
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
