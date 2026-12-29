@@ -1,0 +1,52 @@
+name: Usual Bot Mobile for iPhone
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, ios-mobile]
+    paths:
+      - 'Mobile/ios/**'
+      - 'Mobile/shared/**'
+      - '.github/workflows/mobile-ios.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build for iPhone and launch on Simulator
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            Mobile/ios
+            Mobile/shared
+      - name: Verify project and server address rules
+        run: |
+          xcodebuild -version
+          bash Mobile/ios/check.sh
+      - name: Build an unsigned arm64 iPhone package
+        run: bash Mobile/ios/ci.sh device
+      - name: Save unsigned package and SHA256
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: UsualBot-iPhone-unsigned
+          path: build/ios-device/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Build, install and launch on iPhone Simulator
+        run: bash Mobile/ios/ci.sh simulator
+      - name: Save simulator app and first launch screenshot
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: UsualBot-iPhone-simulator
+          path: build/ios-simulator/
+          if-no-files-found: error
+          retention-days: 14

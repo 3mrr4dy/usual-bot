@@ -1,0 +1,8 @@
+Signing.local.xcconfig
+local.properties
+.gradle/
+.kotlin/
+*.apk
+*.aab
+*.jks
+*.keystore

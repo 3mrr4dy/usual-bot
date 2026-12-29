@@ -1,0 +1,60 @@
+# kind<TAB>input<TAB>expected. Both apps run every line (ios/Tests/main.swift, AddressRulesTest.java).
+# Links are judged for the saved address https://bot.example.ts.net.
+address	bot.example.ts.net	tailnet https://bot.example.ts.net
+address	  HTTPS://Bot.Example.TS.net/  	tailnet https://bot.example.ts.net
+address	https://bot.example.ts.net:443	tailnet https://bot.example.ts.net
+address	https://bot.example.ts.net:8443/	tailnet https://bot.example.ts.net:8443
+address	https://hermes.example.com	custom https://hermes.example.com
+address	hermes.example.com:8443	custom https://hermes.example.com:8443
+address	https://xn--mgbh0fb.example.com	custom https://xn--mgbh0fb.example.com
+address		empty
+address	   	empty
+address	http://bot.example.ts.net	insecure
+address	HTTP://hermes.example.com	insecure
+address	https://user:pass@bot.example.ts.net	extra
+address	https://bot.example.ts.net/?token=abc	extra
+address	https://bot.example.ts.net/#key	extra
+address	https://bot.example.ts.net/g/home	extra
+address	https://bot.example.ts.net//	extra
+address	https://bot.example.ts.net\@evil.example	extra
+address	https://example.ts.net	invalid
+address	https://ts.net	invalid
+address	https://a.b.example.ts.net	invalid
+address	https://bot.example.ts.net.	invalid
+address	https://bot..ts.net	invalid
+address	https://-bot.example.ts.net	invalid
+address	https://bot.example.ts.net:0	invalid
+address	https://bot.example.ts.net:65536	invalid
+address	https://bot.example.ts.net:	invalid
+address	https://100.101.102.103	invalid
+address	https://[fd7a::1]	invalid
+address	https://localhost	invalid
+address	https://app.localhost	invalid
+address	https://homeserver	invalid
+address	https://bot .example.ts.net	invalid
+address	https://böt.example.com	invalid
+address	ftp://hermes.example.com	extra
+address	javascript:alert(1)	invalid
+address	https://bot.example.ts.net.evil.example	custom https://bot.example.ts.net.evil.example
+link	https://bot.example.ts.net/	app
+link	https://bot.example.ts.net/login?next=/g/home	app
+link	https://bot.example.ts.net/g/home/c/a%7Cb?q={x|y}	app
+link	https://bot.example.ts.net:8443/	external
+link	https://bot.example.ts.net.evil.example/	external
+link	https://bot.example.ts.net@evil.example/	blocked
+link	http://bot.example.ts.net/	external
+link	https://docs.example.com/a?b=c@d	external
+link	http://100.101.102.103:9119/auth/native/authorize	external
+link	mailto:someone@example.com	external
+link	tel:+15550100	external
+link	https://	blocked
+link	https:///path	blocked
+link	javascript:alert(1)	blocked
+link	file:///etc/hosts	blocked
+link	content://settings/system	blocked
+link	intent://x#Intent;scheme=https;end	blocked
+link	data:text/html,hi	blocked
+link	blob:https://bot.example.ts.net/1	blocked
+link	about:blank	blocked
+link	market://details?id=x	blocked
+link	usualbot://chat/x	blocked
