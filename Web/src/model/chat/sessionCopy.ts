@@ -1,6 +1,6 @@
 /**
  * Duplicate session: Hermes copies a stored session, tool results and all, into a new one of its own
- * on the same profile (`session.branch_stored`). Nothing is sent, and the original isn't touched.
+ * on the same profile (`session.branch_stored`, translated to `session.mutate` by the web channel). Nothing is sent, and the original isn't touched.
  * Not Branch from Here, which starts an empty session with some of the words in its message box.
  *
  * An answer can be lost after the copy was made, so each try for the same history carries the same

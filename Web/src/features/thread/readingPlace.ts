@@ -94,7 +94,13 @@ export function useReadingPlace(stick: Stick, { load, reduced, glides, onGrowthB
         // the scroll up, but leave it at the end.
         const wentUp = scroller.scrollTop < top - 2 && scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop > 2
         top = scroller.scrollTop
-        if (wentUp && top !== placedAt && state.isAtBottom) stopScroll()
+        if (wentUp && top !== placedAt && state.isAtBottom) {
+          // WebKit can clamp scrollTop when the live row leaves, then
+          // measure a taller final answer in the same frame. This scroll
+          // precedes ResizeObserver. A wheel gesture has already let go.
+          const justFinished = liveHeight > 0 && liveRows(content).every(row => row.offsetHeight === 0)
+          if (!justFinished) stopScroll()
+        }
         if (scroller.scrollTop !== placedAt) remember()
       }
 

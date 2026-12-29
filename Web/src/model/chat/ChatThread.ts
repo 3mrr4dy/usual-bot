@@ -119,6 +119,8 @@ export class ChatThread extends Observable {
    * can't see, so this is what you chose, not what's in force. Not cached.
    */
   allowedInChat: string[] = []
+  /** Moves on when Hermes takes an “Always allow”, so an open list of the rules reads them again. */
+  rulesSaved = 0
   /** ✕ on the line above the message box hid it. The list stays in What You've Allowed. */
   hidesAllowedLine = false
   /** When the failed turn tries again by itself (ms), while it waits for a limit to lift (`threadFailures.ts`). */
@@ -180,6 +182,12 @@ export class ChatThread extends Observable {
   gatewayHoldsQueue = false
   /** Why Stop didn't reach Hermes, while the reply it was for runs on (`StopFailedBar`). */
   stopFailure: string | null = null
+  /** A late Stop must never reach the following reply. */
+  pendingStop: { session: string; turn: number; state: ThreadState } | null = null
+  get stopping(): boolean {
+    const pending = this.pendingStop
+    return !!pending && this.state.isRunning && pending.session === this.sessionId && pending.turn === this.turnsEnded && pending.state === this.state
+  }
   /** A reply was stopped while messages waited in the outbox: they don't go until you send something (`threadOutbox.ts`). */
   outboxPaused = false
   /** The goal the Bot is working toward by itself, as the gateway last reported it. `null` with none. */

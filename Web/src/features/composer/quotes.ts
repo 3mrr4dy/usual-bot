@@ -2,9 +2,10 @@
  * Port of UsualUI/Thread/QuotedMessage.swift's `QuotedMessage` (the value, not its chips), on the
  * draft's own `DraftQuote` so a quote waits in the draft as its text does.
  *
- * A message you're replying to, or words you picked from one: shown above the message box, then
- * sent as `>` quote lines, each with your answer to it under it, before the rest of your text. In a
- * room the reply also @mentions the author, so only it answers.
+ * A message you're replying to is shown above the message box, then sent as `>` quote lines with your
+ * answer to it under it, before the rest of your text. Words you picked from one are among your own
+ * (`inlineQuotes.ts`) and go where you put them. In a room the reply also @mentions the author, so
+ * only it answers.
  */
 import { splitAttachments } from '@/model/chat/attachment'
 import { parseWidgetDirective } from '@/model/chat/widgetDirective'
@@ -44,15 +45,15 @@ export function quoteOfMessage(author: string, text: string, mention: string | n
 /**
  * Part of a message you selected, kept whole and line by line: you picked those words. Lines keep
  * their indents and the blank ones between them, as code and paragraphs need both; `excerpt`, what
- * the chip shows, runs them together.
+ * a list shows, runs them together. `at` puts it among your words; the box finds its place.
  */
-export function quoteOfSelection(author: string, selection: string, mention: string | null = null, note = ''): DraftQuote {
+export function quoteOfSelection(author: string, selection: string, mention: string | null = null): DraftQuote {
   const all = selection.split(/\r?\n|\r/).map((line) => line.trimEnd())
   const first = all.findIndex((line) => line !== '')
   const lines = first < 0 ? [] : all.slice(first, all.findLastIndex((line) => line !== '') + 1)
   // An indent means something only beside other lines.
   if (lines.length === 1) lines[0] = lines[0].trim()
-  return { author, excerpt: shortened(lines.join(' ').replace(/\s+/g, ' ').trim()), mention, lines, note: note.trim() }
+  return { author, excerpt: shortened(lines.join(' ').replace(/\s+/g, ' ').trim()), mention, lines, note: '', at: 0 }
 }
 
 /** What you said to a quote, without the spaces around it. */
@@ -63,6 +64,11 @@ export function quoteReply(quote: DraftQuote): string {
 /** The same words from the same author, whatever you said to them. */
 export function isSameQuote(lhs: DraftQuote, rhs: DraftQuote): boolean {
   return lhs.author === rhs.author && (lhs.mention ?? null) === (rhs.mention ?? null) && JSON.stringify(lhs.lines) === JSON.stringify(rhs.lines)
+}
+
+/** `quotes` without those that went with a message. One may have moved while its files went up. */
+export function withoutSent(quotes: readonly DraftQuote[], sent: readonly DraftQuote[]): DraftQuote[] {
+  return quotes.filter((quote) => !sent.some((gone) => isSameQuote(gone, quote) && gone.note === quote.note && (gone.at === undefined) === (quote.at === undefined)))
 }
 
 /** Adds a quote after the ones waiting. The same words twice are one quote, and what you said to them the second time replaces what you said the first. */
@@ -85,13 +91,42 @@ function block(quote: DraftQuote): string {
   return lines.join('\n') + (reply === '' ? '' : '\n\n' + reply)
 }
 
-/** Your message with the quotes in front, a blank line between them so each stays its own. In a room it addresses each quoted member once. */
+/**
+ * Your message with its quotes, in full. Ones you're replying to come first. One among your words
+ * that starts a line, or has several of its own, is a quote of its own there, a blank line round it;
+ * inside a sentence it's in quotation marks, so the sentence still reads. In a room it addresses each
+ * quoted member once.
+ */
 export function quotedMessage(quotes: readonly DraftQuote[], text: string): string {
   if (quotes.length === 0) return text
+  const parts = quotes.filter((quote) => quote.at === undefined).map((quote) => ({ words: block(quote), isQuote: true }))
+  let words = ''
+  let from = 0
+  let splits = false
+  const endWords = () => {
+    if (words.trim() !== '') parts.push({ words: splits ? words.trim() : words, isQuote: false })
+    words = ''
+  }
+  for (const quote of quotes.filter((each) => each.at !== undefined).sort((a, b) => a.at! - b.at!)) {
+    words += text.slice(from, quote.at)
+    from = Math.max(from, Math.min(quote.at!, text.length))
+    if (quote.lines.length > 1 || /(?:^|\n)[^\S\n]*$/.test(words)) {
+      splits = true
+      endWords()
+      parts.push({ words: block(quote), isQuote: true })
+    } else words += `“${quote.lines[0] ?? ''}”`
+  }
+  words += text.slice(from)
+  endWords()
   const mentions: string[] = []
   for (const quote of quotes) if (quote.mention && !mentions.includes(quote.mention)) mentions.push(quote.mention)
-  const reply = [...mentions.map((mention) => '@' + mention), ...(text === '' ? [] : [text])].join(' ')
-  return [...quotes.map(block), ...(reply === '' ? [] : [reply])].join('\n\n')
+  if (mentions.length > 0) {
+    const addressed = mentions.map((mention) => '@' + mention).join(' ')
+    const first = parts.find((part) => !part.isQuote)
+    if (first) first.words = `${addressed} ${first.words}`
+    else parts.push({ words: addressed, isQuote: false })
+  }
+  return parts.map((part) => part.words).join('\n\n')
 }
 
 /** A sent message in the order it reads: quotes (each run of `> ` lines on one line) and your words between and after them. */

@@ -1,14 +1,12 @@
 /**
- * Port of UsualUI/Thread/AnsweredApprovalsLine.swift, PluginCardLine.swift and ReplyTimeLine.swift
- * (`ReplyTimeLine`; `ReplyElapsed` is FoldedLines.tsx's `useReplyElapsed`): quiet lines in a conversation.
+ * Port of UsualUI/Thread/AnsweredApprovalsLine.swift and PluginCardLine.swift: quiet lines in a
+ * conversation. ReplyTimeLine.swift's is in TurnWorkLine.tsx.
  */
-import { Clock, Puzzle, ShieldCheck, ShieldX } from 'lucide-react'
+import { Puzzle, ShieldCheck, ShieldX } from 'lucide-react'
 import { type AnsweredApproval, answeredSummary, answerWords, subjectLabel } from '@/model/chat/answeredApproval'
 import { pluginName } from '@/model/chat/pluginCard'
-import { type ReplyStep, type ReplyTime, replyTimeLine, spokenReplyTimeLine, spokenSeconds, stepTime } from '@/model/chat/replyTime'
 import { useChatPreferences } from '@/features/settings/chatPreferences'
 import { cn } from '@/lib/utils'
-import { verb } from '@/features/thread/activitySummary'
 import { textDirection } from '@/lib/bidi'
 import { FoldedRow } from '@/features/thread/FoldedLines'
 
@@ -66,37 +64,6 @@ export function PluginCardLine({ plugin, text }: { plugin: string; text: string 
       <p dir={textDirection(text)} aria-hidden="true" className="message-text text-start whitespace-pre-wrap text-ink select-text">
         {text}
       </p>
-    </div>
-  )
-}
-
-/** Under a finished reply: how many steps it took and how long, folded. Opened, each step with its own time. */
-export function ReplyTimeLine({ time }: { time: ReplyTime }) {
-  return (
-    <FoldedRow icon={Clock} opens={time.steps.length > 0} label={replyTimeLine(time)} spoken={spokenReplyTimeLine(time)}>
-      {time.steps.map((step) => (
-        <ReplyStepRow key={step.id} step={step} />
-      ))}
-    </FoldedRow>
-  )
-}
-
-function ReplyStepRow({ step }: { step: ReplyStep }) {
-  const time = stepTime(step)
-  const subject = step.tool ? step.tool.context || step.tool.name : 'Thinking'
-  return (
-    <div role="listitem" className="flex items-baseline gap-3 font-mono text-[12.5px]">
-      <span className="w-[52px] shrink-0 truncate text-secondary-ink">{step.tool ? verb(step.tool.name) : 'think'}</span>
-      <span className="line-clamp-2 min-w-0 flex-1 break-all text-ink">{subject}</span>
-      {step.failed ? (
-        <span className="shrink-0 text-danger">failed</span>
-      ) : (
-        time && (
-          <span className="shrink-0 text-secondary-ink tabular-nums" aria-label={step.seconds === null ? time : spokenSeconds(step.seconds)}>
-            {time}
-          </span>
-        )
-      )}
     </div>
   )
 }

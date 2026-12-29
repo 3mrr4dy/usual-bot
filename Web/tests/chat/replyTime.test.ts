@@ -1,7 +1,7 @@
 /** ReplyTimeTests.swift's cases: how long a reply took and its steps, and the words for them. */
 import type { GatewayEvent } from '@vendor/hermes/gateway-events'
 import { describe, expect, it } from 'vitest'
-import { adoptTurnStart, beginReplay, carriedReplyTimes, endReplay, replyTimeLine, shownSeconds, spokenReplyTimeLine, spokenSeconds, stepTime } from '@/model/chat/replyTime'
+import { adoptTurnStart, beginReplay, carriedReplyTimes, endReplay, shownSeconds, spokenSeconds } from '@/model/chat/replyTime'
 import { ThreadState } from '@/model/chat/threadState'
 import { startTimes } from '@/model/rooms/roomStatus'
 
@@ -39,8 +39,6 @@ describe('reply times', () => {
     // The gateway sent no time for the failed call, so it has none.
     expect(time.steps.map((step) => step.failed)).toEqual([false, false, true, false])
     expect(state.replyClock).toBeNull()
-    expect(replyTimeLine(time)).toBe('2 steps · 46s')
-    expect(spokenReplyTimeLine(time)).toBe('2 steps, 46 seconds')
   })
 
   it('counts the working line from the turn starting', () => {
@@ -94,7 +92,6 @@ describe('reply times', () => {
     state.apply(event('message.complete', { status: 'complete' }), at(20))
     const time = Object.values(state.replyTimes)[0]
     expect(time.steps.map((step) => [step.tool, step.seconds])).toEqual([[undefined, 4]])
-    expect(replyTimeLine(time)).toBe('20s')
   })
 
   it('gives a turn started in a catch-up no line', () => {
@@ -127,13 +124,14 @@ describe('reply times', () => {
     expect(state.replyTimes).toEqual({})
   })
 
-  it('has nothing to put a turn’s time under when it didn’t reply', () => {
+  it('puts a stopped turn’s time on its last tools when it said nothing', () => {
     const state = new ThreadState()
     state.sendLocally('Go')
     state.apply(event('message.start'), at(0))
     state.apply(event('tool.start', { tool_id: 'call-1', name: 'terminal' }), at(1))
     state.apply(event('message.complete', { status: 'interrupted' }), at(20))
-    expect(state.replyTimes).toEqual({})
+    const tools = state.items.find((item) => item.content.kind === 'activity')!
+    expect(state.replyTimes[tools.id].seconds).toBe(20)
   })
 
   it('keeps times in the offline copy, and loads copies from before them', () => {
@@ -182,9 +180,5 @@ describe('reply times', () => {
   it('says times as the chat shows and a screen reader reads them', () => {
     expect([0, 1, 46, 61, 80, 3600, 3900].map(shownSeconds)).toEqual(['0s', '1s', '46s', '1m 1s', '1m 20s', '1h', '1h 5m'])
     expect([1, 46, 80, 3660].map(spokenSeconds)).toEqual(['1 second', '46 seconds', '1 minute, 20 seconds', '1 hour, 1 minute'])
-    expect(stepTime({ id: 'a', seconds: 0.4, failed: false })).toBeNull()
-    expect(stepTime({ id: 'a', seconds: null, failed: false })).toBeNull()
-    expect(stepTime({ id: 'a', seconds: 12.5, failed: false })).toBe('12s')
-    expect(replyTimeLine({ steps: [{ id: 'c', tool: { name: 'terminal', context: '' }, seconds: 2, failed: false }], seconds: 9 })).toBe('1 step · 9s')
   })
 })

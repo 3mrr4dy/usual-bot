@@ -114,6 +114,10 @@ Review and edit the excerpt, then choose **Open New Session**. A new tab on
 the same profile holds the words in an unsent draft. The original stays open.
 This copies a bounded excerpt and omits files, code blocks and tool results.
 
+To copy the full stored history, wait for the session to finish and choose
+**Duplicate session…** from its menu. Hermes copies the messages and saved
+tool results on the same profile. Your unsent draft stays in the original.
+
 Each session has its own draft. You can search, rename,
 pin and archive sessions. These choices stay local by default. To share them,
 turn on **Settings → General → Sessions → Sync session names, pins and archive**
@@ -136,6 +140,39 @@ Check what a tool already did before repeating a request.
 Switch back to Bots to return to your chat. Find pending approvals in
 **Apps → Waiting on you** or in the chat. In the narrow rail, open Apps from the
 account menu at the bottom.
+
+### Quoting and reading replies
+
+Select words in one message and choose **Add to chat** (⌃⌘L on a Mac,
+Ctrl+Alt+L elsewhere). The short quote goes where you were typing. Press
+it to read the whole passage or remove it. Add your own words and send.
+The full passage goes with them. **Reply** still quotes the whole message
+above the box. Quotes in drafts stay in this browser.
+
+Open the line just above a finished answer to see what happened in order,
+including any calls that failed. **Worked for** shows a duration when the
+page saw the full turn and it took at least five seconds. Otherwise the
+summary can name the tools without a time. Advanced view shows individual
+steps. **Stop** asks Hermes to interrupt the current reply. If confirmation
+doesn't arrive, check the status before trying again.
+
+### Choosing when Hermes asks
+
+Right-click the Bot's name at the top of a chat and choose **Approvals…**.
+On a phone, open **More**. In Sessions, use the session title menu.
+On a request, choose **More → Approval Settings…**. You still need to answer
+a request that's already waiting.
+
+- **Run without asking** lets this chat run risky commands, including ones
+  that change or delete files. Press the shield in the header and choose
+  **Ask as usual** to follow the profile's setting again.
+- In **Settings → Bots**, choose the Bot and open **Approvals**. **Always
+  ask** leaves the decision to you. **Smart** lets a model assess commands
+  and approve some on your behalf. **Never ask** applies across that profile.
+  Check any chat overrides and saved rules separately.
+
+These settings control command approvals. An app can still require sign-in,
+access to an account or its own confirmation.
 
 ### A Bot's earlier chats
 

@@ -49,8 +49,40 @@ describe('approval card', () => {
     const answer = vi.fn()
     show(<ApprovalCard approval={approval} agentName="Forge" onAnswer={answer} />)
     expect(answer).not.toHaveBeenCalled()
-    for (const name of ['Allow once', 'Don’t allow', 'Allow in this chat', 'Always allow']) act(() => button(name).click())
-    expect(answer.mock.calls.flat()).toEqual(['once', 'deny', 'session', 'always'])
+    for (const name of ['Allow once', 'Don’t allow', 'Allow in this chat']) act(() => button(name).click())
+    expect(answer.mock.calls.flat()).toEqual(['once', 'deny', 'session'])
+  })
+
+  it('asks before Always allow, and takes no card key while it asks', () => {
+    view.advancedView = true
+    const answer = vi.fn()
+    show(<ApprovalCard approval={approval} agentName="Forge" onAnswer={answer} />)
+    const dialog = () => document.querySelector('[role="alertdialog"]')
+    act(() => button('Always allow').click())
+    expect(dialog()?.textContent).toContain(approval.command)
+    press(button('Cancel'), '1')
+    act(() => button('Cancel').click())
+    expect(dialog()).toBeNull()
+    expect(answer).not.toHaveBeenCalled()
+
+    act(() => button('Always allow').click())
+    act(() => [...dialog()!.querySelectorAll('button')].at(-1)!.click())
+    expect(answer).toHaveBeenCalledExactlyOnceWith('always')
+  })
+
+  it('has stopping and the settings in More, and says when a request can only be allowed once', () => {
+    const [answer, stop, settings] = [vi.fn(), vi.fn(), vi.fn()]
+    const card = (disabled: boolean) => <ApprovalCard approval={{ ...approval, choices: ['once', 'deny'] }} agentName="Forge" onAnswer={answer} onDenyAndStop={stop} onSettings={settings} disabled={disabled} />
+    const item = (name: string) => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((each) => each.textContent?.includes(name))!
+    show(card(false))
+    expect(host.textContent).toContain('can only be allowed once')
+    press(button('More'), 'Enter')
+    act(() => item('Approval Settings').click())
+    expect(settings).toHaveBeenCalledOnce()
+    press(button('More'), 'Enter')
+    act(() => item('Don’t Allow and Stop').click())
+    expect(stop).toHaveBeenCalledOnce()
+    expect(answer).not.toHaveBeenCalled()
   })
 
   it('shows the whole command from Show Command', () => {

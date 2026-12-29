@@ -154,6 +154,54 @@
 }
 
 /*
+ * Words quoted from a message, among yours (QuotedWords.tsx). This lies under the field with the
+ * same text unseen; of a quote it draws the speech bubble, and its words again with a thin outline,
+ * which makes the field's own look semibold. Real bold is wider, and nothing here may take width.
+ */
+.quote-mirror {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+.quote-mirror > div {
+  color: transparent;
+  text-align: start;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+/* As a field with `dir=auto`: each line its own way. */
+.quote-mirror > [dir='auto'] {
+  unicode-bidi: plaintext;
+}
+.inline-quote {
+  border-radius: 5px;
+  color: var(--ink);
+  -webkit-text-stroke: 0.035em currentColor;
+  animation: quote-land 0.18s ease-out;
+}
+.inline-quote[data-over] {
+  background-color: color-mix(in srgb, var(--ink) 9%, transparent);
+}
+@keyframes quote-land {
+  from {
+    opacity: 0;
+  }
+}
+.inline-quote-mark {
+  position: relative;
+}
+.inline-quote-mark > svg {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 0.95em;
+  height: 0.95em;
+  transform: translate(-50%, -50%);
+}
+
+/*
  * Files waiting in the box: tiles of one height in a row that scrolls. The row reaches over the box's
  * padding, so a tile's ✕ isn't cut, and a tile that runs on is cut at the box's edge.
  */

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** Quote beside picked words: whose words they are, where the button goes, and what it does to the selection and the draft. */
+/** Add to chat, over picked words: whose words they are, where the button goes, and what it does to the selection and the draft. */
 import { act, useRef } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -148,7 +148,7 @@ describe('the button', () => {
     expect(button()).toBeNull()
     pointer('pointerup', document, 'mouse')
     act(() => void vi.advanceTimersByTime(200))
-    expect(button()?.getAttribute('aria-label')).toBe('Quote from Atlas')
+    expect(button()?.getAttribute('aria-label')).toBe('Add to chat, from Atlas')
     expect(window.getSelection()!.toString()).toBe('deploy.sh')
     act(() => button()!.click())
     expect(quote.mock.calls).toEqual([[item(1), 'deploy.sh']])
@@ -159,7 +159,7 @@ describe('the button', () => {
   it('keeps the selection and copy to itself', () => {
     pick(at('mine'), 0, at('mine'), 6)
     settle()
-    expect(button()?.getAttribute('aria-label')).toBe('Quote from your message')
+    expect(button()?.getAttribute('aria-label')).toBe('Add to chat, from your message')
     const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
     button()!.dispatchEvent(press)
     expect(press.defaultPrevented).toBe(true)
@@ -223,7 +223,7 @@ describe('its place', () => {
 
   it('is centred over the first line, and under the last by touch', () => {
     const lines = [line(300, 100, 300), line(320, 20, 200)]
-    expect(quotePlace(lines, view, size, false)).toEqual({ x: 160, y: 260 })
+    expect(quotePlace(lines, view, size, false)).toEqual({ x: 160, y: 263 })
     expect(quotePlace(lines, view, size, true)).toEqual({ x: 70, y: 370 })
   })
 
@@ -232,8 +232,8 @@ describe('its place', () => {
   })
 
   it('stays inside the conversation', () => {
-    expect(quotePlace([line(110, 0, 20)], view, size, false)).toEqual({ x: 8, y: 138 })
-    expect(quotePlace([line(670, 370, 390)], view, size, true)).toEqual({ x: 302, y: 630 })
+    expect(quotePlace([line(110, 0, 20)], view, size, false)).toEqual({ x: 8, y: 135 })
+    expect(quotePlace([line(670, 370, 390)], view, size, true)).toEqual({ x: 302, y: 633 })
     // Taller than the screen.
     expect(quotePlace([line(50, 0, 390), line(110, 0, 390), line(690, 0, 390)], view, size, false)?.y).toBe(108)
   })

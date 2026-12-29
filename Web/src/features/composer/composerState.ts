@@ -5,6 +5,7 @@
  * the box shows what it holds.
  *
  * Quotes live in the chat's draft (`DraftEntry.quotes`), as on the Mac, so they wait with its text.
+ * Words picked from a message go through the box first, which knows where your cursor is.
  * Files wait here, so they're still in the box when you come back to the chat; the Mac's go when you
  * leave it. A reload loses them, as a browser can't keep files with the draft.
  */
@@ -29,6 +30,8 @@ export class ComposerState extends Observable {
   rewind: RewindRequest | null = null
   /** Goes up when something wants the box focused: a quote added, Edit. */
   focusRequests = 0
+  /** Words you picked, on their way to the cursor in the box. */
+  inserting: DraftQuote | null = null
 
   constructor(
     readonly gatewayId: string,
@@ -72,10 +75,10 @@ export class ComposerState extends Observable {
     this.changed()
   }
 
-  /** Edit on a message of yours: its text and file references go into the box, and what follows it shows faded. Quotes would make no sense on it. */
+  /** Edit on a message of yours: its text and file references go into the box, and what follows it shows faded. Replies above the box go, as they'd make no sense on it; quotes among your draft's words wait with them. */
   startEditing(drafts: Drafts, item: TranscriptItem) {
     if (item.content.kind !== 'user') return
-    drafts.setQuotes(this.contactId, [])
+    drafts.setQuotes(this.contactId, drafts.quotes(this.contactId).filter((quote) => quote.at !== undefined))
     this.editing = item.id
     this.editText = editableText(item)
     this.focusRequests++
@@ -90,9 +93,14 @@ export class ComposerState extends Observable {
     this.changed()
   }
 
-  /** Reply, or words picked from a message: a quote above the box, after any waiting. */
+  /** Reply: a quote above the box, after any waiting. Words picked from a message: a quote at the cursor. */
   reply(drafts: Drafts, quote: DraftQuote) {
     this.stopEditing()
+    if (quote.at !== undefined) {
+      this.inserting = quote
+      this.changed()
+      return
+    }
     drafts.setQuotes(this.contactId, addingQuote(drafts.quotes(this.contactId), quote))
     this.requestFocus()
   }

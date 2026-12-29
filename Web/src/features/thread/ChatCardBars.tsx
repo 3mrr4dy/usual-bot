@@ -8,6 +8,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { type ComposerAccessoryProps, registerAboveComposer } from '@/features/composer/accessories'
 import { chatPreferences, useChatPreferences } from '@/features/settings/chatPreferences'
 import { useShellNavigation } from '@/features/shell/navigation'
+import { useShell } from '@/features/shell/ShellContext'
+import { showApprovalSettings } from '@/features/thread/ApprovalSettings'
 import { useModel } from '@/model/observable'
 import { useApp } from '@/model/react'
 import { mediaHub } from '@/model/screen/mediaHub'
@@ -114,7 +116,7 @@ function ComputerAskCard({ gateway, contact, thread }: ComposerAccessoryProps) {
 
 /**
  * What “Allow in this chat” let through, so a wider allow isn't forgotten once its card has gone.
- * See All opens What You've Allowed. There's no Turn off: Hermes has no call to take a session
+ * See All opens the chat's approval settings. There's no Turn off: Hermes has no call to take a session
  * approval back, so Hide only puts this away, and that page can bring it back.
  */
 export function AllowedInChat({ commands, hide, open }: { commands: readonly string[]; hide: () => void; open: () => void }) {
@@ -148,10 +150,10 @@ const showsAllowedLine = ({ thread }: ComposerAccessoryProps) => chatPreferences
 function AllowedInChatBar(props: ComposerAccessoryProps) {
   // Follows a change of view at once.
   useChatPreferences()
-  const navigation = useShellNavigation()
-  const { thread } = props
+  const shell = useShell()
+  const { thread, gateway, contact } = props
   if (!showsAllowedLine(props)) return null
-  return <AllowedInChat commands={thread.allowedInChat} hide={() => thread.hideAllowedInChat()} open={() => navigation.openProfile('allowed')} />
+  return <AllowedInChat commands={thread.allowedInChat} hide={() => thread.hideAllowedInChat()} open={() => showApprovalSettings(shell, gateway, contact.id)} />
 }
 
 registerAboveComposer({

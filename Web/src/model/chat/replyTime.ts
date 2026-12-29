@@ -1,5 +1,5 @@
 /**
- * Port of HermesKit/Chat/ReplyTime.swift, and the words of UsualUI/Thread/ReplyTimeLine.swift
+ * Port of HermesKit/Chat/ReplyTime.swift, and the times of UsualUI/Thread/ReplyTimeLine.swift
  * (`ReplyTimeWords`).
  *
  * How long a finished reply took and the steps it went through, as this page watched it run. Only a
@@ -32,7 +32,7 @@ export interface ReplyTime {
 
 /** A reply quicker than this gets no line: it would sit under nearly every short answer. */
 export const shortestReply = 5
-/** Thinking shorter than this isn't a step of its own, and a step this quick shows no time. */
+/** Thinking shorter than this isn't a step of its own. */
 export const shortestStep = 1
 
 /** The running turn's time so far, which becomes its reply's `ReplyTime` when it ends. Replaced, never changed. */
@@ -155,28 +155,6 @@ function format(value: number, units: string[], spoken = false): string {
     .filter(({ part, index }) => part > 0 || index === start)
     .map(({ part, index }) => `${part}${units[index]}${spoken && part !== 1 ? 's' : ''}`)
   return shown.join(spoken ? ', ' : ' ')
-}
-
-export function toolCalls(time: ReplyTime): number {
-  return time.steps.filter((step) => step.tool !== undefined).length
-}
-
-const steps = (count: number) => (count === 1 ? '1 step' : `${count} steps`)
-
-/** The folded line: the tool calls, then the whole reply's time. Thinking shows only once it's opened. */
-export function replyTimeLine(time: ReplyTime): string {
-  const calls = toolCalls(time)
-  return calls === 0 ? shownSeconds(time.seconds) : `${steps(calls)} · ${shownSeconds(time.seconds)}`
-}
-
-export function spokenReplyTimeLine(time: ReplyTime): string {
-  const calls = toolCalls(time)
-  return calls === 0 ? spokenSeconds(time.seconds) : `${steps(calls)}, ${spokenSeconds(time.seconds)}`
-}
-
-/** A step's time, when it's long enough to matter. */
-export function stepTime(step: ReplyStep): string | null {
-  return step.seconds === null || step.seconds < shortestStep ? null : shownSeconds(step.seconds)
 }
 
 // MARK: - A transcript's clock (`ThreadState`'s, kept here to keep that file small)

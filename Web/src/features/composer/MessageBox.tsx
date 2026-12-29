@@ -4,13 +4,12 @@
  *
  * The message box shared by chats and rooms: a pill with +, the text, the mic and the main button on
  * one line. It opens into a rounded box, the text over the buttons, once the text wraps, a file, a
- * quote or an edit joins it, or you type on a phone; the buttons keep their places at its foot. `/`
+ * reply or an edit joins it, or you type on a phone; the buttons keep their places at its foot. `/`
  * offers skills and commands, and in rooms `@` suggests members to mention. A long paste goes as a
- * text file (`longPaste.ts`).
+ * text file (`longPaste.ts`). Words quoted from a message sit among yours (`useInlineQuotes.ts`).
  * InlinePredictions.swift isn't ported: the browser or the system offers its own.
  */
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { announce } from '@/components/announce'
 import { VisibleArea } from '@/components/ui/VisibleArea'
 import { DictationButton } from '@/features/voice/DictationButton'
 import { Snippets } from '@/features/snippets/Snippets'
@@ -19,23 +18,26 @@ import { useShortcut } from '@/features/shell/useShortcuts'
 import { cn } from '@/lib/utils'
 import { AttachButton } from '@/features/composer/AttachButton'
 import { AttachmentChips } from '@/features/composer/AttachmentChips'
-import { pastesGoAsText, puttingBack, useLongPaste, withPastes } from '@/features/composer/longPaste'
+import { pastesGoAsText, puttingBack, useLongPaste } from '@/features/composer/longPaste'
 import { addScreenSnapshot, canSnapshotScreen } from '@/features/composer/screenSnapshot'
 import { MainButton, mainButtonKind, offersQueue, QueueButton, type SendState } from '@/features/composer/ComposerButtons'
 import { approvalKeyChoice } from '@/features/composer/approvalKeys'
 import { fitField, tallestField, useCapsule, wrapsWithin } from '@/features/composer/capsule'
 import { useFieldDirection } from '@/features/composer/composerBidi'
 import { boxKeyDecision, usesTouch } from '@/features/composer/keys'
-import { ignoreHeldReturn, useBoxFocus, usePastedFiles, usePrefill } from '@/features/composer/messageBoxHooks'
+import { ignoreHeldReturn, useBoxFocus, useBoxLayout, usePastedFiles, usePrefill } from '@/features/composer/messageBoxHooks'
 import type { MessageBoxProps } from '@/features/composer/messageBoxProps'
 import { QuoteChips, ReplyChip } from '@/features/composer/QuoteChips'
-import { hasReplies, quotedMessage } from '@/features/composer/quotes'
+import { isInline } from '@/features/composer/inlineQuotes'
+import { QuoteInspector, QuoteMirror } from '@/features/composer/QuotedWords'
+import { hasReplies } from '@/features/composer/quotes'
+import { useInlineQuotes } from '@/features/composer/useInlineQuotes'
+import { sendDraft } from '@/features/composer/sendDraft'
 import { useCommandReturn } from '@/features/composer/sendKey'
 import { complete, menuFor, menuText, returnPicks, slashWord, type Suggestion, withoutSavedPromptsCommand } from '@/features/composer/slash'
 import { SuggestionMenu, suggestionOptionId } from '@/features/composer/SuggestionMenu'
 import { useVoiceNoteRecorder, VoiceNoteCancelButton, VoiceNoteLevels, VoiceNoteProblem, VoiceNoteStopButton } from '@/features/composer/VoiceNoteParts'
 import { isTooLarge } from '@/model/chat/attachment'
-import { pictureNotesMessage } from '@/model/chat/markup'
 import { VoiceNoteRecorder } from '@/model/voice/voiceNoteRecorder'
 import { useGateway } from '@/model/react'
 import '@/features/composer/composer.css'
@@ -49,19 +51,18 @@ export function MessageBox(props: MessageBoxProps) {
   const field = useRef<HTMLTextAreaElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const surface = useRef<HTMLDivElement>(null)
-  const direction = useFieldDirection(text)
   const listId = useId()
   const commandReturn = useCommandReturn()
   const [highlighted, setHighlighted] = useState(0)
   /** Escape closes the menu until you type again. */
   const [dismissedText, setDismissedText] = useState<string | null>(null)
-  const [focused, setFocused] = useState(false)
+  const { focused, expanded, focusField, leaveField } = useBoxLayout(phone, props.conversation)
   const [dictating, setDictating] = useState(false)
   /** The text is more than fits on one line beside the buttons. */
   const [wrapped, setWrapped] = useState(false)
   /** The next text change puts the cursor at its end, so you type on where a pick or prefill ended. */
   const cursorToEnd = useRef(false)
-  /** Where the cursor was when the box last lost focus, and in what text: a saved prompt goes there. */
+  /** Where the cursor last was in the box, and in what text: a saved prompt or a quote goes there. */
   const leftAt = useRef<{ text: string; at: number } | null>(null)
   /** Where the next text change puts the cursor, after a saved prompt. */
   const cursorAt = useRef<number | null>(null)
@@ -77,6 +78,13 @@ export function MessageBox(props: MessageBoxProps) {
   useLayoutEffect(() => {
     latest.current = props
   })
+
+  const replies = quotes.filter((quote) => !isInline(quote))
+  const inline = useInlineQuotes(field, { box: promptsKey, props, latest, leftAt, cursorAt })
+  /** The field's text: yours, with the quotes among it. */
+  const { value } = inline
+  // An answer usually reads the way of what it answers.
+  const direction = useFieldDirection(text.trim() === '' ? inline.tokens.map(({ quote }) => quote.excerpt).join('\n') : text)
 
   const queueTip = `Send when this reply ends (${isAppleKeyboard() ? '⌥↵' : 'Alt+Enter'})`
   const fontSize = phone ? 17 : 15
@@ -102,9 +110,9 @@ export function MessageBox(props: MessageBoxProps) {
   const canSubmit = !dictating && !voiceNotes.recorder.isSending && !tooLarge && (pastesAsText ? props.canSend : hasAttachments && !editing ? !!attaching?.canSend : props.canSend && !hasNothingToSay)
   const cantSend = dictating ? 'Wait for your words to arrive.' : tooLarge ? `${tooLarge.name} is too large to send. Remove it first.` : props.cantSend
   /** An empty box that hears you is all levels: the field, still focused, steps aside until there are words. */
-  const fieldAside = recording && text === ''
+  const fieldAside = recording && value === ''
   /** The text over the buttons, rather than between them. */
-  const opened = !fieldAside && (recording || wrapped || (phone && focused) || quotes.length > 0 || !!editing || hasAttachments)
+  const opened = !fieldAside && (recording || wrapped || expanded || replies.length > 0 || !!editing || hasAttachments)
   const hasLead = (!!attaching || !!gateway) && !dictating
   const sendState: SendState = {
     isUploading: !!attaching?.isUploading || voiceNotes.recorder.isSending,
@@ -142,18 +150,18 @@ export function MessageBox(props: MessageBoxProps) {
     const now = latest.current
     if (prompt === '' || JSON.stringify([now.gatewayId, now.conversation, !!now.editing]) !== promptsKey) return
     const box = field.current
-    const cursor = box && box === document.activeElement ? box.selectionEnd : leftAt.current?.text === now.text ? leftAt.current.at : null
-    const before = now.text.slice(0, cursor ?? now.text.length)
-    const after = now.text.slice(before.length)
+    if (!box) return
+    const cursor = box === document.activeElement ? box.selectionEnd : leftAt.current?.text === box.value ? leftAt.current.at : null
+    const before = box.value.slice(0, cursor ?? box.value.length)
+    const after = box.value.slice(before.length)
     const start = before + (before === '' || /\s$/.test(before) ? '' : cursor === null ? '\n\n' : ' ') + prompt
     longPaste.forgetUndo()
-    cursorAt.current = start.length
-    now.onText(start + (after === '' || /^\s/.test(after) || /\s$/.test(prompt) ? '' : ' ') + after)
+    inline.change(start + (after === '' || /^\s/.test(after) || /\s$/.test(prompt) ? '' : ' ') + after, start.length)
     focus()
   }
   const longPaste = useLongPaste({
-    text,
-    replaceText,
+    text: value,
+    replaceText: (next) => inline.change(next, next.length),
     attachments: attaching?.attachments ?? null,
     add: (files) => attaching?.add(files),
     remove: (file) => attaching?.remove(file),
@@ -168,6 +176,7 @@ export function MessageBox(props: MessageBoxProps) {
     const beside = [hasLead, offersQueue(sendState), !props.inCall, true].filter(Boolean).length * (buttonSize + buttonGap)
     setWrapped(wrapsWithin(field.current, box.current, box.current.clientWidth - inset * 2 - beside, lineHeight + fieldPadding * 2))
     fitField(field.current, box.current, tallestField(maxLines, lineHeight, fieldPadding))
+    inline.align()
   }
   useCapsule({ box, surface, field }, { conversation: promptsKey, lineHeight, padding: fieldPadding, refit: fit })
   useLayoutEffect(() => {
@@ -176,7 +185,7 @@ export function MessageBox(props: MessageBoxProps) {
     fit()
     if (cursorToEnd.current) {
       cursorToEnd.current = false
-      element.setSelectionRange(text.length, text.length)
+      element.setSelectionRange(value.length, value.length)
       // Setting the cursor doesn't bring it into view past eight lines.
       element.scrollTop = element.scrollHeight
     }
@@ -186,7 +195,7 @@ export function MessageBox(props: MessageBoxProps) {
     }
     // `fit` reads only what's listed here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [text, lineHeight, fieldPadding, opened, fieldAside])
+  }, [value, lineHeight, fieldPadding, opened, fieldAside])
 
   const shownMenuText = menuText(text)
   useEffect(() => {
@@ -224,54 +233,7 @@ export function MessageBox(props: MessageBoxProps) {
       openPrompts()
       return
     }
-    if (!canSubmit) {
-      if ((!hasNothingToSay || hasAttachments) && cantSend) announce(cantSend)
-      return
-    }
-    if (attaching && pastesAsText) {
-      // Long pastes that can't go as files now go as text: to wait offline, or to steer.
-      const pastes = attaching.attachments
-      const message = quotedMessage(quotes, text)
-      longPaste.forgetUndo()
-      attaching.sent(pastes)
-      onText('')
-      if (quotes.length > 0) props.onQuotes([])
-      putKeyboardAway()
-      void withPastes(message, pastes).then((full) => (queueing && props.queue ? props.queue(full) : props.send(full)))
-      return
-    }
-    if (attaching && hasAttachments && !editing) {
-      // Text and files leave together once every file is up; a failure keeps both here.
-      const draft = text
-      const files = attaching.attachments
-      const quoted = quotes
-      putKeyboardAway()
-      // Notes on marked-up pictures go as text: the Bot reads them with the numbered pins. A voice
-      // note's words go after them, once the Bot's speech-to-text has them.
-      void voiceNotes.recorder
-        .message(pictureNotesMessage(quotedMessage(quoted, draft), files), files)
-        .then((message) => attaching.send(message, files))
-        .then((ok) => {
-          if (!ok) return
-          if (latest.current.text === draft) latest.current.onText('')
-          // Quotes added while the files went up wait for the next message.
-          latest.current.onQuotes(latest.current.quotes.filter((quote) => !quoted.some((sent) => JSON.stringify(sent) === JSON.stringify(quote))))
-          attaching.sent(files)
-        })
-      return
-    }
-    // Emptied before it goes: sending an edit ends it, and the box is then your draft's again.
-    const message = quotedMessage(quotes, text)
-    onText('')
-    if (queueing && props.queue) props.queue(message)
-    else props.send(message)
-    if (quotes.length > 0) props.onQuotes([])
-    putKeyboardAway()
-  }
-
-  /** By touch, sending puts the keyboard away, so the chat has the screen for your message and the reply. */
-  const putKeyboardAway = () => {
-    if (usesTouch()) field.current?.blur()
+    sendDraft(props, { field, latest, recorder: voiceNotes.recorder, canSubmit, cantSend, hasNothingToSay, hasAttachments, pastesAsText, queueing, forgetPasteUndo: longPaste.forgetUndo })
   }
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -280,7 +242,8 @@ export function MessageBox(props: MessageBoxProps) {
       event.preventDefault()
       return
     }
-    if (longPaste.takeUndo(event.nativeEvent)) {
+    // A paste's own ⌘Z first: it's only there right after one.
+    if (longPaste.takeUndo(event.nativeEvent) || inline.onKeyDown(event)) {
       event.preventDefault()
       return
     }
@@ -299,7 +262,7 @@ export function MessageBox(props: MessageBoxProps) {
         commandReturn,
         touch: usesTouch(),
         editing: !!editing,
-        quotes: quotes.length
+        quotes: replies.length
       },
       isAppleKeyboard()
     )
@@ -324,7 +287,7 @@ export function MessageBox(props: MessageBoxProps) {
         cursorToEnd.current = true
         break
       case 'dropQuote':
-        props.onQuotes(quotes.slice(0, -1))
+        props.onQuotes(quotes.filter((quote) => quote !== replies.at(-1)))
         break
     }
     event.preventDefault()
@@ -339,7 +302,9 @@ export function MessageBox(props: MessageBoxProps) {
     send: { label: 'Send', run: () => submit() }
   }[kind]
   const mainGreyed = (kind === 'send' || kind === 'queue') && !canSubmit
-  const placeholder = quotes.length > 0 ? 'Reply…' : props.placeholder
+  const fieldInset = opened ? 'px-2' : hasLead ? '' : 'pl-3'
+  const fieldStyle = { fontSize, lineHeight: `${lineHeight}px`, paddingTop: fieldPadding, paddingBottom: fieldPadding }
+  const placeholder = replies.length > 0 ? 'Reply…' : props.placeholder
 
   return (
     <div className="relative">
@@ -360,7 +325,7 @@ export function MessageBox(props: MessageBoxProps) {
             }
           }}
         >
-          {quotes.length > 0 && <QuoteChips quotes={quotes} onChange={props.onQuotes} focusBox={focus} />}
+          {replies.length > 0 && <QuoteChips quotes={replies} onChange={(next) => props.onQuotes([...next, ...quotes.filter(isInline)])} focusBox={focus} />}
           {editing && <ReplyChip text={editing.label} cancelLabel="Stop editing" onCancel={() => (editing.stop(), focus())} />}
           {attaching && hasAttachments && !editing && (
             <>
@@ -397,7 +362,7 @@ export function MessageBox(props: MessageBoxProps) {
             </>
           )}
           <div
-            className="grid items-end gap-x-2 gap-y-1"
+            className="relative grid items-end gap-x-2 gap-y-1"
             style={{
               gridTemplateColumns: 'auto minmax(0, 1fr) auto',
               gridTemplateAreas: [opened && '"text text text"', dictating ? '"trail trail trail"' : recordingNote ? '"lead note trail"' : opened ? '"lead . trail"' : hasLead ? '"lead text trail"' : '"text text trail"'].filter(Boolean).join(' ')
@@ -433,11 +398,12 @@ export function MessageBox(props: MessageBoxProps) {
                 <VoiceNoteLevels recorder={voiceNotes.recorder} />
               </div>
             )}
+            {inline.tokens.length > 0 && !fieldAside && <QuoteMirror mirror={inline.mirror} pieces={inline.pieces} dir={direction.dir} className={fieldInset} style={fieldStyle} />}
             <textarea
               ref={field}
               {...direction}
               rows={1}
-              value={text}
+              value={value}
               data-typing-target=""
               placeholder={placeholder}
               aria-label={placeholder}
@@ -449,17 +415,24 @@ export function MessageBox(props: MessageBoxProps) {
               aria-activedescendant={menu.length > 0 ? suggestionOptionId(listId, shownHighlight) : undefined}
               onChange={(event) => {
                 longPaste.forgetUndo()
-                onText(event.target.value)
+                inline.change(event.target.value, null, event.nativeEvent)
               }}
-              onPaste={longPaste.onPaste}
+              onPaste={(event) => {
+                if (!inline.onPaste(event)) longPaste.onPaste(event)
+              }}
+              onCopy={inline.onCopy}
+              onCut={inline.onCut}
+              onScroll={inline.align}
+              onClick={inline.onClick}
+              onPointerMove={inline.onPointerMove}
               onKeyDown={onKeyDown}
-              onFocus={() => setFocused(true)}
+              onFocus={focusField}
               onBlur={(event) => {
-                setFocused(false)
-                leftAt.current = { text: event.target.value, at: event.target.selectionEnd }
+                leaveField(event.relatedTarget)
+                inline.onBlur()
               }}
-              className={cn('thin-scroll min-w-0 resize-none bg-transparent text-ink outline-none placeholder:text-secondary-ink/85', opened ? 'px-2' : !hasLead && 'pl-3', fieldAside && 'pointer-events-none absolute opacity-0')}
-              style={{ gridArea: fieldAside ? undefined : 'text', fontSize, lineHeight: `${lineHeight}px`, paddingTop: fieldPadding, paddingBottom: fieldPadding }}
+              className={cn('thin-scroll relative min-w-0 resize-none bg-transparent text-ink outline-none placeholder:text-secondary-ink/85', fieldInset, fieldAside && 'pointer-events-none absolute opacity-0')}
+              style={{ gridArea: fieldAside ? undefined : 'text', ...fieldStyle }}
             />
             <div className="flex min-w-0 items-center" style={{ gridArea: 'trail', gap: buttonGap }}>
               {recordingNote ? (
@@ -489,6 +462,16 @@ export function MessageBox(props: MessageBoxProps) {
           <VoiceNoteProblem recorder={voiceNotes.recorder} />
         </div>
       </div>
+      <QuoteInspector
+        quote={inline.inspected === null ? null : inline.tokens[inline.inspected].quote}
+        index={inline.inspected}
+        mirror={inline.mirror}
+        onRemove={inline.remove}
+        onClose={() => {
+          inline.closeInspector()
+          if (!usesTouch()) focus()
+        }}
+      />
       {gateway && (
         <Snippets
           key={promptsKey}

@@ -22,7 +22,8 @@ describe('selectionQuote', () => {
       excerpt: 'Disk is 91%',
       mention: 'forge',
       lines: ['Disk is 91%'],
-      note: ''
+      note: '',
+      at: 0
     })
   })
 

@@ -5,10 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ChatHeader } from '@/features/shell/ChatHeader'
 import { quietLink } from '@/gateway/linkStatus'
+import { chatApproval } from '@/model/chat/approvalModes'
 import type { Contact } from '@/model/contact'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
 
-const mocks = vi.hoisted(() => ({ exportChat: vi.fn(), openWindow: vi.fn(), copyLink: vi.fn(), openScreen: vi.fn(), setTerminalShown: vi.fn(), shell: { isPhone: false }, pins: [] as { excerpt: string }[], goToPin: vi.fn(), thread: { isCatchingUp: false, phase: 'ready' } }))
+const mocks = vi.hoisted(() => ({ exportChat: vi.fn(), openWindow: vi.fn(), copyLink: vi.fn(), showApprovals: vi.fn(), openScreen: vi.fn(), setTerminalShown: vi.fn(), shell: { isPhone: false }, pins: [] as { excerpt: string }[], goToPin: vi.fn(), thread: { isCatchingUp: false, phase: 'ready' } }))
 vi.mock('@/components/avatar/AgentAvatar', () => ({ ContactAvatar: () => null }))
 vi.mock('@/features/shell/ShellContext', () => ({ useShell: () => ({ ...mocks.shell, terminalShown: false, setTerminalShown: mocks.setTerminalShown }) }))
 vi.mock('@/features/shell/navigation', () => ({ useShellNavigation: () => ({ openScreen: mocks.openScreen, toggleDetails: vi.fn() }) }))
@@ -26,6 +27,7 @@ vi.mock('@/features/thread/chatFinder', () => ({ useLoadedFinder: () => ({ goToP
 const keeps = vi.hoisted(() => ({ subscribe: () => () => {}, version: 0, getSnapshot: () => 0 }))
 vi.mock('@/model/chat/chatKeeps', () => ({ chatKeeps: () => ({ ...keeps, pins: () => mocks.pins, setPins: (_: string, next: { excerpt: string }[]) => (mocks.pins = next) }) }))
 vi.mock('@/model/observable', async (original) => ({ ...(await original<object>()), useModel: (model: unknown) => model }))
+vi.mock('@/features/thread/ApprovalSettings', () => ({ showApprovalSettings: mocks.showApprovals }))
 vi.mock('@/features/thread/chatMore', () => ({ useChatMoreEntries: () => () => [] }))
 vi.mock('@/features/thread/ExportChatSheet', () => ({ askExportChat: mocks.exportChat }))
 vi.mock('@/features/thread/NewChat', () => ({ askNewChat: vi.fn() }))
@@ -74,6 +76,19 @@ describe('ChatHeader', () => {
     expect(button('Atlas’s Computer')!.hasAttribute('aria-description')).toBe(false)
     act(() => button('Atlas’s Terminal')!.click())
     expect(mocks.setTerminalShown).toHaveBeenCalledWith(true)
+  })
+
+  it('says when the Bot isn’t asking, and only then', async () => {
+    const setting = chatApproval(gateway, contact('agent'))
+    show('agent')
+    expect(button('Atlas isn’t asking in this chat')).toBeNull()
+    await setting.set('on')
+    show('agent')
+    act(() => button('Atlas isn’t asking in this chat')!.click())
+    expect(mocks.showApprovals).toHaveBeenCalledWith(expect.anything(), gateway, 'atlas')
+    show('room')
+    expect(button('Atlas isn’t asking in this chat')).toBeNull()
+    await setting.set('off')
   })
 
   it('shares only by link, window or export', () => {

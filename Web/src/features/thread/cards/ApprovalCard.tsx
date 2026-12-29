@@ -3,14 +3,16 @@
  * a folder or reach a site, answered right in the chat or room. Allow once is the default: filled, and
  * what Return does while the message box is empty. The Simple view leads with what a command does in
  * plain words, keeps the command behind Show Command, and offers Don't allow and Allow once, with the
- * wider allows in More.
+ * wider allows in More. Always allow asks first, since it outlasts the chat. In a chat, More also has
+ * Don't Allow and Stop and the chat's approval settings.
  */
-import { Check, ChevronDown, ChevronRight, Folder, Globe, SquareTerminal, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, CircleStop, Folder, Globe, ShieldCheck, SquareTerminal, X } from 'lucide-react'
 import { useId, useState } from 'react'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { approvalKeyChoice } from '@/features/composer/approvalKeys'
 import { useChatPreferences } from '@/features/settings/chatPreferences'
+import { Confirm } from '@/features/settings/gateway/Confirm'
 import { cn } from '@/lib/utils'
 import { approvalHeading, type ApprovalKind, plainDescription } from '@/model/chat/approvalWords'
 import type { ApprovalChoice } from '@/model/chat/prompts'
@@ -67,16 +69,23 @@ export function ApprovalCard({
   approval,
   agentName,
   onAnswer,
+  onDenyAndStop,
+  onSettings,
   disabled = false
 }: {
   approval: ApprovalShown
   agentName: string
   onAnswer: (choice: ApprovalChoice) => void
+  /** Doesn't allow it and stops the reply. Absent where there's no reply of the chat's own to stop, as in a room. */
+  onDenyAndStop?: () => void
+  /** Opens the chat's approval settings. */
+  onSettings?: () => void
   disabled?: boolean
 }) {
   const { advancedView } = useChatPreferences()
   const [showsCommand, setShowsCommand] = useState(false)
   const [pressed, setPressed] = useState<ApprovalChoice | null>(null)
+  const [confirms, setConfirms] = useState(false)
   const chosen = useChosen(pressed)
   const commandId = useId()
   const kind = approval.kind ?? 'command'
@@ -88,11 +97,15 @@ export function ApprovalCard({
     setPressed(choice)
     onAnswer(choice)
   }
+  /** What a button does: “Always allow” asks first. */
+  const press = (choice: ApprovalChoice) => (choice === 'always' ? setConfirms(true) : answer(choice))
+  // Why it may keep asking: the gateway decides which allows a request can have.
+  const onlyOnce = wider.length === 0 && offers('once') && onSettings !== undefined
 
   const button = (choice: ApprovalChoice) => (
     <Tooltip key={choice}>
       <TooltipTrigger asChild>
-        <CardButton tone={choice === 'once' ? 'primary' : 'quiet'} disabled={disabled} onClick={() => answer(choice)} className="whitespace-nowrap" aria-description={explanation(choice, kind, agentName)}>
+        <CardButton tone={choice === 'once' ? 'primary' : 'quiet'} disabled={disabled} onClick={() => press(choice)} className="whitespace-nowrap" aria-description={explanation(choice, kind, agentName)}>
           {titles[choice]}
         </CardButton>
       </TooltipTrigger>
@@ -100,21 +113,42 @@ export function ApprovalCard({
     </Tooltip>
   )
 
-  const more = wider.length > 0 && (
+  // The Advanced view has the wider allows as buttons of their own.
+  const inMenu = advancedView ? [] : wider
+  const more = (inMenu.length > 0 || onDenyAndStop || onSettings) && (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <CardButton disabled={disabled} aria-description="Allows more than this once" className="gap-1">
+        <CardButton disabled={disabled} aria-description={inMenu.length > 0 ? 'Allows more than this once, and more' : 'More ways to answer, and settings'} className="gap-1">
           More
           <ChevronDown className="size-3.5 opacity-70" aria-hidden="true" />
         </CardButton>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="max-w-80">
-        {wider.map((choice) => (
-          <DropdownMenuItem key={choice} disabled={disabled} onSelect={() => answer(choice)} className="flex-col items-start gap-0.5">
+        {inMenu.map((choice) => (
+          <DropdownMenuItem key={choice} disabled={disabled} onSelect={() => press(choice)} className="flex-col items-start gap-0.5">
             <span className="text-[13px] font-medium">{titles[choice]}</span>
             <span className="text-[12px] text-secondary-ink">{explanation(choice, kind, agentName)}</span>
           </DropdownMenuItem>
         ))}
+        {inMenu.length > 0 && (onDenyAndStop || onSettings) && <DropdownMenuSeparator />}
+        {onDenyAndStop && (
+          <DropdownMenuItem
+            disabled={disabled}
+            onSelect={() => {
+              setPressed('deny')
+              onDenyAndStop()
+            }}
+          >
+            <CircleStop aria-hidden="true" />
+            Don’t Allow and Stop
+          </DropdownMenuItem>
+        )}
+        {onSettings && (
+          <DropdownMenuItem onSelect={onSettings}>
+            <ShieldCheck aria-hidden="true" />
+            Approval Settings…
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )
@@ -129,6 +163,8 @@ export function ApprovalCard({
       onKeyDown={(event) => {
         // The message box's 1 and 2, with the focus on the card. Return stays with the button it's on.
         if (disabled || event.repeat || event.key === 'Enter') return
+        // A key pressed in the card's menu or question reaches here too, from outside the card.
+        if (!event.currentTarget.contains(event.target as Node)) return
         const choice = approvalKeyChoice(event.nativeEvent, true, approval.choices)
         if (!choice) return
         event.preventDefault()
@@ -163,6 +199,7 @@ export function ApprovalCard({
           {scopes.join(' ')}
         </p>
       )}
+      {onlyOnce && <p className="px-3.5 pb-1.5 text-[12.5px] leading-[18px] text-secondary-ink">This one can only be allowed once, so you may be asked again.</p>}
       {disabled && <CardOffline />}
       {chosen ? (
         <p className="flex min-h-10 items-center justify-end gap-1.5 px-3.5 pb-2 text-[13px] font-medium text-ink">
@@ -170,11 +207,27 @@ export function ApprovalCard({
           {answered[chosen]}
         </p>
       ) : (
-        <CardActions divided={showsCode && scopes.length === 0} start={advancedView ? wider.map((choice) => button(choice)) : more}>
+        <CardActions divided={showsCode && scopes.length === 0} start={<>{advancedView && wider.map((choice) => button(choice))}{more}</>}>
           {offers('deny') && button('deny')}
           {offers('once') && button('once')}
         </CardActions>
       )}
+      <Confirm
+        open={confirms && !disabled}
+        onOpenChange={setConfirms}
+        title={kind === 'command' ? 'Always allow commands like this?' : 'Always allow this?'}
+        message={
+          <>
+            {kind === 'command' ? `${agentName} will run commands like this one without asking, in every chat, from now on:` : `${agentName} will be able to use this without asking, from now on:`}{' '}
+            <bdi dir="ltr" className="line-clamp-4 font-mono text-[12.5px] break-all text-ink">
+              {approval.command}
+            </bdi>{' '}
+            {onSettings ? 'You can remove the rule in Approval Settings.' : 'Hermes saves it as a rule.'}
+          </>
+        }
+        verb="Always Allow"
+        onConfirm={() => answer('always')}
+      />
     </CardSurface>
   )
 }

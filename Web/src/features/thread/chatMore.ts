@@ -3,7 +3,8 @@
  * menu, for the phone's ⋯: Find in Chat (or Room) once the conversation has loaded, then for Bot Chats
  * Go To and Sessions, their tools, Share (its link, window and export) and New Chat….
  */
-import { AppWindow, History, Link, ListTree, type LucideIcon, Search, Share, SquarePen, Wrench } from 'lucide-react'
+import { AppWindow, History, Link, ListTree, type LucideIcon, Search, Share, ShieldCheck, SquarePen, Wrench } from 'lucide-react'
+import { showApprovalSettings } from '@/features/thread/ApprovalSettings'
 import { showSessionTools } from '@/features/thread/SessionTools'
 import { showSessions } from '@/features/sessions/Sessions'
 import { showChatOutline } from '@/features/thread/ChatOutline'
@@ -29,7 +30,8 @@ export function useChatMoreEntries(shell: ShellUI, gateway: GatewayModel, contac
       entries.push(
         { kind: 'item', label: 'Sessions…', icon: History, onSelect: () => showSessions(shell, gateway, contact, thread) },
         separator,
-        { kind: 'item', label: 'Tools and profile', icon: Wrench, onSelect: () => showSessionTools(shell, gateway, contact.id) }
+        { kind: 'item', label: 'Tools and profile', icon: Wrench, onSelect: () => showSessionTools(shell, gateway, contact.id) },
+        { kind: 'item', label: 'Approvals…', icon: ShieldCheck, onSelect: () => showApprovalSettings(shell, gateway, contact.id) }
       )
     } else entries.push(separator)
     const share = chatLinkEntries(gateway.id, contact.id)
@@ -87,6 +89,7 @@ export function paletteChatActions(
     actions.push({ id: 'sessions', title: 'Sessions…', keys: options.sessionKeys, icon: History, run: () => showSessions(shell, gateway, contact, thread) })
     if (finder) actions.push({ id: 'chat-outline', title: 'Go To…', keys: options.outlineKeys, icon: ListTree, run: () => showChatOutline(shell, gateway, contact, thread) })
   }
+  if (thread && contact.kind === 'agent') actions.push({ id: 'approvals', title: 'Approvals…', icon: ShieldCheck, run: () => showApprovalSettings(shell, gateway, contact.id) })
   if (contact.kind === 'agent' && offersExport(gateway, thread)) {
     actions.push({ id: 'export-chat', title: 'Export Chat…', icon: Share, keys: options.exportKeys, run: () => askExportChat(shell, gateway, contact, thread) })
   }

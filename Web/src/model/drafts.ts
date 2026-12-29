@@ -11,8 +11,8 @@ import type { QueuedMessage } from '@/model/chat/queuedMessage'
 import { Observable } from '@/model/observable'
 
 /**
- * A quote waiting above a message box: a message you're replying to, or words you picked from one,
- * with what you said to it.
+ * A quote waiting in a message box: a message you're replying to, above your words with what you
+ * said to it, or words you picked from one, among yours.
  */
 export interface DraftQuote {
   author: string
@@ -20,6 +20,30 @@ export interface DraftQuote {
   mention?: string | null
   lines: string[]
   note: string
+  /** Words you picked: where they go in the draft's text. Absent for one above the box. */
+  at?: number
+  /** Tells apart two whose first words are the same. */
+  twin?: number
+}
+
+/**
+ * Quotes among a draft's words, once the words changed from `before` to `after`: each stays beside
+ * the words it was beside. What changed is all between the start and the end both have.
+ */
+export function movedQuotes(quotes: DraftQuote[], before: string, after: string): DraftQuote[] {
+  if (before === after || !quotes.some((quote) => quote.at !== undefined)) return quotes
+  const most = Math.min(before.length, after.length)
+  let start = 0
+  while (start < most && before[start] === after[start]) start += 1
+  let end = 0
+  while (end < most - start && before[before.length - 1 - end] === after[after.length - 1 - end]) end += 1
+  return quotes.map((quote) => {
+    if (quote.at === undefined) return quote
+    // Words put ahead of the whole draft go ahead of its quotes too.
+    const ahead = before !== '' && end === before.length
+    if (quote.at <= start && !ahead) return quote
+    return { ...quote, at: quote.at >= before.length - end ? quote.at + after.length - before.length : start }
+  })
 }
 
 /**
@@ -36,6 +60,7 @@ export class DraftEntry extends Observable {
 
   setText(text: string) {
     if (text === this.text) return
+    this.quotes = movedQuotes(this.quotes, this.text, text)
     this.text = text
     this.changed()
     this.owner.saveSoon(this.id)

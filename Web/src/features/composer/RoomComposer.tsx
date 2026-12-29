@@ -144,6 +144,7 @@ function RoomBox({ gateway, room, draft, contact }: { gateway: GatewayModel; roo
         mentions={mentions}
         quotes={draft.quotes}
         onQuotes={(quotes) => draft.setQuotes(quotes)}
+        insertion={{ quote: composer.inserting, take: () => (composer.inserting = null) }}
         // A call is with one Bot, so a room has none; dictation uses the gateway's own speech-to-text.
         transcriptionContactId={null}
         inCall={shell.calling !== null}

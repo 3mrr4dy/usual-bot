@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils'
 import { useReducedMotion } from '@/features/shell/navigation'
 import { leaveCapsule } from '@/features/thread/arrivalMotion'
 import { StepList, useOpenedRun } from '@/features/thread/StepLines'
-import { thinkingWords, typingWords, type WorkingWords } from '@/features/thread/transcriptRows'
+import { thinkingWords, typingWords, stoppingWords, reconnectingWords, type WorkingWords } from '@/features/thread/transcriptRows'
 import '@/features/thread/activity.css'
 
 /** The Bot this conversation is with, for its working avatar; `null` in a room. */
@@ -36,7 +36,8 @@ export function useSteadyWords(words: WorkingWords): WorkingWords {
   const shownAt = useRef(0)
   const latest = useRef(words)
   latest.current = words
-  const waits = !goesOn(kept, words)
+  const immediate = [reconnectingWords, stoppingWords].includes(words.text) || [reconnectingWords, stoppingWords].includes(kept.text)
+  const waits = !immediate && !goesOn(kept, words)
   useEffect(() => {
     if (!waits) return setKept(latest.current)
     const still = shownAt.current + leastShown - Date.now()
@@ -112,14 +113,19 @@ export function WorkingRow({ words, still = false }: { words: WorkingWords; stil
   const reduced = useReducedMotion()
   const waiting = words.text === thinkingWords
   const typing = words.text === typingWords
-  const elapsed = useReplyElapsed(!session && (waiting || typing) ? null : words.since ?? null)
+  const elapsed = useReplyElapsed(still ? null : words.since ?? null)
   return (
     <span className="working-row flex h-7 min-w-0 items-center gap-2 text-[13px] text-secondary-ink" data-phase={waiting ? 'waiting' : typing ? 'typing' : 'activity'} data-moving={(!still && !reduced) || undefined}>
       {bot ? <AgentAvatar contact={{ ...bot, activity: still || reduced ? 'idle' : 'working' }} size={26} showsStatus={false} className="reply-face" />
         : session && <SessionMark />}
       {!session && (waiting || typing) ? (
-        <span role="status" aria-live="polite" aria-atomic="true" className={waiting ? 'sr-only' : 'reply-typing text-[15px] leading-[22px]'}>
-          {waiting ? `${bot?.name ?? 'Assistant'} is working` : typingWords}
+        <span role="status" aria-live="polite" aria-atomic="true" className="inline-flex min-w-0 items-center">
+          {waiting ? (
+            <>
+              <span className="sr-only">{bot?.name ?? 'Assistant'} is working</span>
+              <span aria-hidden="true" className="thinking-dots inline-flex items-center gap-[3px] pe-1"><i /><i /><i /></span>
+            </>
+          ) : <span className="reply-typing text-[15px] leading-[22px]">{typingWords}</span>}
         </span>
       ) : <Words words={words} />}
       {elapsed && (

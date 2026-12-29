@@ -1,4 +1,6 @@
 /** Regular, visible Hermes sessions, kept separate from each profile's hidden Bot Chat. */
+import type { CanonicalCreateParams } from '@vendor/hermes/gateway-contract.generated'
+import { GatewayRPCError } from '@/gateway/channel'
 import { describeError } from '@/gateway/errors'
 import { field, isObject, rows, str } from '@/gateway/json'
 import { local } from '@/lib/storage'
@@ -408,7 +410,11 @@ export class SessionWorkspace extends Observable {
       if (!gateway.isDemo) {
         if (!link) throw new Error('Reconnect before starting a session.')
         // No title lookup, no hidden flag and no Bot Chat registration.
-        opened = openedFrom(await link.request('session.create', { profile, source: 'tui', hidden: false, follow_profile_config: true, ...(start ? { idempotency_key: start.key } : {}) }))
+        // The web gateway uses the canonical contract. A retry must carry the same
+        // request_id through the channel, including after a lost resume response.
+        const params: CanonicalCreateParams = { profile, source: 'tui', hidden: false, follow_profile_config: true }
+        if (start) params.request_id = start.key
+        opened = openedFrom(await link.request('session.create', { ...params }))
         if (!this.profiles.has(profile) || gateway.onlineLink !== link || connection !== gateway.connection) throw new Error('Connection changed. Refresh the session list.')
       }
       const storedId = opened?.storedId || opened?.sessionId || crypto.randomUUID()
@@ -421,7 +427,9 @@ export class SessionWorkspace extends Observable {
       return id
     } catch (error) {
       this.createFailure = error
-      this.createError = describeError(error)
+      this.createError = error instanceof GatewayRPCError && error.reason === 'invalid_params'
+        ? 'Hermes rejected the session settings. Your message is still here. Check the selected profile and try again.'
+        : describeError(error)
       return null
     } finally {
       this.creating = false

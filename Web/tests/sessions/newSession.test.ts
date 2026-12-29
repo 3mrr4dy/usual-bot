@@ -39,7 +39,7 @@ it('asks the gateway for nothing until there are words, then makes one session a
   model.drafts.save()
   expect([link.sent, space.rows]).toEqual([[], []])
   expect(await Promise.all([sendFirstMessage(model), sendFirstMessage(model)])).toEqual([{ id: 'fresh' }, null])
-  expect(params('session.create')).toEqual([expect.objectContaining({ profile: 'default', hidden: false, idempotency_key: expect.any(String) })])
+  expect(params('session.create')).toEqual([{ profile: 'default', source: 'tui', follow_profile_config: true, hidden: false, request_id: expect.any(String) }])
   await vi.waitFor(() => expect(params('prompt.submit')).toEqual([expect.objectContaining({ session_id: 'live', text: 'مواعيد التجديد' })]))
   expect(draft.text).toBe('')
   expect(await sendFirstMessage(model)).toBeNull()
@@ -48,7 +48,7 @@ it('asks the gateway for nothing until there are words, then makes one session a
   link.answers['session.create'] = () => ({ session_id: 'live-2', stored_session_id: 'second' })
   draft.setText('Another')
   expect(await sendFirstMessage(model)).toEqual({ id: 'second' })
-  expect(new Set(params('session.create').map((call) => call.idempotency_key)).size).toBe(2)
+  expect(new Set(params('session.create').map((call) => call.request_id)).size).toBe(2)
 })
 
 it('keeps the message through a failure, and trying again asks for the same session', async () => {
@@ -66,7 +66,7 @@ it('keeps the message through a failure, and trying again asks for the same sess
   await space.refresh()
   link.answers['session.create'] = () => ({ session_id: 'live', stored_session_id: 'fresh' })
   expect(await sendFirstMessage(model)).toEqual({ id: 'fresh' })
-  expect(new Set(params('session.create').map((call) => call.idempotency_key)).size).toBe(1)
+  expect(new Set(params('session.create').map((call) => call.request_id)).size).toBe(1)
   expect([draft.text, space.rows.length]).toEqual(['', 1])
   await vi.waitFor(() => expect(params('prompt.submit')).toHaveLength(1))
 })
@@ -77,7 +77,7 @@ it('stops asking for a session that is gone', async () => {
   link.answers['session.create'] = () => { throw new GatewayRPCError(4040, 'Gone', 'not_found') }
   await sendFirstMessage(model)
   await sendFirstMessage(model)
-  expect(new Set(params('session.create').map((call) => call.idempotency_key)).size).toBe(2)
+  expect(new Set(params('session.create').map((call) => call.request_id)).size).toBe(2)
 })
 
 it('keeps a draft per profile, sends it on its own, and never clears words written since', async () => {

@@ -41,9 +41,11 @@ export interface MessageBoxProps {
   accent: string | null
   mentions?: Mention[]
   attaching?: AttachmentSending | null
-  /** Messages you're replying to and words you added from them, quoted in front of yours. */
+  /** Messages you're replying to, quoted in front of your words, and words you picked from them, among yours (`at`). */
   quotes: DraftQuote[]
   onQuotes: (quotes: DraftQuote[]) => void
+  /** Words just picked from a message, to put at the cursor. */
+  insertion?: { quote: DraftQuote | null; take: () => void } | null
   /** Chats only: you're rewriting a message of yours; Send replaces it. */
   editing?: { label: string; stop: () => void } | null
   startCall?: (() => void) | null

@@ -35,6 +35,7 @@ const helper = { subagent_id: 'demo-helper', goal: 'Look through the logs' }
 
 /** A turn from a pretend gateway: thinking, three tool calls (one fails, as a command that exits non-zero does), then a reply as it streams. */
 const replyScript: Step[] = [
+  [0, 'message.start', {}],
   [0.3, 'thinking.delta', { text: '(¬‿¬) pondering...' }],
   [0.5, 'todo.updated', todos('in_progress', 'pending')],
   [1.0, 'tool.start', { tool_id: 'demo-1', name: 'read_file', context: 'notes.md' }],

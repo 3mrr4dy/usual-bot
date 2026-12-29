@@ -1,0 +1,140 @@
+/**
+ * What a finished turn did, folded into one line before its answer. In the demo only, with a turn
+ * played into an open conversation as if it had taken 2 minutes and 14 seconds.
+ */
+import { expect, type Locator, type Page, test } from '@playwright/test'
+import type { AppModel } from '../src/model/AppModel'
+
+const between = 'لقيت الصفحة، وهراجع المحتوى دلوقتي.'
+const answer = 'المحتوى سليم.\n\nفيه خطوة واحدة ما اشتغلتش، والباقي تمام.'
+
+type Step = [seconds: number, type: string, payload?: Record<string, unknown>]
+const tool = (at: number, name: string, failed = false): Step[] => [
+  [at, 'tool.start', { tool_id: `work-${at}`, name, context: '/private/notes.md' }],
+  [at + 1, 'tool.complete', { tool_id: `work-${at}`, ...(failed ? { result: { output: 'failed', exit_code: 1 } } : {}) }]
+]
+const work: Step[] = [[0, 'message.start'], ...tool(2, 'skill_view'), ...tool(5, 'mcp__harbor__search_site_catalog'), [20, 'message.interim', { text: between }], ...tool(30, 'terminal', true)]
+const ending: Step[] = [[130, 'message.delta', { text: answer }], [134, 'message.complete']]
+
+async function play(page: Page, steps: Step[]) {
+  await page.evaluate((steps) => {
+    const gateway = (window as unknown as { usualBot: AppModel }).usualBot.active
+    if (!gateway?.isDemo || !gateway.visibleContactId) throw new Error('Expected an open demo conversation')
+    const thread = gateway.thread(gateway.visibleContactId)
+    const start = Date.now() - 134_000
+    for (const [seconds, type, payload = {}] of steps) {
+      if (type === 'message.start') thread.state.beginTurn()
+      thread.state.apply(thread.demoEvent(type, payload), start + seconds * 1000)
+    }
+    thread.update()
+  }, steps)
+}
+
+async function openSession(page: Page) {
+  await page.goto('/g/demo-work/c/ops')
+  await page.getByRole('group', { name: 'Conversation mode' }).getByRole('button', { name: 'Sessions', exact: true }).click()
+  await page.getByRole('complementary', { name: 'Sessions', exact: true }).getByRole('button', { name: 'New session', exact: true }).click()
+  const main = page.getByRole('main')
+  const first = main.getByRole('textbox', { name: 'First message' })
+  await first.fill('راجع الصفحة')
+  await first.press('Enter')
+  const stop = main.getByRole('button', { name: 'Stop reply' })
+  await stop.click()
+  await expect(stop).toBeHidden()
+}
+
+async function openBot(page: Page) {
+  await page.goto('/g/demo-work/c/tutor')
+  await expect(page.getByRole('main', { name: 'Tutor' }).getByRole('log')).toBeVisible()
+}
+
+const turn = (page: Page) => {
+  const main = page.getByRole('main')
+  const work = main.locator('[data-turn-work]').last()
+  return {
+    work,
+    line: work.getByRole('button').first(),
+    inside: work.getByRole('group', { name: 'Work before the answer' }),
+    answer: main.getByRole('article').filter({ hasText: 'المحتوى سليم.' }),
+    between: main.getByText(between)
+  }
+}
+
+const boxOf = async (part: Locator) => (await part.boundingBox())!
+
+async function expectAbove(upper: Locator, lower: Locator) {
+  const [a, b] = [await boxOf(upper), await boxOf(lower)]
+  expect(a.y + a.height).toBeLessThanOrEqual(b.y + 0.5)
+}
+
+for (const [place, open, width] of [['a session', openSession, 1280], ['a session', openSession, 720], ['a Bot’s chat', openBot, 1280], ['a Bot’s chat', openBot, 720], ['a Bot’s chat', openBot, 390]] as const) {
+  test(`${place} at ${width} px: a finished turn is one line, then its answer`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await open(page)
+    await page.setViewportSize({ width, height: 800 })
+    await play(page, work)
+    // While it runs, what it says shows as it comes.
+    const { line, inside, answer, between } = turn(page)
+    await expect(between).toBeVisible()
+
+    await play(page, ending)
+    await expect(answer).toBeVisible()
+    await expect(line).toHaveAccessibleName('Worked for 2 minutes, 14 seconds, 1 call didn’t work')
+    await expect(line).toHaveText('Worked for 2m 14s· 1 call didn’t work')
+    await expect(between).toHaveCount(0)
+    await expectAbove(line, answer)
+
+    // Hovering the answer shows its actions, clear of the line.
+    const actions = answer.locator('.message-actions')
+    if (width >= 700) {
+      await answer.locator('[data-message-words]').hover()
+      await expect(actions).toHaveCSS('opacity', '1')
+      await expectAbove(line, actions)
+    }
+
+    // In the phone layout the live line and finished answer have different
+    // heights. Measure the actual reading position after the answer lands.
+    const log = page.getByRole('main').getByRole('log')
+    await expect.poll(() => log.evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight)).toBeLessThanOrEqual(2)
+    // It opens where it is, and the answer makes room.
+    const { y } = await boxOf(line)
+    await line.press('Enter')
+    await expect(line).toHaveAttribute('aria-expanded', 'true')
+    await expect(between).toBeVisible()
+    await expect(inside).toContainText('Used a skill')
+    await expect(inside).toContainText('Search site catalog')
+    await expect(inside).toContainText('Couldn’t run commands')
+    await expect(inside).not.toContainText('notes.md')
+    await expectAbove(inside, answer)
+    expect(Math.abs((await boxOf(line)).y - y)).toBeLessThanOrEqual(1)
+    const { x, width: wide } = await boxOf(inside)
+    expect(x).toBeGreaterThanOrEqual(0)
+    expect(x + wide).toBeLessThanOrEqual(width)
+
+    await line.press('Enter')
+    await expect(inside).toHaveCount(0)
+    await expect(line).toBeFocused()
+  })
+}
+
+test('a stopped turn without an answer keeps its work and says it stopped', async ({ page }) => {
+  await openBot(page)
+  await play(page, [[0, 'message.start'], ...tool(2, 'terminal'), [40, 'message.complete', { status: 'interrupted' }]])
+  const { line, inside } = turn(page)
+  await expect(line).toHaveAccessibleName('Worked for 40 seconds')
+  await line.click()
+  await expect(inside).toContainText('Ran commands')
+  await expect(page.getByRole('log').getByText('Stopped', { exact: true })).toBeVisible()
+})
+
+test('with motion, the work folds away once and leaves nothing behind', async ({ page }) => {
+  await openBot(page)
+  await play(page, [...work, ...ending])
+  const { line, inside } = turn(page)
+  await expect(inside).toHaveCount(0)
+  await line.click()
+  await expect(inside).toHaveCSS('opacity', '1')
+  await line.click()
+  await expect(inside).toHaveCount(0)
+})

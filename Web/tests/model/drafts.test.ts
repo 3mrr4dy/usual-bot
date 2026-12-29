@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Port of HermesKitTests/DraftsTests.swift: drafts kept in this browser, per gateway. */
 import { beforeEach, describe, expect, it } from 'vitest'
-import { Drafts, draftsKey } from '@/model/drafts'
+import { Drafts, draftsKey, movedQuotes } from '@/model/drafts'
 
 const quote = { author: 'Atlas', excerpt: 'Turbopuffer fits best', lines: ['Turbopuffer fits best'], note: '' }
 
@@ -27,6 +27,23 @@ describe('drafts', () => {
     drafts.save()
     expect(new Drafts('gw').quotes('atlas')).toEqual([quote])
   })
+
+  it('keeps where quoted words sit among yours, across visits and as the text round them changes', () => {
+    const drafts = new Drafts('gw')
+    drafts.setText('atlas', 'Is  right?')
+    drafts.setQuotes('atlas', [{ ...quote, at: 3 }, quote])
+    drafts.setText('atlas', 'So: Is  right?')
+    drafts.save()
+    expect(new Drafts('gw').quotes('atlas')).toEqual([{ ...quote, at: 7 }, quote])
+  })
+
+  it.each([
+    ['typing after it', 'ab cd', 'ab cd!', 2, 2],
+    ['typing before it', 'ab cd', 'xab cd', 2, 3],
+    ['deleting before it', 'ab cd', 'b cd', 2, 1],
+    ['deleting round it', 'ab cd', 'ad', 2, 1],
+    ['emptying the box', 'ab cd', '', 2, 0]
+  ])('moves a quote with %s', (_, before, after, at, moved) => expect(movedQuotes([{ ...quote, at }], before, after)[0].at).toBe(moved))
 
   it('drops a draft once it’s sent or cleared, and spaces aren’t one', () => {
     const drafts = new Drafts('gw')

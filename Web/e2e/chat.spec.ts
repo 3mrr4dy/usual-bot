@@ -90,11 +90,10 @@ test('replies to words picked in a room member’s message', async ({ page }) =>
   await page.goto('/g/demo-work/r/launch')
   const room = chat(page, 'Launch crew')
   const forge = room.getByRole('article', { name: /^Forge, / }).first()
-  // Three clicks pick the paragraph; ⌃⌘L quotes it, addressed to the member who wrote it.
+  // Three clicks pick the paragraph; ⌃⌘L puts it in the message box.
   await forge.locator('p').first().click({ clickCount: 3 })
   await page.keyboard.press(process.platform === 'darwin' ? 'Control+Meta+l' : 'Control+Alt+l')
-  const quotes = room.getByRole('group', { name: 'Quotes in your message' })
-  await expect(quotes.getByRole('button', { name: 'Don’t reply to Forge' })).toBeVisible()
+  await expect(room.locator('.inline-quote')).toBeVisible()
   await expect(room.getByRole('textbox')).toBeFocused()
 })
 

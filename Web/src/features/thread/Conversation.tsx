@@ -1,7 +1,7 @@
 /**
  * Port of UsualUI/Thread/TranscriptView.swift's body and `WhenShown`, and the `MessageActions`
  * ThreadPane.swift hands a chat's messages: the scrolling conversation with a Bot. Bubbles for you
- * and the Bot, tool calls folded into one line each, exchanges with other Bots folded into one
+ * and the Bot, what a finished turn did folded into one line before its answer, exchanges with other Bots folded into one
  * line, the cards waiting on you where they came in, and what the running turn is doing after the
  * newest message.
  */
@@ -23,9 +23,9 @@ import type { GatewayModel } from '@/model/gateway/GatewayModel'
 import { textDirection } from '@/lib/bidi'
 import { cn } from '@/lib/utils'
 import { appearedAnnouncement, type WaitingCards } from '@/features/thread/announcements'
+import { showApprovalSettings } from '@/features/thread/ApprovalSettings'
 import { ApprovalCard } from '@/features/thread/cards/ApprovalCard'
 import { TurnFailureCard } from '@/features/thread/cards/TurnFailureCard'
-import { ReplyTimeLine } from '@/features/thread/ChatCardLines'
 import { ConnectCard } from '@/features/thread/cards/ConnectCard'
 import { QuestionCard } from '@/features/thread/cards/QuestionCard'
 import { SecretCard, VaultCard } from '@/features/thread/cards/SecretCards'
@@ -44,8 +44,8 @@ import { DeliveryRecovery } from '@/features/thread/DeliveryRecovery'
 import { OutboxBubbles } from '@/features/thread/OutboxBubbles'
 import { useSealedInPlace } from '@/features/thread/replyStream'
 import { StreamingReply } from '@/features/thread/StreamingReply'
-import { ToolReceipt } from '@/features/thread/ToolReceipt'
-import { receiptSteps } from '@/features/thread/usedTools'
+import { TurnWorkLine } from '@/features/thread/TurnWorkLine'
+import { finishedWork } from '@/features/thread/turnWork'
 import { DateLabel, Transcript } from '@/features/thread/Transcript'
 import { WaitingAsksContext } from '@/features/thread/transcriptContext'
 import { useFinderJump, useFinding } from '@/features/thread/chatFinder'
@@ -58,7 +58,7 @@ import '@/features/profile/EarlierChatsSection'
 import { NewChatLine } from '@/features/thread/NewChat'
 import { useExportShortcut } from '@/features/thread/ExportChatSheet'
 import { bubbleJoins } from '@/features/thread/bubbleGroups'
-import { cardsIndex, isToolActivity, reconnectingWords, type Row, shownItem, sourcesOf, spokenTexts, runTime, transcriptRows, turnRun, widgetSuccession, workingWords } from '@/features/thread/transcriptRows'
+import { cardsIndex, foldedItems, isToolActivity, reconnectingWords, stoppingWords, type Row, shownItem, sourcesOf, spokenTexts, transcriptRows, widgetSuccession, workingWords } from '@/features/thread/transcriptRows'
 
 /** Who a message is from and its words, for Reply's quote; `null` for lines that aren't messages. */
 function quoted(item: TranscriptItem, agentName: string): { author: string; text: string } | null {
@@ -91,9 +91,10 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
   const finderJump = useFinderJump(finder)
   const linkJump = useLinkedMessage(gateway.id, contact.id, items, { complete: thread.phase === 'ready' && thread.hasFullHistory, missing: (text) => finder?.say(text) })
   const target = routeJump ?? linkJump.target ?? finderJump ?? returnJump
-  const [jumpedTo, setJumpedTo] = useState<number | null>(null)
+  /** Anew for each jump, so a second one to the same message opens what it's folded into again. */
+  const [jumpedTo, setJumpedTo] = useState<{ id: number } | null>(null)
   useEffect(() => {
-    if (target !== null) setJumpedTo(target)
+    if (target !== null) setJumpedTo({ id: target })
   }, [target])
 
   // Opening the chat reads it, unless a search is taking you somewhere already. Once per visit:
@@ -143,7 +144,7 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
   const runsForABot = running && thread.turnIsForABot
   // A card with nothing after it is what the Bot waits for, so it isn't thinking. Once you write
   // after the card, the Bot is working on that.
-  const works = running && !runsForABot && (!hasCards || cardsAt < items.length)
+  const active = running && !runsForABot && (!hasCards || cardsAt < items.length || thread.stopping)
   /** Between the gateway going and coming back, what the turn does is unknown. */
   const lost = !gateway.isDemo && !gateway.linkState.isOnline
   const { live: doing, replyClock } = thread.state
@@ -151,8 +152,8 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
   // still receives stop/queue and approval events immediately in either mode.
   const progressive = session || preferences.streamBotReplies
   const writing = !progressive && thread.state.showsWords
-  const now = works ? workingWords({ draft: writing ? thread.state.draft : '', live: doing, items, replyClock }, showsTools) : null
-  const working = now && lost ? { text: reconnectingWords, since: now.since } : now
+  const now = active ? workingWords({ draft: writing ? thread.state.draft : '', live: doing, items, replyClock, turnStartIndex: thread.state.turnStartIndex }, showsTools) : null
+  const working = !now ? null : lost ? { text: reconnectingWords } : thread.stopping ? { text: stoppingWords } : now
   const streams = progressive && running && !runsForABot && thread.state.showsWords
   const lastShown = streams ? items.findLast((item) => showsTools || !isToolActivity(item)) : undefined
   /** The way your last message reads, which the reply's first words most likely do too. */
@@ -179,7 +180,20 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
   // MARK: What the rows share.
 
   const exchanges = useMemo(() => allExchanges(items), [items])
-  const datedItems = useMemo(() => (showsTools ? items : items.filter((item) => !isToolActivity(item))), [items, showsTools])
+  const { turnStartIndex: turnStart, replyTimes: times } = thread.state
+  // One Hermes starts itself can come without a message: only having seen it begin parts it from the turn before.
+  const [begun, setBegun] = useState(() => ({ load, after: new Set<number>() }))
+  if (begun.load !== load) setBegun({ load, after: new Set() })
+  const turnsAfter = begun.after
+  if (running && turnStart > 0 && replyClock?.missedEvents === false && items[turnStart - 1]) turnsAfter.add(items[turnStart - 1].id)
+  const works = useMemo(() => finishedWork(items, { running, turnStart, times, exchanges, turnsAfter, showsTools }), [items, running, turnStart, times, exchanges, turnsAfter, showsTools])
+  const folded = useMemo(() => foldedItems(works), [works])
+  const worksAt = useMemo(() => new Set(works.map(({ at }) => at)), [works])
+  // The line of a turn's work has the date of what it stands for.
+  const datedItems = useMemo(() => (showsTools && works.length === 0 ? items : items.filter((item, at) => worksAt.has(at) || (!folded.has(at) && (showsTools || !isToolActivity(item))))), [items, showsTools, works, folded, worksAt])
+  /** The turn that ran here just ended: its work was on screen, and folds from there. */
+  const [turn, setTurn] = useState({ running, load, ended: false })
+  if (turn.running !== running || turn.load !== load) setTurn({ running, load, ended: turn.running && !running && turn.load === load })
   const readable = thread.readableItems()
   const newLineValue = thread.newLine ? newLineItem(thread.newLine, readable) : null
   const newLine = newLineValue === null ? null : Number(newLineValue)
@@ -227,6 +241,8 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
           agentName={agentName}
           disabled={!thread.answersGo}
           onAnswer={(choice) => thread.answerApproval(approval, choice)}
+          onDenyAndStop={thread.state.isRunning ? () => thread.denyAndStop(approval) : undefined}
+          onSettings={() => showApprovalSettings(shell, gateway, contact.id)}
         />
       )
     })),
@@ -278,30 +294,47 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
         return (
           <>
             {date && <DateLabel text={date} />}
-            <BotExchangeLine exchange={exchange} items={items} agentName={agentName} scope={contact.id} running={runsForABot && exchange.end === items.length} reveals={inside(jumpedTo)} />
+            <BotExchangeLine exchange={exchange} items={items} agentName={agentName} scope={contact.id} running={runsForABot && exchange.end === items.length} reveals={inside(jumpedTo?.id ?? null)} />
+          </>
+        )
+      }
+      case 'work': {
+        const { work } = row
+        const at = items[work.at]
+        const date = at && dates.get(at.id)
+        const said = work.folded.some((index) => items[index].content.kind === 'assistant')
+        return (
+          <>
+            {date && <DateLabel text={date} />}
+            <TurnWorkLine
+              work={work}
+              items={items}
+              session={session}
+              showsTools={showsTools}
+              name={`work-${load}-${work.id}`}
+              folds={turn.ended && work === works[works.length - 1] && (showsTools || said)}
+              reveals={jumpedTo && work.folded.some((index) => items[index].id === jumpedTo.id) ? jumpedTo : null}
+              faded={editing !== null && at !== undefined && at.id > editing}
+            />
           </>
         )
       }
       case 'item': {
         const item = items[row.index]
-        const date = dates.get(item.id)
+        // The line of the work before it has it.
+        const date = worksAt.has(row.index) ? undefined : dates.get(item.id)
         const shown = shownItem(items, row.index)
-        const joined = bubbleJoins(items, row.index, { dates, newLine, showingTools: showsTools })
+        const joined = bubbleJoins(items, row.index, { dates, newLine, showingTools: showsTools, folded, worksAt })
         const isLast = row.index === items.length - 1
         const failure = thread.state.failure
-        // How long the reply took and in how many steps: what the Bot did on the way, so it goes with tool activity when Simple hides that.
-        const time = showsTools ? thread.state.replyTimes[item.id] : undefined
-        // A reply that used its tools in one go has one line for them, with its time.
-        const run = time && turnRun(items, row.index)
-        // Simple has no lines for tools, so the finished reply says which it took. While it runs, the waiting line does.
-        const receipt = showsTools || (running && row.index >= thread.state.turnStartIndex) ? [] : receiptSteps(items, row.index)
+        // One that still runs: a finished turn's are in its work.
         if (item.content.kind === 'activity') {
           return (
             <>
               {date && <DateLabel text={date} />}
               {!(isLast && currentRun) && (
                 <div className={cn('transition-opacity duration-150', editing !== null && item.id > editing && 'opacity-40')}>
-                  <ActivityLine steps={item.content.steps} agentName={agentName} took={runTime(items, row.index, thread.state.replyTimes) ?? (running && row.index >= thread.state.turnStartIndex ? 0 : undefined)} />
+                  <ActivityLine steps={item.content.steps} agentName={agentName} took={running && row.index >= turnStart ? 0 : undefined} />
                 </div>
               )}
             </>
@@ -316,8 +349,6 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
             ) : (
               <div className={cn('transition-opacity duration-150', editing !== null && item.id > editing && 'opacity-40')}>
                 <ItemView item={shown} scope={contact.id} agentName={agentName} joinsAbove={joined.above} joinsBelow={joined.below} spokenTexts={spokenTexts(shown, items, row.index)} sources={sourcesOf(items, row.index)} writing={running && isLast} />
-                {time && !run && <ReplyTimeLine time={time} />}
-                {receipt.length > 0 && <ToolReceipt steps={receipt} session={session} />}
               </div>
             )}
           </>
@@ -354,7 +385,7 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
                     items={items}
                     load={load}
                     placeKey={`${gateway.id}/${contact.id}`}
-                    rows={(start) => [...transcriptRows(items, cardsAt, start, exchanges, showsTools), ...(outbox.length > 0 || recovers ? [{ kind: 'outbox', id: -3 } as const] : [])]}
+                    rows={(start) => [...transcriptRows(items, cardsAt, start, exchanges, showsTools, works), ...(outbox.length > 0 || recovers ? [{ kind: 'outbox', id: -3 } as const] : [])]}
                     renderRow={renderRow}
                     datedItems={datedItems}
                     newLine={newLine}

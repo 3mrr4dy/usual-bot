@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { allExchanges } from '@/model/chat/botTalk'
 import type { Content, TranscriptItem } from '@/model/chat/transcriptItem'
-import { cardsIndex, isToolActivity, joins, newestPage, rowShowing, rowsUntil, showingEarlier, showingLater, transcriptRows, windowAfterReload, windowAround, windowBounds, windowFirst, windowNear, windowPage, windowStart, workingWords, runTime } from '@/features/thread/transcriptRows'
+import { cardsIndex, isToolActivity, joins, newestPage, rowShowing, rowsUntil, showingEarlier, showingLater, transcriptRows, windowAfterReload, windowAround, windowBounds, windowFirst, windowNear, windowPage, windowStart, workingWords } from '@/features/thread/transcriptRows'
 
 const item = (id: number, content: Content = { kind: 'assistant', text: String(id) }): TranscriptItem => ({ id, content, rowId: null, reactions: [], date: null })
 const items = (ids: number[]) => ids.map((id) => item(id))
@@ -191,16 +191,31 @@ describe('the window around a message far back', () => {
 })
 
 describe('workingWords', () => {
-  const state = (overrides: Partial<{ draft: string; status: string | null; thought: string | null; mood: { face: string; verb: string } | null; items: TranscriptItem[] }>) =>
+  const state = (overrides: Partial<{ start: number; helpers: string[]; draft: string; status: string | null; thought: string | null; mood: { face: string; verb: string } | null; items: TranscriptItem[] }>) =>
     ({
+      turnStartIndex: overrides.start ?? 0,
       draft: overrides.draft ?? '',
       items: overrides.items ?? [],
-      live: { status: overrides.status ?? null, thought: overrides.thought ?? null, mood: overrides.mood ?? null }
+      live: { helpers: overrides.helpers?.map(status => ({ status })), status: overrides.status ?? null, thought: overrides.thought ?? null, mood: overrides.mood ?? null }
     }) as unknown as Parameters<typeof workingWords>[0]
 
   it('says a reply is being typed once its words come in', () => {
     expect(workingWords(state({}))).toEqual({ text: 'Thinking…' })
     expect(workingWords(state({ draft: 'Hel' }))).toEqual({ text: 'Typing…' })
+  })
+
+  it('counts simultaneous calls across messages and ignores earlier turns', () => {
+    const items = [0, 1, 2].map(id => item(id, { kind: 'activity', steps: [{ id: String(id), name: 'read_file', context: '', state: 'running' }] }))
+    items.splice(2, 0, item(5, { kind: 'notice', text: 'One moment' }))
+    expect(workingWords(state({ start: 1, items }))).toEqual({ text: 'Running 2 tools…' })
+    expect(workingWords(state({ start: 2, items }))).toEqual({ text: 'Reading…' })
+    expect(workingWords(state({ start: 4, items }))).toEqual({ text: 'Thinking…' })
+  })
+
+  it('shows delays over a partial draft and counts only active helpers', () => {
+    expect(workingWords(state({ status: 'Reconnecting…', draft: 'Hel' }))).toEqual({ text: 'Reconnecting…' })
+    expect(workingWords(state({ helpers: ['running', 'stopped', 'running'] }))).toEqual({ text: '2 helpers working…' })
+    expect(workingWords(state({ helpers: ['stopped', 'running'] }))).toEqual({ text: '1 helper working…' })
   })
 
   it('keeps an ordinary wait stable across gateway moods, and preserves useful activity', () => {
@@ -216,17 +231,5 @@ describe('workingWords', () => {
     const reading = item(0, { kind: 'activity', steps: [{ id: '1', name: 'read_file', context: '/home/me/notes.md', state: 'running' }] })
     const asked = item(1, { kind: 'user', text: 'And the logs?' } as Content)
     expect(workingWords(state({ items: [reading, asked], thought: 'Hm' }), true)).toMatchObject({ text: 'Reading', target: 'notes.md' })
-  })
-})
-
-describe('runTime', () => {
-  const tools = (id: number) => item(id, { kind: 'activity', steps: [] })
-  const times = { 9: { seconds: 46, steps: [] } }
-
-  it('gives the reply’s time to the one run of tools it had, and to none of several', () => {
-    expect(runTime([tools(1), item(9)], 0, times)).toBe(46)
-    expect(runTime([tools(1), item(2), tools(3), item(9)], 0, times)).toBeUndefined()
-    // The next turn's time isn't this one's.
-    expect(runTime([tools(1), item(2, { kind: 'user', text: 'Hi' } as Content), item(9)], 0, times)).toBeUndefined()
   })
 })

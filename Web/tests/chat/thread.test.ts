@@ -69,6 +69,39 @@ describe('a chat on the canonical gateway', () => {
     expect(thread.activity).toBe('working')
   })
 
+  it('says so when an answer came too late, and doesn’t list it as allowed here', async () => {
+    const { thread, gateway } = await open({ running: true, prompts: [approval] })
+    thread.answerApproval(thread.approvals[0], 'session')
+    expect(thread.allowedInChat).toEqual(['git push -u origin main'])
+    await gateway.answer(1, 'approval.respond', { status: 'already_resolved', prompt_id: 'p1' })
+    await until(() => thread.allowedInChat.length === 0, 'the allow to be taken back')
+    expect(thread.state.items.at(-1)?.content).toEqual({ kind: 'notice', text: '“git push -u origin main” was already answered or had expired, so your choice wasn’t used.' })
+  })
+
+  it('says so when an answer is refused, and has the rules read again only once one is saved', async () => {
+    const refused = await open({ running: true, prompts: [approval] })
+    refused.thread.answerApproval(refused.thread.approvals[0], 'always')
+    await refused.gateway.answer(1, 'approval.respond', undefined, { code: 4001, message: 'stale_generation', data: { reason: 'stale_generation' } })
+    await until(() => refused.thread.state.items.some((item) => item.content.kind === 'notice'), 'the notice')
+    expect(refused.thread.rulesSaved).toBe(0)
+
+    const taken = await open({ running: true, prompts: [approval] })
+    taken.thread.answerApproval(taken.thread.approvals[0], 'always')
+    await taken.gateway.answer(1, 'approval.respond', { status: 'resolved', prompt_id: 'p1' })
+    await until(() => taken.thread.rulesSaved === 1, 'the rule to be saved')
+    expect(taken.thread.state.items.some((item) => item.content.kind === 'notice')).toBe(false)
+  })
+
+  it('denies and stops the reply, once', async () => {
+    const { thread, gateway } = await open({ running: true, prompts: [approval] })
+    const waiting = thread.approvals[0]
+    thread.denyAndStop(waiting)
+    thread.denyAndStop(waiting)
+    expect(await gateway.answer(1, 'approval.respond', { status: 'resolved', prompt_id: 'p1' })).toMatchObject({ choice: 'deny', prompt_id: 'p1' })
+    await gateway.answer(2, 'session.interrupt', { running: true })
+    expect(gateway.sent).toHaveLength(3)
+  })
+
   it('takes away an approval answered elsewhere, without a notice', async () => {
     const { thread, gateway } = await open({ running: true, prompts: [approval] })
     gateway.deliver(eventFrame('approval.settled', { prompt_id: 'p1', execution_generation: 3 }))
@@ -116,10 +149,40 @@ describe('a chat on the canonical gateway', () => {
   it('stops the running reply on its execution generation', async () => {
     const { thread, gateway } = await open({ running: true })
     thread.stop()
+    expect(thread.stopping).toBe(true)
+    thread.stop()
     const params = await gateway.answer(1, 'session.interrupt', { running: true })
     expect(params).toEqual({ session_id: 'local-chat', execution_generation: 3, profile: 'scout' })
     gateway.deliver(eventFrame('message.complete', { status: 'interrupted', text: '' }))
     await until(() => !thread.state.isRunning, 'the reply to stop')
+    expect(thread.stopping).toBe(false)
+    expect(gateway.sent).toHaveLength(2)
+  })
+
+  it('allows another stop when the first interrupt failed', async () => {
+    const { thread, gateway } = await open({ running: true })
+    thread.stop()
+    await gateway.answer(1, 'session.interrupt', undefined, { code: 5000, message: 'busy' })
+    await until(() => thread.stopFailure !== null, 'a way to retry')
+    expect(thread.stopping).toBe(false)
+    thread.stop()
+    expect(thread.stopFailure).toBeNull()
+    await gateway.answer(2, 'session.interrupt', {})
+    gateway.deliver(eventFrame('message.complete', { status: 'interrupted' }))
+    await until(() => !thread.state.isRunning, 'retry to stop')
+  })
+
+  it('ignores a delayed stop error after another reply has started', async () => {
+    const { thread, gateway } = await open({ running: true })
+    thread.stop()
+    await until(() => gateway.sent.length === 2, 'stop to be sent')
+    gateway.deliver(eventFrame('message.complete', { status: 'interrupted' }))
+    await until(() => !thread.state.isRunning, 'first turn to end')
+    thread.state.beginTurn()
+    await gateway.answer(1, 'session.interrupt', undefined, { code: 5000, message: 'busy' })
+    expect(thread.state.isRunning).toBe(true)
+    expect(thread.stopping).toBe(false)
+    expect(thread.stopFailure).toBeNull()
   })
 
   it('answers a question from the chat', async () => {

@@ -1,6 +1,6 @@
 /**
- * Quoting part of a message, in demo mode: the Quote button beside picked words, in a Bot's chat and
- * in sessions, with a mouse and by touch.
+ * Adding part of a message to yours, in demo mode: Add to chat over picked words, and the quote it
+ * leaves among your own, in a Bot's chat and in sessions, with a mouse and by touch.
  */
 import { expect, type Locator, type Page, test } from '@playwright/test'
 
@@ -9,8 +9,13 @@ test.beforeEach(async ({ page }) => {
   await page.routeWebSocket(/\?token=/, () => {})
 })
 
-const quoteButton = (page: Page) => page.getByRole('button', { name: /^Quote from / })
-const quotes = (page: Page) => page.getByRole('main').getByRole('group', { name: 'Quotes in your message' })
+const quoteButton = (page: Page) => page.getByRole('button', { name: /^Add to chat/ })
+const box = (page: Page) => page.getByRole('main').getByRole('textbox')
+/** The quotes in the message box, drawn under the field's own words. */
+const quotes = (page: Page) => page.getByRole('main').locator('.inline-quote')
+/** The box's text, with its invisible marks out and its fixed spaces as plain ones. */
+const written = async (page: Page) => (await box(page).inputValue()).replace(/[\u2007\u2060\u2066-\u2069]/g, '').replace(/\u00a0/g, ' ')
+const card = (page: Page) => page.getByRole('dialog', { name: /^Quote from / })
 const picked = (page: Page) => page.evaluate(() => window.getSelection()?.toString() ?? '')
 
 /** Where `words` are inside `within`, as the page's text nodes have them. */
@@ -56,10 +61,9 @@ async function openTutor(page: Page) {
 async function sessionSaying(page: Page, text: string) {
   const before = page.url()
   await page.getByRole('complementary', { name: 'Sessions', exact: true }).getByRole('button', { name: 'New session', exact: true }).click()
-  const box = page.getByRole('main').getByRole('textbox')
-  await expect(box).toBeEditable()
-  await box.fill(text)
-  await box.press('Enter')
+  await expect(box(page)).toBeEditable()
+  await box(page).fill(text)
+  await box(page).press('Enter')
   await expect(page).toHaveURL((url) => /\/sessions\/[^/]+$/.test(url.pathname) && url.href !== before)
   const message = page.getByRole('main').getByRole('article', { name: /^You,/ }).first()
   await expect(message).toBeVisible()
@@ -69,7 +73,7 @@ async function sessionSaying(page: Page, text: string) {
 test.describe('with a mouse', () => {
   test.use({ viewport: { width: 1280, height: 800 } })
 
-  test('dragging over words in a Bot’s chat offers Quote, which sends exactly them', async ({ page }) => {
+  test('dragging over words in a Bot’s chat offers Add to chat, which puts them in your message and sends exactly them', async ({ page }) => {
     const { main, reply } = await openTutor(page)
     const words = 'Your neighbour'
     const { left, right, top, bottom } = await boxOf(reply, words)
@@ -82,16 +86,23 @@ test.describe('with a mouse', () => {
     await page.mouse.up()
 
     const button = quoteButton(page)
-    await expect(button).toHaveAccessibleName('Quote from Tutor')
+    await expect(button).toHaveAccessibleName('Add to chat, from Tutor')
     expect(await picked(page)).toBe(words)
     const place = (await button.boundingBox())!
-    expect(place.y + place.height).toBeLessThanOrEqual(top)
+    expect(top - place.y - place.height).toBeGreaterThan(3)
+    expect(top - place.y - place.height).toBeLessThan(7)
     expect(Math.abs(place.x + place.width / 2 - (left + right) / 2)).toBeLessThan(6)
 
     await button.click()
     await expect(button).toHaveCount(0)
-    await expect(quotes(page).getByRole('button', { name: `Tutor: ${words}`, exact: true })).toBeVisible()
-    await expect(main.getByRole('textbox')).toBeFocused()
+    await expect(quotes(page)).toHaveCount(1)
+    expect(await written(page)).toBe(`“${words}” `)
+    await expect(box(page)).toBeFocused()
+    // On the field's own line, with no block over it.
+    await expect(main.getByRole('group', { name: 'Quotes in your message' })).toHaveCount(0)
+    const [field, quote] = [(await box(page).boundingBox())!, (await quotes(page).boundingBox())!]
+    expect(quote.y).toBeGreaterThanOrEqual(field.y - 1)
+    expect(quote.y + quote.height).toBeLessThanOrEqual(field.y + field.height + 1)
     expect(await picked(page)).toBe('')
 
     await page.keyboard.type('Who is that?')
@@ -102,9 +113,8 @@ test.describe('with a mouse', () => {
     await expect(quotes(page)).toHaveCount(0)
   })
 
-  test('Escape hides it and keeps the words to copy; ✕ takes the quote back', async ({ page }) => {
-    const { main, reply } = await openTutor(page)
-    await main.getByRole('textbox').fill('My draft')
+  test('Escape hides it and keeps the words to copy', async ({ page }) => {
+    const { reply } = await openTutor(page)
     await pick(reply, 'Your neighbour')
     await expect(quoteButton(page)).toBeVisible()
     const copied = page.evaluate(() => new Promise<string>((done) => document.addEventListener('copy', (event) => done(event.defaultPrevented ? 'taken' : String(window.getSelection())), { once: true })))
@@ -113,12 +123,65 @@ test.describe('with a mouse', () => {
     await page.keyboard.press('Escape')
     await expect(quoteButton(page)).toHaveCount(0)
     expect(await picked(page)).toBe('Your neighbour')
+  })
 
-    await pick(reply, 'neighbour asks')
+  test('quotes go in at the cursor, and Backspace, undo and the arrows take each as one', async ({ page }) => {
+    const { reply } = await openTutor(page)
+    await box(page).fill('Is right?')
+    for (let step = 0; step < 6; step += 1) await page.keyboard.press('ArrowLeft')
+    await pick(reply, 'Your neighbour')
     await quoteButton(page).click()
-    await quotes(page).getByRole('button', { name: 'Don’t reply to Tutor' }).click()
+    await expect.poll(() => written(page)).toBe('Is “Your neighbour” right?')
+    await pick(reply, 'asks')
+    await quoteButton(page).click()
+    await expect.poll(() => written(page)).toBe('Is “Your neighbour” “asks” right?')
+    await expect(quotes(page)).toHaveCount(2)
+
+    // The space it came with, then all of it.
+    await page.keyboard.press('Backspace')
+    await expect.poll(() => written(page)).toBe('Is “Your neighbour” “asks”right?')
+    await page.keyboard.press('Backspace')
+    await expect.poll(() => written(page)).toBe('Is “Your neighbour” right?')
+    await expect(quotes(page)).toHaveCount(1)
+    await page.keyboard.press('ControlOrMeta+z')
+    await expect.poll(() => written(page)).toBe('Is “Your neighbour” “asks”right?')
+    await expect(quotes(page)).toHaveCount(2)
+    await page.keyboard.press('ControlOrMeta+z')
+    await expect.poll(() => written(page)).toBe('Is “Your neighbour” “asks” right?')
+    // Over the space, then over the quote in one step.
+    await page.keyboard.press('ArrowLeft')
+    await page.keyboard.press('ArrowLeft')
+    await page.keyboard.type('or ')
+    await expect.poll(() => written(page)).toBe('Is “Your neighbour” or “asks” right?')
+    await expect(quotes(page)).toHaveCount(2)
+  })
+
+  test('a long quote shows a few words, all of it when pressed, and goes in full', async ({ page }) => {
+    await page.goto('/g/demo-work/sessions')
+    const words = 'The deploy waits for the last check, then moves traffic over in three steps'
+    const message = await sessionSaying(page, `${words}. Fine?`)
+    await pick(message, words)
+    await quoteButton(page).click()
+    await expect.poll(() => written(page)).toBe('“The deploy waits for…” ')
+    const { x, y, width, height } = (await quotes(page).boundingBox())!
+    await page.mouse.click(x + width / 2, y + height / 2)
+    await expect(card(page)).toContainText(words)
+    await card(page).getByRole('button', { name: 'Remove' }).click()
     await expect(quotes(page)).toHaveCount(0)
-    await expect(main.getByRole('textbox')).toHaveValue('My draft')
+    await expect(box(page)).toHaveValue('')
+
+    await pick(message, words)
+    await quoteButton(page).click()
+    await expect(quotes(page)).toHaveCount(1)
+    await page.keyboard.press('Alt+ArrowDown')
+    await expect(card(page)).toContainText(words)
+    await page.keyboard.press('Escape')
+    await expect(card(page)).toHaveCount(0)
+    await expect(box(page)).toBeFocused()
+    await page.keyboard.type('Why three?')
+    await page.keyboard.press('Enter')
+    const sent = page.getByRole('main').getByRole('article', { name: /^You[,r]/ }).filter({ hasText: 'Why three?' })
+    await expect(sent).toContainText(words)
   })
 
   test('words of two messages aren’t offered as a quote', async ({ page }) => {
@@ -140,17 +203,17 @@ test.describe('with a mouse', () => {
     const first = page.url()
     const words = 'deploy.sh بعد خمس'
     await pick(message, words)
-    await expect(quoteButton(page)).toHaveAccessibleName('Quote from your message')
+    await expect(quoteButton(page)).toHaveAccessibleName('Add to chat, from your message')
     await quoteButton(page).click()
-    const chip = quotes(page).getByRole('button', { name: `You: ${words}`, exact: true })
-    await expect(chip).toBeVisible()
+    await expect.poll(() => written(page)).toBe(`“${words}” `)
 
     await sessionSaying(page, 'Another session')
     await expect(quotes(page)).toHaveCount(0)
     await expect(quoteButton(page)).toHaveCount(0)
     await page.goBack()
     await expect(page).toHaveURL(first)
-    await expect(chip).toBeVisible()
+    await expect(quotes(page)).toHaveCount(1)
+    expect(await written(page)).toBe(`“${words}” `)
   })
 })
 
@@ -165,14 +228,19 @@ test.describe('on a phone', () => {
     await reply.locator('p').first().dispatchEvent('pointerup', { pointerType: 'touch', button: 0, bubbles: true })
     const button = quoteButton(page)
     await expect(button).toBeVisible()
-    await expect.poll(async () => (await button.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
     const place = (await button.boundingBox())!
-    expect(place.height).toBeGreaterThanOrEqual(44)
+    // It shows 36 px and takes a finger's 44.
+    const taken = await button.evaluate((element) => {
+      const { left, width, top, bottom } = element.getBoundingClientRect()
+      return [top - 3, bottom + 3].every((y) => document.elementFromPoint(left + width / 2, y) === element)
+    })
+    expect(taken).toBe(true)
     expect(place.x).toBeGreaterThanOrEqual(0)
     expect(place.x + place.width).toBeLessThanOrEqual(390)
     expect(place.y).toBeGreaterThanOrEqual((await boxOf(reply, 'Your neighbour')).bottom)
     await button.tap()
-    await expect(quotes(page).getByRole('button', { name: 'Tutor: Your neighbour', exact: true })).toBeVisible()
+    await expect(quotes(page)).toBeVisible()
+    expect(await written(page)).toBe('“Your neighbour” ')
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
   })
 })

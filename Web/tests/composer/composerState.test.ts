@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { composerShown, composerState } from '@/features/composer/composerState'
 import { isBotDefault, modelGroups, promptCacheWords, shortModel, takesReasoning } from '@/features/composer/modelChoices'
-import { quoteOfMessage } from '@/features/composer/quotes'
+import { quoteOfMessage, quoteOfSelection } from '@/features/composer/quotes'
 import { editingLabel, type RewindRequest, rewindConfirmLabel, rewindMessage, rewindTitle } from '@/features/composer/rewind'
 import { makeDemoGateway } from '@/demo'
 import type { ChatModelProvider } from '@/model/chat/chatModel'
@@ -48,6 +48,22 @@ describe('ComposerState', () => {
     composer.reply(model.drafts, quoteOfMessage('Atlas', 'Something to answer'))
     expect(composer.editing).toBeNull()
     expect(model.drafts.quotes('atlas').map((quote) => quote.excerpt)).toEqual(['Something to answer'])
+  })
+
+  it('leaves words picked from a message to the box, which knows the cursor, and in the draft through an edit', () => {
+    const model = demo()
+    const composer = composerState(model.id, 'atlas')
+    const before = model.drafts.quotes('atlas')
+    const quote = quoteOfSelection('Atlas', 'some words')
+    composer.reply(model.drafts, quote)
+    expect(composer.inserting).toEqual(quote)
+    expect(composerState(model.id, 'scribe').inserting).toBeNull()
+    expect(model.drafts.quotes('atlas')).toEqual(before)
+    composer.inserting = null
+
+    model.drafts.setQuotes('atlas', [quoteOfMessage('Atlas', 'A reply'), quote])
+    composer.startEditing(model.drafts, model.thread('atlas').lastSent!)
+    expect(model.drafts.quotes('atlas')).toEqual([quote])
   })
 
   it('asks before an edit that reaches back, and replaces the message once you say yes', async () => {

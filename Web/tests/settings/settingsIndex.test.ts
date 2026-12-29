@@ -13,7 +13,8 @@ it.each([
   ['النشاط', 'Activity'],
   ['الذاكرة', 'What a Bot remembers'],
   ['النموذج الاحتياطي', 'A Bot’s model and backups'],
-  ['استهلاك', 'Usage']
+  ['استهلاك', 'Usage'],
+  ['الموافقات', 'Approvals']
 ])('finds “%s” in Arabic', (query, title) => {
   expect(titles(query)).toContain(title)
 })

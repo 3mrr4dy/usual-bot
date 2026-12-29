@@ -9,7 +9,7 @@ import { type ConnectionState, JsonRpcGatewayClient } from '@vendor/hermes/json-
 import { reconnectBackoffDelayMs, isStableOpen } from '@vendor/hermes/reconnect-backoff'
 import { socketURL } from '@/api'
 import type { PlainRequest } from '@/gateway/canonical'
-import { CanonicalChannel } from '@/gateway/channel'
+import { type AnswerOutcome, CanonicalChannel } from '@/gateway/channel'
 import { describeClose, errorWords, type NamedGateway } from '@/gateway/errors'
 import { type HelloReplay, HelloWindows, helloRequest, type ReplayCursor } from '@/gateway/hello'
 import { field } from '@/gateway/json'
@@ -60,8 +60,9 @@ export interface Link extends RPC {
    * Answers a request by its ID: an approval or question the canonical gateway asked as an event
    * (`approval.respond`, `clarify.respond`), or one it sent as a request and this link still holds.
    * False when there's nothing to answer. Absent on fakes, which answer through the request itself.
+   * `settled` hears what became of an answer the canonical gateway gives a receipt for.
    */
-  respond?(id: string, result: Record<string, unknown>): boolean
+  respond?(id: string, result: Record<string, unknown>, settled?: (outcome: AnswerOutcome) => void): boolean
   /** A replay's frames (`session.events.since`) as the events chats see, marked seen like live ones (`BotChat.catchUp`). */
   replayed?(frames: unknown): GatewayEvent[]
   /** Where each open chat left off, for a connection's `client.hello` (Hermes 1.0). The gateway's model sets it. */
@@ -216,8 +217,8 @@ export class GatewayLink extends Observable implements Link {
     }
   }
 
-  respond(id: string, result: Record<string, unknown>): boolean {
-    if (this.channel.answerPrompt(id, result)) return true
+  respond(id: string, result: Record<string, unknown>, settled?: (outcome: AnswerOutcome) => void): boolean {
+    if (this.channel.answerPrompt(id, result, settled)) return true
     const request = this.heldRequests.get(id)
     if (!request) return false
     this.heldRequests.delete(id)

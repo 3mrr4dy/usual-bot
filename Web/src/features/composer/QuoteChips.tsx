@@ -2,8 +2,8 @@
  * Port of `ReplyChip` and `QuoteChips` (UsualUI/Thread/QuotedMessage.swift) and
  * UsualUI/Thread/ReplyField.swift.
  *
- * What your message will be, above the message box: messages you're replying to, words you quoted
- * from one and what you said to them, or that you're editing. The ✕ drops it; Escape in the box
+ * What your message will be, above the message box: messages you're replying to and what you said to
+ * them, or that you're editing. Words picked from a message sit among yours instead (InlineQuotes.tsx). The ✕ drops it; Escape in the box
  * drops the newest. Clicking a quote opens a field for what you say to it alone, which goes under it.
  */
 import { CornerDownLeft, X } from 'lucide-react'

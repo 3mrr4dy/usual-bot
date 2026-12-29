@@ -100,6 +100,24 @@
   background-color: color-mix(in srgb, var(--ink) 6%, var(--bubble));
 }
 
+.thinking-dots i {
+  inline-size: 4px;
+  block-size: 4px;
+  border-radius: 50%;
+  background: currentColor;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .working-row[data-moving] .thinking-dots i {
+    animation: awaiting-reply 1.35s ease-in-out infinite;
+  }
+  .working-row[data-moving] .thinking-dots i:nth-child(2) { animation-delay: 120ms; }
+  .working-row[data-moving] .thinking-dots i:nth-child(3) { animation-delay: 240ms; }
+  @keyframes awaiting-reply {
+    0%, 52%, 100% { opacity: .46; transform: translateY(0); }
+    26% { opacity: 1; transform: translateY(-2px); }
+  }
+}
+
 /* A band of ink passes over "Typing…". Both ends of it are text colours, so it always reads. */
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
   .working-row[data-moving] .reply-typing {

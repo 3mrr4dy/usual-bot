@@ -1,15 +1,15 @@
 /**
- * Quote, beside the words you pick in a message: they go above the message box as a reply to whoever
- * wrote them. In chats, rooms and sessions alike, as `Transcript` draws it.
+ * Add to chat, over the words you pick in a message: they go into the message box, at the cursor. In
+ * chats, rooms and sessions alike, as `Transcript` draws it.
  *
- * It never takes the selection or a key you'd copy with. The message's menu (Reply to Selection) and
+ * It never takes the selection or a key you'd copy with. The message's menu (Add to chat) and
  * the shortcut do the same without it.
  */
-import { MessageSquareQuote } from 'lucide-react'
 import { type RefObject, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { announce } from '@/components/announce'
+import { Kbd } from '@/components/ui/kbd'
 import { useEscape } from '@/features/composer/escape'
-import { shortcuts, withShortcut } from '@/features/shell/keyboard'
+import { isAppleKeyboard, shortcutLabels, shortcuts } from '@/features/shell/keyboard'
 import { MessageActionsContext } from '@/features/thread/messageActions'
 import { type PickedWords, pickedIn, wordsOf } from '@/features/thread/pickedWords'
 import { quotePlace } from '@/features/thread/quotePlace'
@@ -115,23 +115,23 @@ function QuoteButton({ words, touch, items, scroller, pressing, onClose }: { wor
     if (!item || !actions || text.trim() === '') return
     window.getSelection()?.removeAllRanges()
     actions.quote(item, text)
-    announce(`Quoted from ${from}. It’s above the message box.`)
+    announce(`Quoted from ${from} in your message. ${isAppleKeyboard() ? 'Option' : 'Alt'}-Down shows it all, Backspace removes it.`)
   }
   return (
     <button
       ref={button}
       type="button"
       dir="ltr"
-      aria-label={`Quote from ${from}`}
-      title={withShortcut(shortcuts.replyToSelection.title, 'replyToSelection')}
+      aria-label={`Add to chat, from ${from}`}
       // A press would otherwise drop the selection it's about.
       onMouseDown={(event) => event.preventDefault()}
       onPointerCancel={() => (pressing.current = false)}
       onClick={quote}
-      className="selection-quote absolute z-10 flex h-8 cursor-pointer touch-manipulation items-center gap-1.5 rounded-full border border-border bg-floating px-3 text-[13px] font-medium whitespace-nowrap text-ink shadow-float outline-none select-none hover:bg-selection focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:h-11 pointer-coarse:px-4 pointer-coarse:text-[15px]"
+      // `dark`: dark in both themes, to stand off the message it's over. By touch it takes a finger's 44 px, more than it shows.
+      className="selection-quote ui-surface dark absolute z-10 flex h-7 cursor-pointer touch-manipulation items-center gap-1.5 rounded-full bg-floating pr-1.5 pl-2.5 text-[12.5px] font-medium whitespace-nowrap text-ink outline-none select-none hover:bg-selection focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:h-9 pointer-coarse:px-3.5 pointer-coarse:text-[14px] pointer-coarse:after:absolute pointer-coarse:after:-inset-1"
     >
-      <MessageSquareQuote className="size-3.5 pointer-coarse:size-4" aria-hidden="true" />
-      Quote
+      Add to chat
+      <Kbd className="h-[18px] text-[11px] pointer-coarse:hidden">{shortcutLabels(shortcuts.replyToSelection)[0]}</Kbd>
     </button>
   )
 }

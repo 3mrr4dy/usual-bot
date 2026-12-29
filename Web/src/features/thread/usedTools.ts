@@ -1,10 +1,9 @@
 /**
- * The tools behind a finished reply, for the Simple view: friendly names and how often each was used.
+ * The tools behind a finished turn, for the Simple view: friendly names and how often each was used.
  * It reads a step's name and state only. What a tool was given and what came of it can hold paths,
  * commands and secrets, so those stay in the Advanced view.
  */
-import type { ToolStep, TranscriptItem } from '@/model/chat/transcriptItem'
-import { beginsTurn } from '@/features/thread/transcriptRows'
+import type { ToolStep } from '@/model/chat/transcriptItem'
 
 interface Calls {
   count: number
@@ -154,25 +153,6 @@ export function usedTools(steps: readonly ToolStep[]): UsedTool[] {
   })
 }
 
-const noSteps: readonly ToolStep[] = []
-
-/**
- * Every tool call of the turn that the reply at `index` finishes: the first reply after the turn's
- * last tool. Empty for any other message, so a turn has one receipt and it never moves.
- */
-export function receiptSteps(items: readonly TranscriptItem[], index: number): readonly ToolStep[] {
-  if (items[index]?.content.kind !== 'assistant') return noSteps
-  const runs: (readonly ToolStep[])[] = []
-  for (let at = index - 1; at >= 0 && !beginsTurn(items[at]); at--) {
-    const { content } = items[at]
-    if (content.kind === 'activity') runs.unshift(content.steps)
-    else if (content.kind === 'assistant' && runs.length === 0) return noSteps
-  }
-  if (runs.length === 0) return noSteps
-  for (let at = index + 1; at < items.length && !beginsTurn(items[at]); at++) if (items[at].content.kind === 'activity') return noSteps
-  return runs.flat()
-}
-
 /** The closed line: what it says, and after it, quieter, how often or what didn't work. */
 export interface ReceiptLine {
   title: string
@@ -213,7 +193,7 @@ export function actionNote(calls: Calls): string | null {
   return calls.count === 1 ? 'didn’t work' : `tried ${calls.count} times, none worked`
 }
 
-function failedNote(count: number): string | null {
+export function failedNote(count: number): string | null {
   if (count === 0) return null
   return count === 1 ? '1 call didn’t work' : `${count} calls didn’t work`
 }

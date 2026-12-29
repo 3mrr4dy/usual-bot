@@ -457,11 +457,12 @@ export class ThreadState {
     this.turnStart = this.items.length
   }
 
-  /** The turn that began at item `start` ended: its newest reply takes the turn's time. */
+  /** The turn that began at item `start` ended: its newest reply takes the turn's time, or its last tools when it said nothing. */
   private finishReplyTime(start: number, now: number) {
     const time = finishedReplyTime(this.replyClock, now)
     this.replyClock = null
-    const reply = this.items.slice(Math.min(start, this.items.length)).findLast((item) => item.content.kind === 'assistant')
+    const turn = this.items.slice(Math.min(start, this.items.length))
+    const reply = turn.findLast((item) => item.content.kind === 'assistant') ?? turn.findLast((item) => item.content.kind === 'activity')
     if (time && reply) this.replyTimes = { ...this.replyTimes, [reply.id]: time }
   }
 

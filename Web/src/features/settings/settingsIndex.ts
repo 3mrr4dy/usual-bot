@@ -50,6 +50,7 @@ export const settingsEntries: SettingsEntry[] = [
   { title: 'Skills', page: 'skills', words: 'capabilities abilities hub install add enable disable مهارات قدرات إضافة تفعيل' },
   { title: 'What a Bot remembers', page: 'memory', words: 'memory memories notes forget delete edit about me approve waiting pending ذاكرة ذكريات ملاحظات نسيان حذف تعديل موافقة انتظار' },
   { title: 'A Bot’s model and backups', page: 'bots', search: '?section=model', words: 'provider switch fallback unavailable limit recovery default change نموذج نماذج موديل مزود احتياطي بديل حدود تغيير تبديل' },
+  { title: 'Approvals', page: 'bots', search: '?section=approvals', words: 'approve permission permissions ask asking always allow allowed rules commands yolo smart never manual deny revoke موافقة موافقات إذن أذونات صلاحيات سماح السماح دائما أوامر قواعد طلب تأكيد', needs: 'gateway' },
   { title: 'Bot profile and instructions', page: 'bots', words: 'instructions thinking context edit routines vault allowed machine تعليمات ملف' },
   { title: 'Usage', page: 'usage', words: 'tokens cost limits plan subscription quota استخدام استهلاك تكلفة توكن حدود الخطة اشتراك رصيد' },
   { title: 'Activity', page: 'activity', words: 'work tasks jobs approvals running waiting failed history scheduled نشاط مهام جارية موافقات فشل سجل مجدولة', needs: 'gateway' },

@@ -9,10 +9,10 @@
  * the name and Share: the others come with the pointer or the keyboard (`chatHeader.css`), and the
  * profile, the search palette and their shortcuts reach the same things.
  */
-import { ChevronLeft, History, ListTree } from 'lucide-react'
+import { ChevronLeft, History, ListTree, ShieldCheck } from 'lucide-react'
 import { ContactAvatar } from '@/components/avatar/AgentAvatar'
 import { IconButton } from '@/components/IconButton'
-import { ContextMenuEntries } from '@/components/menu'
+import { ContextMenuEntries, separator } from '@/components/menu'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useConnectionNoticed } from '@/features/composer/ConnectionNotice'
@@ -27,6 +27,8 @@ import { useShortcut } from '@/features/shell/useShortcuts'
 import { showSessions, useSessionsOpening } from '@/features/sessions/Sessions'
 import { showChatOutline } from '@/features/thread/ChatOutline'
 import { useLoadedFinder } from '@/features/thread/chatFinder'
+import { showApprovalSettings } from '@/features/thread/ApprovalSettings'
+import { NotAskingButton } from '@/features/thread/NotAsking'
 import { askNewChat } from '@/features/thread/NewChat'
 import { PinnedButton } from '@/features/thread/PinnedMessages'
 import { newChatUnavailable } from '@/model/chat/freshChat'
@@ -52,6 +54,8 @@ export function ChatHeader({ gateway, contact, members, panelShown }: { gateway:
   const { isPhone } = shell
   const isBot = contact.kind === 'agent'
   const finder = useLoadedFinder(contact.id)
+  const nameMenu = chatLinkEntries(gateway.id, contact.id)
+  if (isBot && thread) nameMenu.push(separator, { kind: 'item', label: 'Approvals…', icon: ShieldCheck, onSelect: () => showApprovalSettings(shell, gateway, contact.id) })
   const sessions = () => { if (thread) showSessions(shell, gateway, contact, thread) }
   const outline = () => { if (thread && finder) showChatOutline(shell, gateway, contact, thread) }
   useSessionsOpening(shell, gateway, contact, thread)
@@ -67,9 +71,13 @@ export function ChatHeader({ gateway, contact, members, panelShown }: { gateway:
     <header className="chat-header relative z-[5] shrink-0" data-phone={isPhone || undefined}>
       <div className="flex items-center gap-0.5">
         {isPhone ? (
-          <IconButton label="Chats" tip="Back to Chats" icon={ChevronLeft} look="plain" size={phoneToolSize} className="chat-header-glass" onClick={() => navigation.closeChat()} />
+          <>
+            <IconButton label="Chats" tip="Back to Chats" icon={ChevronLeft} look="plain" size={phoneToolSize} className="chat-header-glass" onClick={() => navigation.closeChat()} />
+            {isBot && <NotAskingButton gateway={gateway} contact={contact} phone />}
+          </>
         ) : (
           <>
+            {isBot && <NotAskingButton gateway={gateway} contact={contact} />}
             {thread && <IconButton label="Sessions" tip={withShortcut('Sessions', 'sessions')} look="plain" size={toolSize} icon={History} onClick={sessions} className="chat-header-glass chat-header-tool" />}
             <PinnedButton gateway={gateway} contactId={contact.id} finder={finder} size={toolSize} />
             {thread && finder && (
@@ -80,7 +88,7 @@ export function ChatHeader({ gateway, contact, members, panelShown }: { gateway:
           </>
         )}
       </div>
-      {/* Right-click the name: Open in New Window and Copy Link, as on its sidebar row. */}
+      {/* Right-click the name for its links and the current chat’s approval choices. */}
       <ContextMenu>
         <Tooltip>
           <TooltipTrigger asChild>
@@ -91,7 +99,7 @@ export function ChatHeader({ gateway, contact, members, panelShown }: { gateway:
           <TooltipContent side="bottom">{withShortcut(detailsLabel, 'details')}</TooltipContent>
         </Tooltip>
         <ContextMenuContent className="min-w-52 bg-floating shadow-float">
-          <ContextMenuEntries entries={chatLinkEntries(gateway.id, contact.id)} />
+          <ContextMenuEntries entries={nameMenu} />
         </ContextMenuContent>
       </ContextMenu>
       <ChatTools gateway={gateway} contact={contact} finder={finder} size={isPhone ? phoneToolSize : toolSize} />

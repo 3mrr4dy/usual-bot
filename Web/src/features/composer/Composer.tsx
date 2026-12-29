@@ -38,7 +38,7 @@ import { isPasted } from '@/model/chat/pastedText'
 import { needsConfirmation } from '@/model/chat/threadEdit'
 import type { TranscriptItem } from '@/model/chat/transcriptItem'
 import type { Contact } from '@/model/contact'
-import type { DraftEntry } from '@/model/drafts'
+import type { DraftEntry, DraftQuote } from '@/model/drafts'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
 import { useModel } from '@/model/observable'
 import { useDraft, useGateway, useThread } from '@/model/react'
@@ -93,6 +93,8 @@ export function composerPlaceholder(thread: ChatThread, agentName: string): stri
   if (thread.contactId?.startsWith('session:')) return 'Write a message'
   return `Message ${agentName}`
 }
+
+const noQuotes: DraftQuote[] = []
 
 function ChatBox({ gateway, thread, draft, contact }: { gateway: GatewayModel; thread: ChatThread; draft: DraftEntry; contact: Contact }) {
   const shell = useShell()
@@ -153,7 +155,7 @@ function ChatBox({ gateway, thread, draft, contact }: { gateway: GatewayModel; t
   const approval = thread.approvals[0]
   const placeholder = composerPlaceholder(thread, agentName)
   // With a goal at work, the box's Stop ends only the reply: the goal's own Stop Goal ends the goal.
-  const stopLabel = thread.goalPhase === 'working' ? 'Stop this reply. The goal carries on.' : session ? 'Stop reply' : `Stop ${agentName}`
+  const stopLabel = thread.stopping ? 'Stopping…' : thread.goalPhase === 'working' ? 'Stop this reply. The goal carries on.' : session ? 'Stop reply' : `Stop ${agentName}`
   // Offline or reconnecting, a message waits in the chat and goes once it's back (`threadOutbox.ts`).
   const cantSend = thread.canSend || thread.canHold ? null : `${agentName}’s chat is reconnecting. What you wrote stays here; send it once it’s back.`
   const warning = thread.planLimitWarning
@@ -227,8 +229,10 @@ function ChatBox({ gateway, thread, draft, contact }: { gateway: GatewayModel; t
           send: (text, files) => thread.sendWithAttachments(text, files),
           sent: (files) => composer.sent(files)
         }}
-        quotes={draft.quotes}
-        onQuotes={(quotes) => draft.setQuotes(quotes)}
+        // Your draft's own wait with it while you edit a message.
+        quotes={editing ? noQuotes : draft.quotes}
+        onQuotes={(quotes) => !editing && draft.setQuotes(quotes)}
+        insertion={{ quote: composer.inserting, take: () => (composer.inserting = null) }}
         editing={edited ? { label: editLabel(thread, edited), stop: () => composer.stopEditing() } : null}
         startCall={thread.isAttached && !session ? () => shell.startCall(contact.id) : null}
         inCall={shell.calling !== null}

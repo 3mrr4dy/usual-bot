@@ -257,6 +257,27 @@ describe('on the page', () => {
     expect(shown === reply).toBe(session)
   })
 
+  it('keeps partial words through a pause, reconnect and stop, without waiting for another token', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const thread = { state: new ThreadState(), streaming: new StreamSignal() }
+    thread.state.beginTurn()
+    thread.state.apply({ type: 'message.delta', session_id: 's', payload: { text: 'راجعت البيانات.' } } as never)
+    const draw = (text: string, still = false) => act(() => root.render(
+      <StreamingReply thread={thread} agentName="Scout" joinsAbove={false} streams working={{ text }} steps={null} still={still} session onDrawn={() => undefined} />
+    ))
+    draw('Thinking…')
+    expect(page.querySelector('.working-row')).toBeNull()
+    act(() => vi.advanceTimersByTime(2600))
+    expect(page.querySelector('.working-row')?.textContent).toContain('Waiting for more…')
+    draw('Reconnecting…', true)
+    expect(page.querySelector('.working-row [role=status]')?.textContent).toBe('Reconnecting…')
+    expect(page.querySelector('.working-row')?.hasAttribute('data-moving')).toBe(false)
+    draw('Stopping…')
+    expect(page.querySelector('.working-row [role=status]')?.textContent).toBe('Stopping…')
+    expect(page.querySelector('article')?.textContent).toBe('راجعت البيانات.')
+    vi.useRealTimers()
+  })
+
   it('says sooner what a running tool does under the words', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     const thread = { state: new ThreadState(), streaming: new StreamSignal() }

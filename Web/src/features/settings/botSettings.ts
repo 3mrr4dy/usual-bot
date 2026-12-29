@@ -13,7 +13,7 @@ import { type Contact, isMainBot, profileOf } from '@/model/contact'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
 import { useActiveGateway } from '@/model/react'
 
-export type BotSection = 'overview' | 'model' | 'apps'
+export type BotSection = 'overview' | 'model' | 'apps' | 'approvals'
 
 /** The pages that change their own address as you use them, so a change mustn't reopen them. */
 export const keepsPlace: ReadonlySet<SettingsPage> = new Set<SettingsPage>(['bots', 'connections', 'skills', 'memory', 'plugins'])
@@ -39,7 +39,7 @@ export function useSettingsQuery() {
   const remember = (id: string) => { if (gateway) lastPicked.set(gateway, { id, origin }) }
   const named = search.get('section')
   return {
-    section: (named === 'apps' || search.get('app') ? 'apps' : named === 'model' ? 'model' : 'overview') as BotSection,
+    section: (named === 'apps' || search.get('app') ? 'apps' : named === 'model' || named === 'approvals' ? named : 'overview') as BotSection,
     /** One Bot's apps, or every Bot's. An older link's `accounts` is the first. */
     view: search.get('view') === 'bots' ? ('bots' as const) : ('apps' as const),
     app: search.get('app'),

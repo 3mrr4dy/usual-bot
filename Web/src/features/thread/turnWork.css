@@ -1,0 +1,63 @@
+/* A finished turn's work, folded into a line before its answer (TurnWorkLine.tsx). */
+
+.turn-work-head {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.35em;
+}
+/* Short of room, the words are cut and what didn't work still shows. */
+.turn-work-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.turn-work-chevron {
+  margin-inline-start: 0.15em;
+}
+.turn-work-chevron:dir(rtl) {
+  transform: scaleX(-1);
+}
+.turn-work[data-open='true'] .turn-work-chevron {
+  transform: rotate(90deg);
+}
+
+/* What it said on the way: quieter than the answer. */
+.turn-work .turn-work-words.message-text {
+  color: var(--secondary-ink);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+/* The line belongs to the answer under it, so it stands nearer to that than messages do to each other. */
+[role='log'] div:has(> .turn-work) {
+  margin-bottom: -8px;
+}
+.session-pane [role='log'] div:has(> .turn-work) {
+  margin-bottom: -20px;
+}
+
+.turn-work-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+.turn-work-body[data-shown='true'] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .turn-work-body {
+    transition:
+      grid-template-rows 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.18s ease-out;
+  }
+  .turn-work-head {
+    transition: color 0.12s ease-out;
+  }
+  .turn-work-chevron {
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}

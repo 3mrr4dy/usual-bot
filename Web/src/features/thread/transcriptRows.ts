@@ -13,11 +13,14 @@ import { widgetOpening } from '@/model/chat/widgetDirective'
 import { doing, stepTarget } from '@/features/thread/activitySummary'
 import { audioPaths, messageBlocks } from '@/features/thread/markdownBlocks'
 import { fileKind } from '@/features/files/fileKind'
+import type { TurnWork } from '@/features/thread/turnWork'
 
 /** A part of the transcript: an item, an exchange with another Bot folded into one line, what's live, or the cards waiting on you. */
 export type Row =
   | { kind: 'item'; index: number; id: number }
   | { kind: 'exchange'; exchange: BotExchange; id: number }
+  /** A finished turn's work, in the place of the items it folds (`finishedWork`). */
+  | { kind: 'work'; work: TurnWork; id: number }
   | { kind: 'live'; id: -1 }
   | { kind: 'cards'; id: -2 }
   /** What you wrote while the chat couldn't reach the gateway (`OutboxBubbles`): last, as it goes last. */
@@ -27,6 +30,8 @@ export type Row =
 function rangeOf(row: Row): [number, number] | null {
   if (row.kind === 'item') return [row.index, row.index + 1]
   if (row.kind === 'exchange') return [row.exchange.start, row.exchange.end]
+  // Where its line stands: with the answer, whatever came before the items it folds.
+  if (row.kind === 'work') return [row.work.at, row.work.at + 1]
   return null
 }
 
@@ -47,10 +52,12 @@ export function isToolActivity(item: TranscriptItem): boolean {
  * The items from `start` in order with the cards at `split`, each of `exchanges` as one row. What's
  * live follows the newest message, so it sits above cards nothing has followed yet. The cards show
  * wherever they sit, after the whole of an exchange they came in. Without `showingTools`, tool
- * activity outside an exchange gets no row.
+ * activity outside an exchange gets no row. Each of `works` is one row, before its answer.
  */
-export function transcriptRows(items: readonly TranscriptItem[], split: number, start = 0, exchanges: readonly BotExchange[] = [], showingTools = true): Row[] {
+export function transcriptRows(items: readonly TranscriptItem[], split: number, start = 0, exchanges: readonly BotExchange[] = [], showingTools = true, works: readonly TurnWork[] = []): Row[] {
   const rows: Row[] = []
+  const worksAt = new Map(works.map((work) => [work.at, work]))
+  const folded = foldedItems(works)
   let index = 0
   while (index < items.length) {
     const exchange = exchanges.find((found) => found.start === index && found.end > found.start)
@@ -58,7 +65,9 @@ export function transcriptRows(items: readonly TranscriptItem[], split: number, 
       rows.push({ kind: 'exchange', exchange, id: items[index].id })
       index = exchange.end
     } else {
-      if (showingTools || !isToolActivity(items[index])) rows.push({ kind: 'item', index, id: items[index].id })
+      const work = worksAt.get(index)
+      if (work) rows.push({ kind: 'work', work, id: work.id })
+      if (!folded.has(index) && (showingTools || !isToolActivity(items[index]))) rows.push({ kind: 'item', index, id: items[index].id })
       index += 1
     }
   }
@@ -68,6 +77,9 @@ export function transcriptRows(items: readonly TranscriptItem[], split: number, 
   const all = cut < 0 ? [...rows, live, cards] : [...rows.slice(0, cut), cards, ...rows.slice(cut), live]
   return all.filter((row) => (rangeOf(row)?.[1] ?? Number.MAX_SAFE_INTEGER) > start)
 }
+
+/** The places of every item folded into a line. */
+export const foldedItems = (works: readonly TurnWork[]): ReadonlySet<number> => new Set(works.flatMap(({ folded }) => folded))
 
 /** Whether a reply joins the replies shown either side of it: a date between them parts them, and a hidden tool line doesn't. */
 export function joins(items: readonly TranscriptItem[], index: number, dates: ReadonlyMap<number, string>, showingTools = true): { above: boolean; below: boolean } {
@@ -96,28 +108,6 @@ export function shownItem(items: readonly TranscriptItem[], index: number): Tran
   if (item.content.kind !== 'assistant') return item
   const text = deliveredSpeech(item.content.text, items, index)
   return text === item.content.text ? item : { ...item, content: { kind: 'assistant', text } }
-}
-
-export const beginsTurn = ({ content }: TranscriptItem) => content.kind === 'user' || content.kind === 'routine' || content.kind === 'botMessage'
-
-/** The one run of tools in the turn whose reply is at `index`; `null` with none, or with words between two. */
-export function turnRun(items: readonly TranscriptItem[], index: number): TranscriptItem | null {
-  let run: TranscriptItem | null = null
-  for (let at = index - 1; at >= 0 && !beginsTurn(items[at]); at--) {
-    if (items[at].content.kind !== 'activity') continue
-    if (run) return null
-    run = items[at]
-  }
-  return run
-}
-
-/** How long the reply took that the run of tools at `index` was all for (seconds). */
-export function runTime(items: readonly TranscriptItem[], index: number, times: ThreadState['replyTimes']): number | undefined {
-  for (let at = index + 1; at < items.length && !beginsTurn(items[at]); at++) {
-    const time = times[items[at].id]
-    if (time) return turnRun(items, at) === items[index] ? time.seconds : undefined
-  }
-  return undefined
 }
 
 const noSources: readonly WebSource[] = []
@@ -162,33 +152,56 @@ export interface WorkingWords {
 export const typingWords = 'Typing…'
 export const thinkingWords = 'Thinking…'
 export const reconnectingWords = 'Reconnecting…'
+export const stoppingWords = 'Stopping…'
+export const continuingWords = 'Waiting for more…'
 
 /** A line of the Bot's reasoning as words: models write it with Markdown marks, and this line shows none. */
 const plainThought = (line: string) => line.replace(/^[\s>#]*(?:[-*+]\s+)?/, '').replace(/\*\*|__|`/g, '').trim()
+
+type ActivitySnapshot = Pick<ThreadState, 'draft' | 'live' | 'items'> & Partial<Pick<ThreadState, 'replyClock' | 'turnStartIndex'>>
 
 /**
  * Waiting for the model is a single stable state. Terminal faces and randomly chosen verbs
  * never become chat text. The advanced view adds tool targets and shared reasoning.
  */
-export function workingWords(state: Pick<ThreadState, 'draft' | 'live' | 'items'> & { replyClock?: ThreadState['replyClock'] }, showsTools = false): WorkingWords {
+export function workingWords(state: ActivitySnapshot, showsTools = false): WorkingWords {
   const words = workingActivity(state, showsTools)
   const since = state.replyClock?.began
   return since === undefined ? words : { ...words, since }
 }
 
-/** The tool running now: a message you send meanwhile comes after its line. */
-function runningStep(items: readonly TranscriptItem[]): ToolStep | undefined {
-  const last = items.findLast((item) => item.content.kind !== 'user')
-  return last?.content.kind === 'activity' ? last.content.steps.findLast((step) => step.state === 'running') : undefined
-}
-
-function workingActivity(state: Pick<ThreadState, 'draft' | 'live' | 'items'>, showsTools: boolean): WorkingWords {
-  if (state.draft !== '') return { text: typingWords }
-  const step = runningStep(state.items)
+/** Independent tools can finish out of order, with a steer, notice or progress
+ * event between them. Only inspect the current turn, never older history. */
+function workingActivity(state: ActivitySnapshot, showsTools: boolean): WorkingWords {
+  const { live, items } = state
+  if (live.status) return { text: live.status }
+  const start = state.turnStartIndex ?? 0
+  let count = 0
+  let step: ToolStep | undefined
+  let calls = 0
+  for (let i = items.length - 1; i >= start; i--) {
+    const part = items[i].content
+    if (part.kind !== 'activity') continue
+    for (let j = part.steps.length - 1; j >= 0; j--) {
+      calls++
+      if (part.steps[j].state !== 'running') continue
+      count++
+      step ??= part.steps[j]
+    }
+  }
+  if (count > 1) return { text: `Running ${count} tools…`, ...(showsTools && step && { target: doing(step.name) }) }
   if (step && showsTools) return { text: doing(step.name), target: stepTarget(step), progress: step.progress }
-  const said = state.live.status ?? (showsTools ? plainThought(state.live.thought ?? '') : '')
-  if (said) return { text: said }
   if (step) return { text: `${doing(step.name)}…` }
+  if (state.draft !== '') return { text: typingWords }
+  const helpers = live.helpers?.filter(helper => helper.status === 'running').length ?? 0
+  if (helpers) return { text: helpers === 1 ? '1 helper working…' : `${helpers} helpers working…` }
+  const thought = showsTools && plainThought(live.thought ?? '')
+  if (thought) return { text: thought }
+  const todos = live.countedTodos
+  if (todos?.some(todo => todo.status === 'active')) {
+    return { text: 'Working…', progress: `${todos.filter(todo => todo.status === 'done').length} of ${todos.length} done` }
+  }
+  if (calls) return { text: 'Reviewing results…' }
   return { text: thinkingWords }
 }
 
@@ -304,9 +317,11 @@ export function rowsUntil(rows: readonly Row[], end: number | null): { row: Row;
   return kept.map((row, index) => ({ row, away: rangeOf(row) === null && !(first >= 0 && index > first && index < last) }))
 }
 
-/** The row that shows `target`: its own, the exchange it's folded into, or the one before a line that's hidden. */
+/** The row that shows `target`: its own, the exchange or the work it's folded into, or the one before a line that's hidden. */
 export function rowShowing(rows: readonly Row[], items: readonly TranscriptItem[], target: number): number | null {
   const index = items.findIndex((item) => item.id === target)
+  const work = rows.find((row) => row.kind === 'work' && row.work.folded.includes(index))
+  if (work) return work.id
   return (rows.findLast((row) => (rangeOf(row)?.[0] ?? Infinity) <= index) ?? rows.find((row) => rangeOf(row) !== null))?.id ?? null
 }
 

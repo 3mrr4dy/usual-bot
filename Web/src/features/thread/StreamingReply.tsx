@@ -18,7 +18,7 @@ import { UnfinishedLink } from '@/features/thread/PreviewLink'
 import { rehypeDirection } from '@/features/thread/messageDirection'
 import { streamingMarkdown, usePaused, useRevealed } from '@/features/thread/replyStream'
 import { startsRight, StreamingBlocks } from '@/features/thread/streamingBlocks'
-import type { WorkingWords } from '@/features/thread/transcriptRows'
+import { type WorkingWords, continuingWords, stoppingWords, thinkingWords } from '@/features/thread/transcriptRows'
 import { WorkingLine } from '@/features/thread/WorkingLine'
 import { textDirection } from '@/lib/bidi'
 import { cn } from '@/lib/utils'
@@ -149,7 +149,8 @@ export function StreamingReply({
     if (shows) onDrawn()
   }, [shows, onDrawn])
   // The words take the line's place in one step: one fading over them hides the first of them.
-  const waits = working !== null && (!shows || paused || still)
+  const waits = working !== null && (!shows || paused || still || working.text === stoppingWords)
+  const activity = shows && paused && working?.text === thinkingWords ? { ...working, text: continuingWords } : working
   return (
     <>
       {shows && (
@@ -159,7 +160,7 @@ export function StreamingReply({
           </AgentBubble>
         </article>
       )}
-      {waits && <WorkingLine key="working" words={working} steps={shows ? null : steps} agentName={agentName} still={still} />}
+      {waits && activity && <WorkingLine key="working" words={activity} steps={shows ? null : steps} agentName={agentName} still={still} />}
     </>
   )
 }

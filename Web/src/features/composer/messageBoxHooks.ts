@@ -1,5 +1,5 @@
 /** What the message box does on its own: takes the keyboard, text given back to it, and pasted files. */
-import { type RefObject, useEffect, useRef } from 'react'
+import { type RefObject, useEffect, useRef, useState } from 'react'
 import { attachmentsFrom, pastedFiles } from '@/features/composer/attachments'
 import { usesTouch } from '@/features/composer/keys'
 import type { MessageBoxProps } from '@/features/composer/messageBoxProps'
@@ -7,6 +7,33 @@ import { isEditable } from '@/features/shell/useShortcuts'
 import type { Attachment } from '@/model/chat/attachment'
 
 type Field = RefObject<HTMLTextAreaElement | null>
+
+/**
+ * On phones a focused field occupies two rows. When focus moves straight
+ * to the work summary, collapsing that row moves the button under a tap.
+ * Keep its space until the reader leaves the button, but release the
+ * keyboard and its viewport adjustments immediately.
+ */
+export function useBoxLayout(phone: boolean, conversation: string) {
+  const [focused, setFocused] = useState(false)
+  const [reading, setReading] = useState<HTMLElement | null>(null)
+  useEffect(() => {
+    if (!reading) return
+    const release = () => setReading(null)
+    if (!phone || document.activeElement !== reading) return release()
+    reading.addEventListener('blur', release)
+    return () => reading.removeEventListener('blur', release)
+  }, [reading, phone, conversation])
+  return {
+    focused,
+    expanded: phone && (focused || reading !== null),
+    focusField: () => setFocused(true),
+    leaveField: (next: EventTarget | null) => {
+      setFocused(false)
+      setReading(phone && next instanceof HTMLElement && next.matches('[data-turn-work] > button') ? next : null)
+    }
+  }
+}
 
 /** Focuses the box when a chat opens, a quote is added, or something asks (Edit). `toEnd` puts the cursor after the text. */
 export function useBoxFocus(field: Field, { conversation, phone, quoteCount, requests, toEnd }: { conversation: string; phone: boolean; quoteCount: number; requests: number; toEnd: () => void }) {

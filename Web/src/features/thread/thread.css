@@ -103,7 +103,7 @@
  * Only the newest messages are built (TranscriptWindow), which keeps long chats quick instead.
  */
 
-/* Quote, beside picked words (SelectionQuote.tsx). */
+/* Add to chat, over picked words (SelectionQuote.tsx). */
 @keyframes quote-appear {
   from {
     opacity: 0;

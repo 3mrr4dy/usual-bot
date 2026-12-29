@@ -263,27 +263,36 @@ export class ThreadSending {
     }
     const sessionId = this.sessionId
     const link = this.context.link()
-    if (!this.state.isRunning || sessionId === null || !link) return
+    if (!this.state.isRunning || sessionId === null || !link || this.stopping) return
+    const pending = { session: sessionId, turn: this.turnsEnded, state: this.state }
+    this.pendingStop = pending
+    const current = () => this.pendingStop === pending && this.stopping
+    const failed = (message: string) => {
+      if (!current()) return
+      this.pendingStop = null
+      this.stopFailure = message
+      this.update()
+    }
     this.stopFailure = null
     this.update()
     void (async () => {
-      const params: Record<string, unknown> = { session_id: sessionId }
-      if (this.ownerHoldsQueue) {
-        // The gateway keeps what's queued there, held, in the same step it stops the reply.
-        await this.dropQueuedWidgetPrompts()
-        params.hold_queue = true
-      } else {
-        await this.holdQueue()
-      }
       try {
-        await link.request('session.interrupt', params)
-        if (this.goal?.status === 'active') this.notice('The goal carries on after this reply. Stop Goal ends it.')
-      } catch (error) {
-        // Still running: the bar over the message box says so, with Retry.
-        if (this.state.isRunning) {
-          this.stopFailure = describeError(error)
-          this.update()
+        const params: Record<string, unknown> = { session_id: sessionId }
+        if (this.ownerHoldsQueue) {
+          await this.dropQueuedWidgetPrompts()
+          params.hold_queue = true
+        } else {
+          await this.holdQueue()
         }
+        if (!current()) return
+        if (this.context.link() !== link) return failed('Connection changed before Stop could be sent.')
+        await link.request('session.interrupt', params)
+        if (!current()) return
+        if (this.goal?.status === 'active') this.notice('The goal carries on after this reply. Stop Goal ends it.')
+        // The acknowledgement and the terminal event are separate on the wire.
+        setTimeout(() => failed('Hermes hasn’t confirmed that the reply stopped.'), 12_000)
+      } catch (error) {
+        failed(describeError(error))
       }
     })()
   }

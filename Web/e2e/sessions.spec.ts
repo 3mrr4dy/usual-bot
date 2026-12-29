@@ -140,7 +140,7 @@ test.describe('wide page', () => {
     const { main, dialog } = await openSessions(page)
     await page.keyboard.press('Escape')
     await expect(dialog).toHaveCount(0)
-    // Atlas's demo draft starts with a quote, so the box says "Reply…".
+    // Atlas's demo draft starts with a quote, which this replaces.
     const box = main.getByRole('textbox')
     await box.fill('My own draft.')
     // Sent ones, and any waiting in the queue.

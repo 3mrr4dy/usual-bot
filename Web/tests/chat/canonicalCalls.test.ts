@@ -42,6 +42,54 @@ async function attach() {
 }
 
 describe('canonical calls', () => {
+  it('keeps the canonical request id when creation succeeded but the resume was lost', async () => {
+    const gateway = await connected()
+    const input = { profile: 'default', source: 'tui', hidden: false, follow_profile_config: true, request_id: 'stable' }
+    const first = gateway.link.request('session.create', input).catch(error => error)
+    expect(await gateway.answer(0, 'session.create', snapshot)).toEqual(input)
+    await gateway.answer(1, 'session.resume', undefined, { code: 5000, message: 'Unavailable' })
+    expect(await first).toBeInstanceOf(GatewayRPCError)
+    const retry = gateway.link.request('session.create', input)
+    expect(await gateway.answer(2, 'session.create', snapshot)).toEqual(input)
+    await gateway.answer(3, 'session.resume', snapshot)
+    expect(await retry).toMatchObject({ session_id: snapshot.session_id })
+  })
+
+  it('copies an attached session through its own canonical profile and fences without replaying messages', async () => {
+    const { gateway, call } = await attach()
+    const copy = call('session.branch_stored', { parent_session_id: snapshot.session_id, profile: 'scout', idempotency_key: 'once' })
+    const fields = await gateway.answer(1, 'session.mutate', { branched_session_id: 'second', copied_messages: 8 })
+    expect(fields).toEqual({ profile: 'scout', session_id: 'local-1', request_id: 'once', operation: 'branch', payload: {}, expected_revision: 5, expected_generation: 3 })
+    expect(await copy).toEqual({ stored_session_id: 'second', message_count: 8 })
+  })
+
+  it('temporarily attaches only for the fences of an unopened session, and refuses a newly busy one', async () => {
+    const gateway = await connected()
+    const copy = gateway.link.request('session.branch_stored', { parent_session_id: snapshot.session_id, profile: 'work', idempotency_key: 'once' }).catch(error => error)
+    expect(await gateway.answer(0, 'session.resume', { ...snapshot, running: true })).toEqual({ profile: 'work', session_id: 'local-1', omit_messages: true })
+    expect(await gateway.answer(1, 'session.detach', {})).toEqual({ profile: 'work', session_id: 'local-1', subscription_id: 'sub-1' })
+    expect(await copy).toMatchObject({ reason: 'session_busy' })
+  })
+
+  it('reports why a stored session could not be opened, without creating another session', async () => {
+    const gateway = await connected()
+    const copy = gateway.link.request('session.branch_stored', { parent_session_id: snapshot.session_id, profile: 'work', idempotency_key: 'one' }).catch(error => error)
+    await gateway.answer(0, 'session.resume', undefined, { code: 4001, message: 'not_found', data: { reason: 'not_found' } })
+    expect(await copy).toMatchObject({ name: 'GatewayRPCError', reason: 'not_found' })
+    expect(gateway.sent).toHaveLength(1)
+  })
+
+  it('never retries a changed history at a different revision, and releases the temporary subscription', async () => {
+    const gateway = await connected()
+    const copy = gateway.link.request('session.branch_stored', { parent_session_id: snapshot.session_id, profile: 'work', idempotency_key: 'one' }).catch(error => error)
+    await gateway.answer(0, 'session.resume', snapshot)
+    const sent = await gateway.answer(1, 'session.mutate', undefined, { code: 4001, message: 'stale_revision', data: { reason: 'stale_revision', revision: 6 } })
+    expect(sent).toMatchObject({ operation: 'branch', request_id: 'one', expected_revision: 5, expected_generation: 3 })
+    expect(await gateway.answer(2, 'session.detach', {})).toEqual({ profile: 'work', session_id: 'local-1', subscription_id: 'sub-1' })
+    expect(await copy).toMatchObject({ reason: 'stale_revision' })
+    expect(gateway.sent).toHaveLength(3)
+  })
+
   it('reads the reply so far and what it asked when a chat opens mid-reply', async () => {
     const gateway = await connected()
     const opening = openBotChat('scout', 'local-1', gateway.link)

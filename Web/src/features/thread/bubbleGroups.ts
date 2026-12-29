@@ -9,22 +9,23 @@ export interface BubbleJoins {
 
 /**
  * Whether a message joins those either side of it: yours with yours, a reply with a reply. A date
- * or the NEW line above a message parts it from the one before; a hidden tool line doesn't.
+ * or the NEW line above a message parts it from the one before, as the line of a turn's work does; a
+ * hidden tool line doesn't.
  */
-export function bubbleJoins(items: readonly TranscriptItem[], index: number, { dates, newLine, showingTools }: { dates: ReadonlyMap<number, string>; newLine: number | null; showingTools: boolean }): BubbleJoins {
+export function bubbleJoins(items: readonly TranscriptItem[], index: number, { dates, newLine, showingTools, folded, worksAt }: { dates: ReadonlyMap<number, string>; newLine: number | null; showingTools: boolean; folded?: ReadonlySet<number>; worksAt?: ReadonlySet<number> }): BubbleJoins {
   const item = items[index]
   const kind = item?.content.kind
   if (kind !== 'user' && kind !== 'assistant') return { above: false, below: false }
-  const shown = (other: TranscriptItem) => showingTools || !isToolActivity(other)
-  const parted = (other: TranscriptItem) => dates.has(other.id) || newLine === other.id
+  const shown = (at: number) => !folded?.has(at) && (showingTools || !isToolActivity(items[at]))
+  const parted = (at: number) => dates.has(items[at].id) || newLine === items[at].id || worksAt?.has(at) === true
   // Loops, not slices: this runs for every row with each word of a reply.
   let before = index - 1
-  while (before >= 0 && !shown(items[before])) before--
+  while (before >= 0 && !shown(before)) before--
   let after = index + 1
-  while (after < items.length && !shown(items[after])) after++
+  while (after < items.length && !shown(after)) after++
   return {
-    above: items[before]?.content.kind === kind && !parted(item),
-    below: items[after]?.content.kind === kind && !parted(items[after])
+    above: items[before]?.content.kind === kind && !parted(index),
+    below: items[after]?.content.kind === kind && !parted(after)
   }
 }
 

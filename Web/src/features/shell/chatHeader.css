@@ -202,6 +202,30 @@
   }
 }
 
+/* Room for “Not asking” beside the start's buttons, on both sides so the name stays in the middle. It shows at rest, unlike them. */
+.chat-header:has(.not-asking) > * {
+  --side: 236px;
+}
+.chat-header[data-phone]:has(.not-asking) > * {
+  --side: 90px;
+}
+@container chat-header (max-width: 659.98px) {
+  .chat-header:not([data-phone]):has(.not-asking) > * {
+    --side: 152px;
+  }
+  .chat-header .not-asking-label {
+    display: none;
+  }
+}
+@media (pointer: coarse) {
+  .chat-header:not([data-phone]):has(.not-asking) > * {
+    --side: 138px;
+  }
+  .chat-header .not-asking-label {
+    display: none;
+  }
+}
+
 /* The pinned messages, in a list of their own (PinnedMessages.tsx). */
 .pinned-row .pinned-remove {
   opacity: 0;

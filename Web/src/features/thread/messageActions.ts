@@ -75,7 +75,7 @@ export interface MenuState {
   /** A Bot's words can be read aloud; your own messages and command output can't. */
   readsAloud: boolean
   isReading: boolean
-  /** Words picked in this message, which Reply to Selection quotes. */
+  /** Words picked in this message, which Add to chat quotes. */
   selection: string
   copy: () => void
   readAloud: () => void
@@ -100,7 +100,7 @@ export function messageMenu(actions: MessageActions, state: MenuState): MenuEntr
       ]
     }, separator)
   }
-  if (state.selection.trim() !== '') entries.push({ kind: 'item', label: 'Reply to Selection', icon: MessageSquareQuote, onSelect: () => actions.quote(item, state.selection) })
+  if (state.selection.trim() !== '') entries.push({ kind: 'item', label: 'Add to chat', icon: MessageSquareQuote, onSelect: () => actions.quote(item, state.selection) })
   if (!state.besideShortcuts) entries.push({ kind: 'item', label: 'Reply', icon: item.content.kind === 'user' ? Forward : Reply, onSelect: () => actions.reply(item) })
   entries.push(separator, { kind: 'item', label: 'Copy', icon: Copy, onSelect: state.copy })
   if (state.selectText) entries.push({ kind: 'item', label: 'Select Text', icon: TextSelect, onSelect: state.selectText })

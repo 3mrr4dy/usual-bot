@@ -1,4 +1,4 @@
-import { ArrowUp, ChevronDown, ChevronLeft, ListTree, LoaderCircle, Search, Share, SlidersHorizontal, SquarePen, SquarePlus, Wrench, X } from 'lucide-react'
+import { ArrowUp, ChevronDown, ChevronLeft, ListTree, LoaderCircle, Search, Share, ShieldCheck, SlidersHorizontal, SquarePen, SquarePlus, Wrench, X } from 'lucide-react'
 import { type ReactNode, useRef, useState } from 'react'
 import { IconButton } from '@/components/IconButton'
 import { DropdownMenuEntries, type MenuEntry, separator } from '@/components/menu'
@@ -8,8 +8,11 @@ import { useShortcut } from '@/features/shell/useShortcuts'
 import { type ChatFinder, useLoadedFinder } from '@/features/thread/chatFinder'
 import { showChatOutline } from '@/features/thread/ChatOutline'
 import { askExportChat } from '@/features/thread/ExportChatSheet'
+import { showApprovalSettings } from '@/features/thread/ApprovalSettings'
+import { NotAskingButton } from '@/features/thread/NotAsking'
 import { showSessionTools } from '@/features/thread/SessionTools'
 import { sessionContact } from '@/model/chat/workspace'
+import { botName } from '@/model/chat/approvalModes'
 import { offersExport } from '@/model/chat/chatExport'
 import { useActiveGateway, useThread } from '@/model/react'
 import { textDirection } from '@/lib/bidi'
@@ -19,6 +22,12 @@ import { openHandlers } from './openSession'
 import { SessionModel, SessionModelSheet } from './SessionModel'
 import { otherProfile, sessionMenu, SessionNameForm, type WorkspaceRow } from './SessionSidebar'
 import './session.css'
+
+function SessionNotAsking({ contactId, phone }: { contactId: string; phone: boolean }) {
+  const gateway = useActiveGateway()
+  const contact = gateway?.contact(contactId)
+  return gateway && contact ? <NotAskingButton gateway={gateway} contact={contact} name={botName(gateway, contact)} phone={phone} /> : null
+}
 
 interface SessionPaneProps {
   row: WorkspaceRow | null
@@ -63,6 +72,7 @@ export function SessionPane({ row, recent, phone, onSelect, onOpenTab, onNewTab,
           {phone && <IconButton label="Back to sessions" icon={ChevronLeft} size={44} look="plain" className="-ms-1.5 text-ink rtl:[&_svg]:scale-x-[-1]" onClick={onBack} />}
           {/* Only the header's draft and open menu belong to a particular row. */}
           <div className="flex min-w-0 flex-1">{row && <SessionTitle key={row.id} row={row} phone={phone} onNewTab={onNewTab} onCloseTab={onCloseTab} onRename={onRename} onPin={onPin} onArchive={onArchive} duplicate={duplicate} />}</div>
+          {row && <SessionNotAsking key={`asking-${row.id}`} contactId={sessionContact(row.id)} phone={phone} />}
           {/* A phone has the same in the title's menu. */}
           {row && !phone && <SessionModel key={row.id} contactId={sessionContact(row.id)} />}
           {tabs}
@@ -206,6 +216,7 @@ function SessionTitle({ row, phone, onNewTab, onCloseTab, onRename, onPin, onArc
   if (finder && thread) chatEntries.push({ kind: 'item', label: 'Go To…', icon: ListTree, onSelect: () => { goTo() } })
   if (phone && thread?.model) chatEntries.push({ kind: 'item', label: 'Model and context', icon: SlidersHorizontal, onSelect: () => setModelOpen(true) })
   if (gateway) chatEntries.push({ kind: 'item', label: 'Tools and profile', icon: Wrench, onSelect: () => showSessionTools(shell, gateway, contactId) })
+  if (gateway) chatEntries.push({ kind: 'item', label: 'Approvals…', icon: ShieldCheck, onSelect: () => showApprovalSettings(shell, gateway, contactId) })
   if (runExport) chatEntries.push({ kind: 'item', label: 'Export Session…', icon: Share, onSelect: runExport })
   const tabEntries: MenuEntry[] = [{ kind: 'item', label: 'New tab', icon: SquarePlus, onSelect: onNewTab }]
   if (onCloseTab) tabEntries.push({ kind: 'item', label: 'Close tab', icon: X, onSelect: onCloseTab })

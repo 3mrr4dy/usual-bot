@@ -1,9 +1,10 @@
 /**
- * Port of UsualUI/Profile/AllowedView.swift: what a Bot may do without asking. What you allowed in its
- * chat, and its Always-allow rules, which you can remove. The Mac's chat menu and the line above the
- * message box open it in a sheet; here they open this page of the Bot's profile.
+ * Port of UsualUI/Profile/AllowedView.swift: what a Bot may do without asking. When it asks, in this
+ * chat and in all of them, what you allowed in its chat, and its Always-allow rules, which you can
+ * remove. A chat's menu, its card and the line above its message box open this in a sheet
+ * (`ApprovalSettings.tsx`); Settings › Bots shows it without the parts about one chat.
  *
- * Registered as the profile's Allowed page, after Vault, as the Mac lists it.
+ * Registered as the profile's Approvals page, after Vault, as the Mac lists it.
  */
 import { ShieldCheck } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -17,15 +18,19 @@ import {
   AlertDialogHeader,
   AlertDialogTitle
 } from '@/components/ui/alert-dialog'
+import { ChatApprovalSection, ProfileApprovalSection } from '@/features/profile/ApprovalModeSections'
 import { registerProfilePage, type ProfilePageProps } from '@/features/profile/extensions'
 import { ProfileFailure, ProfileForm, ProfileLoading, ProfileNote, ProfileRow, ProfileSection } from '@/features/profile/ProfileParts'
 import { type AllowRule, gatewayAllowLists, isGlob, ruleCovers } from '@/model/chat/alwaysAllowList'
+import { type ProfileApproval, profileApproval } from '@/model/chat/approvalModes'
 import { useModel } from '@/model/observable'
 import { useThread } from '@/model/react'
 
-export function AllowedPage({ gateway, contact }: ProfilePageProps) {
+export function AllowedPage({ gateway, contact, everyChat = false }: ProfilePageProps & { everyChat?: boolean }) {
   const list = useModel(gatewayAllowLists(gateway).list(contact))
-  const thread = useThread(contact.id)
+  const opened = useThread(contact.id)
+  const thread = everyChat ? null : opened
+  const rulesSaved = opened?.rulesSaved
   const online = gateway.linkState.kind === 'online' || gateway.isDemo
   const [removing, setRemoving] = useState<AllowRule | null>(null)
   const [isRemoving, setIsRemoving] = useState(false)
@@ -33,7 +38,7 @@ export function AllowedPage({ gateway, contact }: ProfilePageProps) {
 
   useEffect(() => {
     void list.refresh()
-  }, [list, online])
+  }, [list, online, rulesSaved])
 
   const remove = (rule: AllowRule) => {
     setRemoving(null)
@@ -43,9 +48,12 @@ export function AllowedPage({ gateway, contact }: ProfilePageProps) {
 
   return (
     <ProfileForm>
+      {!everyChat && <ChatApprovalSection gateway={gateway} contact={contact} online={online} />}
+      <ProfileApprovalSection gateway={gateway} contact={contact} online={online} />
+      {everyChat && <p className="px-3.5 text-[12.5px] leading-snug text-secondary-ink">To change one chat only, open it and choose Approvals in its menu.</p>}
       {thread && (
         <ProfileSection
-          title="In This Chat"
+          title="Allowed in This Chat"
           footer="Hermes keeps these until the chat starts over or the gateway restarts, and can’t turn one off sooner. To take them back now, start a fresh chat: it begins with none."
         >
           {thread.allowedInChat.length === 0 && <ProfileNote>Nothing yet. Choosing Allow in this chat on a card adds the command here.</ProfileNote>}
@@ -131,18 +139,21 @@ export function AllowedPage({ gateway, contact }: ProfilePageProps) {
   )
 }
 
-/** The Allowed row's count: nothing until the list has loaded, so a count is never a guess. */
-function useAllowedCount({ gateway, contact }: ProfilePageProps): string | null {
-  const list = useModel(gatewayAllowLists(gateway).list(contact))
-  return list.phase === 'ready' ? list.rules.length.toLocaleString() : null
+/** How often a Bot asks, for a row. `null` until it's known, so it's never a guess. */
+export function approvalWords(mode: ProfileApproval | null): string | null {
+  return mode === null ? null : { manual: 'Always asks', smart: 'Smart', off: 'Never asks' }[mode]
+}
+
+function useApprovalWords({ gateway, contact }: ProfilePageProps): string | null {
+  return approvalWords(useModel(profileApproval(gateway, contact)).value)
 }
 
 registerProfilePage({
   id: 'allowed',
-  title: 'Allowed',
+  title: 'Approvals',
   icon: ShieldCheck,
   after: 'vault',
-  useValue: useAllowedCount,
-  load: ({ gateway, contact }) => void gatewayAllowLists(gateway).list(contact).refresh(),
+  useValue: useApprovalWords,
+  load: ({ gateway, contact }) => void profileApproval(gateway, contact).refresh(),
   render: (props) => <AllowedPage {...props} />
 })

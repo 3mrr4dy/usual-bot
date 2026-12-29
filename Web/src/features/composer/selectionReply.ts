@@ -1,8 +1,7 @@
 /**
  * The web's ⌘L (⌃⌘L here, as the browser keeps ⌘L) from UsualUI/Thread/MessageText.swift's
- * `replyToSelection`: words selected in a message become a quote above the message box. The Mac
- * opens a Reply field under the selection first; here the quote goes straight above the box, and
- * clicking its chip adds what you say to it.
+ * `replyToSelection`: words selected in a message become a quote in the message box, at the cursor. The Mac opens a
+ * Reply field under the selection first; here you answer in the box itself.
  *
  * A message row says whose it is with `data-quote-author` (and, in a room, the member's handle in
  * `data-quote-mention`), so the quote names them.

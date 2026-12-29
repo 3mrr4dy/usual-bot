@@ -1,4 +1,4 @@
-/** An icon for each kind of tool in a receipt (ToolReceipt.tsx). `symbol` in activitySummary.ts has one for a whole run. */
+/** An icon for each kind of tool in a turn’s work (TurnWorkLine.tsx). `symbol` in activitySummary.ts has one for a whole run. */
 import type { LucideIcon } from 'lucide-react'
 import { AlarmClock, AudioLines, BookOpen, Brain, Code, Image, ListChecks, Plug, Users } from 'lucide-react'
 import { symbol } from '@/features/thread/activitySummary'

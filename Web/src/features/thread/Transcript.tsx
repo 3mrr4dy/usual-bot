@@ -26,6 +26,7 @@ import { useReducedMotion } from '@/features/shell/navigation'
 import { NewMessagesPill, useNewBelow } from '@/features/thread/NewMessagesPill'
 import { keepPlace, keptPlace } from '@/features/thread/keptPlaces'
 import { firstVisible, useReadingPlace, visibleTop } from '@/features/thread/readingPlace'
+import { HoldPlaceContext } from '@/features/thread/transcriptContext'
 import { SelectionQuote } from '@/features/thread/SelectionQuote'
 import { type Row, newestPage, rowShowing, rowsUntil, showingEarlier, showingLater, type TranscriptWindow, windowAfterReload, windowAround, windowBounds, windowMost, windowNear } from '@/features/thread/transcriptRows'
 
@@ -183,6 +184,18 @@ export function Transcript({ items, load, placeKey, rows, renderRow, datedItems,
     return () => observer.disconnect()
   }, [stick.scrollRef, stickState])
 
+  const { scrollRef, stopScroll, scrollToBottom } = stick
+  /** A line that opens keeps its place, though it's at the end of the conversation. */
+  const holdPlace = useCallback(
+    (opens: boolean) => {
+      if (opens) return stopScroll()
+      // Closed again at the end of the conversation: it follows what comes in, as before.
+      const scroller = scrollRef.current
+      if (scroller && scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <= 2) void scrollToBottom('instant')
+    },
+    [scrollRef, stopScroll, scrollToBottom]
+  )
+
   /** Where the scroll goes once other messages are built: the end, as far from the end as before, or wherever keeps this row in its place. */
   const placing = useRef<'end' | { height: number; top: number } | { row: Element; top: number } | null>(null)
   const isFar = isAway || items.length - start > windowNear
@@ -280,9 +293,13 @@ export function Transcript({ items, load, placeKey, rows, renderRow, datedItems,
 
   // The jump: its message in the middle, highlighted, said to screen readers, then let go.
   const shown = rows(start)
+  /** The answers a turn's work stands before: its line has their NEW line. */
+  const worksBefore = new Set(shown.flatMap((row) => (row.kind === 'work' ? [items[row.work.at]?.id] : [])))
   const center = (id: number) => {
-    const row = rowShowing(shown, items, id)
-    stick.scrollRef.current?.querySelector(`[data-row-id="${row}"]`)?.scrollIntoView({ block: 'center', behavior: 'instant' })
+    const row = stick.scrollRef.current?.querySelector(`[data-row-id="${rowShowing(shown, items, id)}"]`)
+    // One folded into a turn's work is in there once that has opened.
+    const place = row?.querySelector(`[data-work-item="${id}"]`) ?? row
+    place?.scrollIntoView({ block: 'center', behavior: 'instant' })
   }
   const latestCenter = useRef(center)
   useLayoutEffect(() => {
@@ -354,18 +371,22 @@ export function Transcript({ items, load, placeKey, rows, renderRow, datedItems,
         <div ref={contentRef} className="mx-auto flex w-full max-w-(--column-max) flex-col gap-4 px-4 pt-[calc(16px+var(--chat-header-overlap,0px)+var(--chat-bars,0px))] pb-6 max-[699.98px]:px-3">
           <div ref={topSentinel} aria-hidden="true" className="h-px" />
           {start === 0 && header}
+          <HoldPlaceContext.Provider value={holdPlace}>
           {rowsUntil(shown, isAway ? bounds.end : null).map(({ row, away }) => {
-            const id = row.kind === 'item' || row.kind === 'exchange' ? row.id : null
-            // An exchange folded into one line gets the NEW line when it holds that message.
-            const lineAbove = newLine !== null && (row.kind === 'exchange' ? items.slice(row.exchange.start, row.exchange.end).some((item) => item.id === newLine) : id === newLine)
+            const folded = row.kind === 'exchange' ? items.slice(row.exchange.start, row.exchange.end) : row.kind === 'work' ? row.work.folded.map((at) => items[at]) : null
+            const id = row.kind === 'item' || (folded && folded.length > 0) ? row.id : null
+            // Messages folded into one line give it their NEW line, and a turn's work the one its answer would have.
+            const inside = (item: number | null) => item !== null && (folded?.some((one) => one.id === item) ?? id === item)
+            const lineAbove = row.kind === 'work' ? inside(newLine) || items[row.work.at]?.id === newLine : inside(newLine) && !worksBefore.has(row.id)
             return (
-              <div key={row.id} data-row-id={id ?? undefined} data-row-live={row.kind === 'live' || row.kind === 'cards' || undefined} className={cn('relative flex flex-col gap-2', id !== null && highlighted === id && 'found-row', away && 'invisible -mt-4 h-0 overflow-hidden')}>
+              <div key={row.id} data-row-id={id ?? undefined} data-row-live={row.kind === 'live' || row.kind === 'cards' || undefined} className={cn('relative flex flex-col gap-2', id !== null && inside(highlighted) && (row.kind !== 'exchange' || highlighted === id) && 'found-row', away && 'invisible -mt-4 h-0 overflow-hidden')}>
                 {row.kind === 'item' && <FindMarkBar item={row.id} />}
                 {lineAbove && <NewMessagesLine />}
                 <RowBoundary>{renderRow(row, dates)}</RowBoundary>
               </div>
             )
           })}
+          </HoldPlaceContext.Provider>
           {isAway && <div ref={bottomSentinel} aria-hidden="true" className="h-px" />}
         </div>
       </div>

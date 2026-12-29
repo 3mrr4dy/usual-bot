@@ -52,6 +52,9 @@ export class InvalidResponse extends Error {
   }
 }
 
+/** What became of an answer to an approval or question. `failed`: refused, or no word that it arrived. */
+export type AnswerOutcome = 'resolved' | 'already_resolved' | 'failed'
+
 /**
  * A refusal from the canonical protocol: `data.reason` says why, and for a stale fence the fresh
  * fences come with it (taken in `send`).
@@ -132,7 +135,7 @@ export class CanonicalChannel {
   }
 
   /** Sends `method` as it is, taking the fences and attach details from its answer before the frames that follow it are read. */
-  async send(method: string, params: JSONObject, timeoutMs: number): Promise<unknown> {
+  async send(method: string, params: JSONObject, timeoutMs: number, observe = true): Promise<unknown> {
     const session = str(params.session_id)
     const profile = str(params.profile)
     let result: unknown
@@ -144,13 +147,14 @@ export class CanonicalChannel {
         const reason = str(field(data, 'reason'))
         if (reason !== undefined) {
           // A refusal over a stale fence carries the fresh ones.
-          if (session !== undefined && data !== undefined) this.canonical.absorbFences(data, session)
+          if (observe && session !== undefined && data !== undefined) this.canonical.absorbFences(data, session)
           throw new CanonicalRefusal(error.code ?? 0, reason, error.message, str(field(data, 'detail')))
         }
         throw new GatewayRPCError(error.code ?? 0, error.message, undefined, undefined, error.data)
       }
       throw error
     }
+    if (!observe) return result
     if (method === 'session.resume' || method === 'session.create') this.canonical.absorbSnapshot(result, profile)
     else if (session !== undefined) this.canonical.absorbFences(result, session)
     return result
@@ -170,6 +174,7 @@ export class CanonicalChannel {
       return this.snapshot(result, timeoutMs)
     }
     if (method === 'session.create') return this.create(params, timeoutMs)
+    if (method === 'session.branch_stored') return this.copyStored(params, timeoutMs)
     if (session === undefined) return this.routedSend(method, params, timeoutMs)
     switch (method) {
       case 'session.close':
@@ -283,6 +288,44 @@ export class CanonicalChannel {
     const resume: JSONObject = { session_id: session, display_projection: true }
     if (fields.profile !== undefined) resume.profile = fields.profile
     return this.snapshot(await this.send('session.resume', resume, timeoutMs), timeoutMs)
+  }
+
+  /** branch_stored only exists on standalone serve. On the web the owner copies
+   * the transcript with a fenced branch mutation. Never transfer it to the page
+   * or move the cut after the user has confirmed a particular history. */
+  private async copyStored(params: JSONObject, timeoutMs: number) {
+    const parent = str(params.parent_session_id)
+    const key = str(params.idempotency_key)
+    const profile = str(params.profile)
+    if (!parent || !key || !profile) throw new InvalidResponse()
+    const route = { session_id: parent, profile }
+    const existing = this.canonical.session(parent)
+    const attached = existing?.profile === profile && existing.subscriptionId !== undefined
+    let temporary: string | undefined
+    try {
+      let revision = attached ? existing.revision : undefined
+      let generation = attached ? existing.generation : undefined
+      if (revision === undefined || generation === undefined) {
+        // A session chosen from the sidebar may not be open. Keep its
+        // temporary subscription out of the live viewer's replay cursor.
+        const snapshot = await this.send('session.resume', { ...route, omit_messages: true }, timeoutMs, false)
+        if (field(snapshot, 'session_id') !== parent) throw new InvalidResponse()
+        if (!attached) temporary = str(field(snapshot, 'subscription_id'))
+        if (bool(field(snapshot, 'running'))) throw new GatewayRPCError(4001, describeRefusal('session_busy'), 'session_busy')
+        revision = int(field(snapshot, 'revision'))
+        generation = int(field(snapshot, 'execution_generation'))
+      }
+      if (revision === undefined || generation === undefined) throw new InvalidResponse()
+      const receipt = await this.send('session.mutate', {
+        ...route, request_id: key, operation: 'branch', payload: {},
+        expected_revision: revision, expected_generation: generation
+      }, timeoutMs, attached)
+      return { stored_session_id: field(receipt, 'branched_session_id'), message_count: field(receipt, 'copied_messages') }
+    } finally {
+      if (temporary && this.canonical.session(parent)?.subscriptionId !== temporary) {
+        await this.raw('session.detach', { ...route, subscription_id: temporary }, 5000).catch(() => undefined)
+      }
+    }
   }
 
   /** Stops this app watching the session. Others may still be, so the session itself stays. */
@@ -418,13 +461,15 @@ export class CanonicalChannel {
    * The call that answers a request asked as an event (an approval or a question), sent now.
    * `false` when `id` isn't one: the gateway sent it as a request, answered with a plain response.
    */
-  answerPrompt(id: string, result: JSONObject): boolean {
+  answerPrompt(id: string, result: JSONObject, settled?: (outcome: AnswerOutcome) => void): boolean {
     const answer = this.canonical.answer(id, result)
     if (!answer) return false
     const params = this.canonical.routed(answer.method, answer.params)
-    this.send(answer.method, params, defaultTimeoutMs).catch(() => {
-      // The answer didn't arrive; the card is gone, and the gateway asks again or gives up.
-    })
+    this.send(answer.method, params, defaultTimeoutMs).then(
+      (receipt) => settled?.(str(field(receipt, 'status')) === 'already_resolved' ? 'already_resolved' : 'resolved'),
+      // The answer didn't arrive, or wasn't taken; the card is gone, and the gateway asks again or gives up.
+      () => settled?.('failed')
+    )
     return true
   }
 }

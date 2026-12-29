@@ -4,6 +4,7 @@
  *
  * Every answer leaves this page once: notices name what was asked for, never the answer.
  */
+import type { AnswerOutcome } from '@/gateway/channel'
 import type { ChatThread } from '@/model/chat/ChatThread'
 import {
   type ApprovalChoice,
@@ -49,10 +50,10 @@ export class ThreadPrompts {
   }
 
   /** Sends an answer back to the gateway by the request's ID: through the link, or the request itself. */
-  respondTo(this: ChatThread, id: string, result: Record<string, unknown>) {
+  respondTo(this: ChatThread, id: string, result: Record<string, unknown>, settled?: (outcome: AnswerOutcome) => void) {
     const request = this.liveRequests.get(id)
     this.liveRequests.delete(id)
-    if (this.context.link()?.respond?.(id, result)) return
+    if (this.context.link()?.respond?.(id, result, settled)) return
     request?.respond(result)
   }
 
@@ -64,13 +65,37 @@ export class ThreadPrompts {
     this.approvals = this.approvals.filter((item) => item.id !== approval.id)
     const command = shortCommand(approval)
     this.state.addAnswered({ command, choice, subject: approval.kind ?? 'command' })
-    if (choice === 'session' && !this.allowedInChat.includes(command)) {
+    const isNewHere = choice === 'session' && !this.allowedInChat.includes(command)
+    if (isNewHere) {
       this.allowedInChat = [...this.allowedInChat, command]
       this.hidesAllowedLine = false
     }
-    this.respondTo(approval.id, { choice })
+    const sessionId = this.sessionId
+    this.respondTo(approval.id, { choice }, (outcome) => {
+      if (this.sessionId !== sessionId) return
+      if (outcome === 'resolved') {
+        if (choice !== 'always') return
+        this.rulesSaved++
+      } else {
+        // The line above says it was allowed or denied, so say that this answer may not be why.
+        if (isNewHere) this.allowedInChat = this.allowedInChat.filter((item) => item !== command)
+        this.state.addNotice(
+          outcome === 'already_resolved'
+            ? `“${command}” was already answered or had expired, so your choice wasn’t used.`
+            : `Your answer about “${command}” may not have reached the gateway. If it’s still needed, you’ll be asked again.`
+        )
+      }
+      this.update()
+    })
     this.announceRequests()
     this.update()
+  }
+
+  /** Doesn't allow it, and stops the reply that asked. */
+  denyAndStop(this: ChatThread, approval: ApprovalPrompt) {
+    if (!this.approvals.some((item) => item.id === approval.id) || !this.answersGo) return
+    this.answerApproval(approval, 'deny')
+    this.stop()
   }
 
   /** Hides the “Allowed in this chat” line. What Hermes allowed stays allowed, and listed. */

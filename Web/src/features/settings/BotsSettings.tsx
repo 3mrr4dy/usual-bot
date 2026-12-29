@@ -3,12 +3,13 @@
  * their pages, about the same Bot) and the way to the pages of its profile. The lists are the profile's own (`profileFeatures`), so a change here
  * shows there at once.
  */
-import { Blocks, Brain, Cable, CalendarClock, FileText, Monitor, NotebookPen, Palette, SlidersHorizontal, Puzzle, Sparkles, type LucideIcon } from 'lucide-react'
+import { Blocks, Brain, Cable, CalendarClock, FileText, Monitor, NotebookPen, Palette, SlidersHorizontal, Puzzle, ShieldCheck, Sparkles, type LucideIcon } from 'lucide-react'
 import { useEffect } from 'react'
 import { useNavigate } from 'react-router'
 import { AppsPage } from '@/features/apps/AppsPage'
 import { activeAccounts } from '@/features/apps/ConnectorConnect'
 import { memoryValue } from '@/features/memory/MemoryPage'
+import { AllowedPage, approvalWords } from '@/features/profile/AllowedPage'
 import { profilePageExtensions } from '@/features/profile/extensions'
 import { ProfileButton, ProfileForm, ProfileSection } from '@/features/profile/ProfileParts'
 import { BotModelSettings } from '@/features/settings/BotModelSettings'
@@ -17,6 +18,7 @@ import { type BotSection, botsOf, useSettingsQuery } from '@/features/settings/b
 import { SettingsNote, SettingsSection } from '@/features/settings/parts'
 import { chatPath } from '@/features/shell/navigation'
 import { installedPlugins } from '@/model/apps/installedPlugins'
+import { profileApproval } from '@/model/chat/approvalModes'
 import { modelName } from '@/model/chat/modelName'
 import type { Contact } from '@/model/contact'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
@@ -27,7 +29,8 @@ import { useActiveGateway } from '@/model/react'
 const sections: Array<{ id: BotSection; title: string }> = [
   { id: 'overview', title: 'Overview' },
   { id: 'model', title: 'Model' },
-  { id: 'apps', title: 'Apps' }
+  { id: 'apps', title: 'Apps' },
+  { id: 'approvals', title: 'Approvals' }
 ]
 
 export function BotsSettings() {
@@ -73,6 +76,8 @@ function GatewayBots({ gateway }: { gateway: GatewayModel }) {
           <AppsPage list={features.apps(bot)} connectors={features.connectors(bot)} agentName={bot.name} online={online} initialApp={app} onAppClosed={() => app && change({ bot: bot.id, section: 'apps' })} />
         ) : section === 'model' ? (
           <BotModelSettings bot={features.botModel(bot)} agentName={bot.name} online={online} />
+        ) : section === 'approvals' ? (
+          <AllowedPage gateway={gateway} contact={bot} everyChat />
         ) : (
           <Overview gateway={gateway} bot={bot} online={online} />
         )}
@@ -98,10 +103,11 @@ function Overview({ gateway, bot, online }: { gateway: GatewayModel; bot: Contac
   const plugins = useModel(installedPlugins(gateway, bot))
   const memories = useModel(features.memories(bot))
   const model = useModel(features.botModel(bot))
+  const approval = useModel(profileApproval(gateway, bot))
   useEffect(() => {
     if (!online) return
-    for (const list of [apps, accounts, skills, plugins, memories, model]) void list.refresh()
-  }, [apps, accounts, skills, plugins, memories, model, online])
+    for (const list of [apps, accounts, skills, plugins, memories, model, approval]) void list.refresh()
+  }, [apps, accounts, skills, plugins, memories, model, approval, online])
   const connected = activeAccounts(accounts.connectors)
   const link = (page: string, title: string, icon: LucideIcon) => (
     <ProfileButton key={page} icon={icon} opens onClick={() => navigate(chatPath(gateway.id, bot.id, { profile: page }))}>
@@ -129,13 +135,16 @@ function Overview({ gateway, bot, online }: { gateway: GatewayModel; bot: Contac
         <ProfileButton icon={Puzzle} opens value={onOf(plugins.phase, plugins.items)} onClick={() => openPage('plugins', bot.id)}>
           Plugins
         </ProfileButton>
+        <ProfileButton icon={ShieldCheck} opens value={approvalWords(approval.value) ?? undefined} onClick={() => change({ bot: bot.id, section: 'approvals' })}>
+          Approvals
+        </ProfileButton>
       </ProfileSection>
       <ProfileSection title="On its profile" footer={`Each opens beside ${bot.name}’s chat.`}>
         {link('settings', 'This chat’s model and thinking', SlidersHorizontal)}
         {link('instructions', 'Instructions', FileText)}
         {link('routines', 'Routines', CalendarClock)}
         {profilePageExtensions()
-          .filter((page) => !page.hidden && page.id !== 'memory')
+          .filter((page) => !page.hidden && page.id !== 'memory' && page.id !== 'allowed')
           .map((page) => link(page.id, page.title, page.icon))}
         {link('machine', 'Machine', Monitor)}
         {link('edit', 'Edit Profile', Palette)}
