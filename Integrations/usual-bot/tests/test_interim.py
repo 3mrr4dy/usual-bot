@@ -29,7 +29,7 @@ class InterimTests(unittest.TestCase):
     def setUp(self):
         self.pushed: list[tuple[str, str]] = []
         for patcher in (
-            mock.patch.object(push, "_push_unless_hidden", lambda kind, title, text, chat, interim=False: self.pushed.append((text, interim))),
+            mock.patch.object(push, "_push_unless_hidden", lambda kind, title, text, chat, interim=False, session=None: self.pushed.append((text, interim))),
             mock.patch.object(push, "_profile", return_value="hermes"),
         ):
             patcher.start()

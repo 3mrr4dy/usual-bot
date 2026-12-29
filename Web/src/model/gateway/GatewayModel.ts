@@ -406,9 +406,9 @@ export class GatewayModel extends Observable {
     this.activity.send(this)
   }
 
-  /** @internal A chat or room alerted. */
+  /** @internal A chat, room or Session alerted. A hidden Bot's own chat stays quiet. */
   heard(alert: AgentAlert, id: string) {
-    const contact = this.contacts.find((item) => item.id === id)
+    const contact = this.sessionContacts.get(id) ?? this.contacts.find((item) => item.id === id)
     if (contact) this.events.emit('alert', { contact, alert })
   }
 

@@ -9,6 +9,7 @@
 import { useMemo, useSyncExternalStore } from 'react'
 import { type Location, type NavigateFunction, useLocation, useNavigate } from 'react-router'
 import {
+  activityPath,
   chatPath,
   contactPath,
   gatewayPath,
@@ -92,6 +93,9 @@ export interface ShellNavigation {
   /** Every Bot's routines and the Inbox, a page of its own. */
   openRoutines(): void
   closeRoutines(): void
+  /** Everything under way: running, waiting on you, failed and next. A page of its own. */
+  openActivity(): void
+  closeActivity(): void
   /** Takes the search hit (`?m=`) off the address once the chat scrolled to it. */
   clearMessageJump(): void
 }
@@ -159,6 +163,12 @@ export function useShellNavigation(): ShellNavigation {
       },
       closeRoutines: () => {
         if (route.kind === 'routines') leave(navigate, location, isPhone ? gatewayPath(route.gatewayId) : (lastChatPath(app) ?? gatewayPath(route.gatewayId)))
+      },
+      openActivity: () => {
+        if (activeId && route.kind !== 'activity') go(activityPath(activeId), false, { from: here(location) })
+      },
+      closeActivity: () => {
+        if (route.kind === 'activity') leave(navigate, location, isPhone ? gatewayPath(route.gatewayId) : (lastChatPath(app) ?? gatewayPath(route.gatewayId)))
       },
       clearMessageJump: () => {
         if (messageJump(location.search) !== null) navigate(location.pathname, { replace: true, state: location.state })

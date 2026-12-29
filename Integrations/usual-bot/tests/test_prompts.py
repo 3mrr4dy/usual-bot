@@ -49,6 +49,7 @@ class AsksTests(unittest.TestCase):
             mock.patch.object(push, "_push_unless_hidden", lambda *args, **kw: self.pushed.append((args, kw))),
             mock.patch.object(push, "_profile", return_value="hermes"),
             mock.patch.object(store, "is_app_chat", lambda session_id: session_id == "s"),
+            mock.patch.object(store, "is_session", return_value=False),
         ):
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -74,14 +75,14 @@ class AsksTests(unittest.TestCase):
         self.asks("approval", {"command": "ls"}, prompt_id="p7")
         args, kw = self.pushed[0]
         self.assertEqual(args[:2] + args[3:], ("needs_you", "{name} needs you", "hermes"))
-        self.assertEqual(kw, {"prompt": "p7", "ask": {"kind": "approval", "allows_once": True}})
+        self.assertEqual(kw, {"prompt": "p7", "ask": {"kind": "approval", "allows_once": True}, "session": None})
         self.assertEqual(prompts.settle("p7"), ("hermes", []))
 
     def test_another_apps_chat_offers_no_answers(self):
         self.pushed.clear()
         with _session(session_source="gui"):
             push.on_prompt(session_id="other", kind="approval", prompt_id="p8", params={"command": "ls"})
-        self.assertEqual(self.pushed[0][1], {"prompt": "p8", "ask": None})
+        self.assertEqual(self.pushed[0][1], {"prompt": "p8", "ask": None, "session": None})
 
     def test_an_unknown_kind_or_no_id_is_quiet(self):
         self.assertIsNone(self.asks("theme.apply", {}))
@@ -222,7 +223,7 @@ class InternalTurnTests(unittest.TestCase):
     def setUp(self):
         self.pushed = []
         for patcher in (
-            mock.patch.object(push, "_push_unless_hidden", lambda kind, title, text, chat, interim=False: self.pushed.append(text)),
+            mock.patch.object(push, "_push_unless_hidden", lambda kind, title, text, chat, interim=False, session=None: self.pushed.append(text)),
             mock.patch.object(push, "_profile", return_value="hermes"),
         ):
             patcher.start()

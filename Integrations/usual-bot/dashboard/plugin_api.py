@@ -138,6 +138,8 @@ class Device(BaseModel):
     # A browser's: it hears even while a Mac or iPhone is signed up. Off, it hears only while it's
     # in use or when none is.
     always: bool | None = None
+    # A page that can open a Session from a push (`session:<id>`). Off, one comes as its Bot's chat.
+    sessions: bool | None = None
     # Whether this device answers phone tools for the Bot (profile) this request is for. App 0.20.0+.
     phone: bool | None = None
 
@@ -281,6 +283,16 @@ def put_chat(session_id: str) -> dict:
     if not _SESSION.match(session_id):
         raise HTTPException(status_code=400, detail="That isn't a chat's session ID.")
     store.note_chat(session_id)
+    return {"ok": True}
+
+
+@router.put("/sessions/{session_id}")
+@_whole
+def put_session(session_id: str) -> dict:
+    """A page opened this as a Session of its own, so a push about it can open it."""
+    if not _SESSION.match(session_id):
+        raise HTTPException(status_code=400, detail="That isn't a chat's session ID.")
+    store.note_session(session_id)
     return {"ok": True}
 
 

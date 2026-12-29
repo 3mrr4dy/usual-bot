@@ -1,7 +1,7 @@
 /** The shell's addresses (src/features/shell/routes.ts) and the address ↔ model rules (routeSync.ts). */
 import { describe, expect, it } from 'vitest'
 import { routeFix, visibleContactOf } from '@/features/shell/routeSync'
-import { chatPath, contactPath, gatewayPath, messageJump, parseRoute, roomPath, routeContactId, routeGatewayId, routeHasPanel, routinesPath, settingsPath } from '@/features/shell/routes'
+import { activityPath, chatPath, contactPath, gatewayPath, messageJump, parseRoute, roomPath, routeContactId, routeGatewayId, routeHasPanel, routinesPath, settingsPath } from '@/features/shell/routes'
 
 describe('parseRoute', () => {
   it('reads every kind of address', () => {
@@ -16,11 +16,13 @@ describe('parseRoute', () => {
     expect(parseRoute('/g/work/r/launch/info')).toMatchObject({ kind: 'room', info: true })
     expect(parseRoute('/settings')).toEqual({ kind: 'settings', tab: null })
     expect(parseRoute(routinesPath('work'))).toEqual({ kind: 'routines', gatewayId: 'work' })
+    expect(parseRoute(activityPath('work'))).toEqual({ kind: 'activity', gatewayId: 'work', view: 'now' })
+    expect(parseRoute(activityPath('work', 'history'))).toEqual({ kind: 'activity', gatewayId: 'work', view: 'history' })
     expect(parseRoute('/settings/plugins')).toEqual({ kind: 'settings', tab: 'plugins' })
   })
 
   it('calls anything else unknown', () => {
-    for (const path of ['/x', '/g', '/g/work/c', '/g/work/x/ops', '/g/work/c/ops/computer/1', '/g/work/r/launch/members', '/settings/a/b', '/g/work/routines/x']) {
+    for (const path of ['/x', '/g', '/g/work/c', '/g/work/x/ops', '/g/work/c/ops/computer/1', '/g/work/r/launch/members', '/settings/a/b', '/g/work/routines/x', '/g/work/activity/x']) {
       expect(parseRoute(path)).toEqual({ kind: 'unknown' })
     }
   })

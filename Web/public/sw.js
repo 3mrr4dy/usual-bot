@@ -35,12 +35,13 @@ function scopeParts(scope) {
   return match ? { gateway: decodeURIComponent(match[1]), device: decodeURIComponent(match[2]) } : {}
 }
 
-/** The page's address for a chat (src/features/shell/routes.ts): a room is `room:<id>`. */
+/** The page's address for a chat (src/features/shell/routes.ts): a room is `room:<id>`, a session `session:<id>`. */
 function chatPath(gateway, chat) {
   if (!gateway) return '/'
   const base = '/g/' + encodeURIComponent(gateway)
   if (!chat) return base
   if (chat.startsWith('room:')) return base + '/r/' + encodeURIComponent(chat.slice(5))
+  if (chat.startsWith('session:')) return base + '/sessions/' + encodeURIComponent(chat.slice(8))
   return base + '/c/' + encodeURIComponent(chat)
 }
 
@@ -50,6 +51,7 @@ function chatOf(url) {
   if (parts[0] !== 'g' || !parts[1] || !parts[3]) return null
   if (parts[2] === 'c') return { gateway: parts[1], chat: parts[3] }
   if (parts[2] === 'r') return { gateway: parts[1], chat: 'room:' + parts[3] }
+  if (parts[2] === 'sessions') return { gateway: parts[1], chat: 'session:' + parts[3] }
   return null
 }
 
@@ -172,8 +174,8 @@ async function onPush(event) {
   }
   await self.registration.showNotification(title, options)
   if (payload.kind === 'message' && !payload.interim && !windows.some((client) => client.visibilityState === 'visible')) await bumpBadge(state)
-  // Open pages look again at which gateways have news (the switcher's dot).
-  for (const client of windows) client.postMessage({ type: 'usualbot:pushed', gateway })
+  // Open pages look again at which gateways have news (the switcher's dot), and Settings hears its test arrived.
+  for (const client of windows) client.postMessage({ type: 'usualbot:pushed', gateway, kind: payload.kind || null })
 }
 
 /** Opens the chat a notification is about: in a tab already open (the page navigates), or a new one. */

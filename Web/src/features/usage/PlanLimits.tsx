@@ -43,7 +43,7 @@ export function PlanLimitSections({ limits: shared }: { limits: PlanLimitOvervie
   )
 }
 
-function PlanLimitRow({ limit, now = Date.now() }: { limit: PlanLimit; now?: number }) {
+export function PlanLimitRow({ limit, now = Date.now() }: { limit: PlanLimit; now?: number }) {
   const used = `${Math.round(limit.usedPercent)}% used`
   const reset =
     limit.resetsAt !== undefined && limit.resetsAt > now ? ` · resets ${new Intl.RelativeTimeFormat(undefined, { numeric: 'auto', style: 'short' }).format(...resetIn(limit.resetsAt - now))}` : ''

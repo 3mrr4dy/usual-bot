@@ -162,6 +162,7 @@ export class GatewaySession {
       delete gateway.tokens
       delete gateway.sessionIndex
       delete gateway.sessionLabels
+      delete gateway.sessionDrafts
     })
   }
 

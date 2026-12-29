@@ -120,7 +120,7 @@ export class ThreadSending {
     if (this.state.isRunning) return this.steer(text, sessionId, link)
     this.state.sendLocally(text)
     this.update()
-    void this.submit(text, sessionId, link)
+    void this.submit(text, sessionId, link, {}, { text, hasFiles: false })
   }
 
   /**
@@ -188,7 +188,7 @@ export class ThreadSending {
       }
       this.state.sendLocally(shownWithFiles(text, sent))
       this.update()
-      await this.submit(messageWithFiles(text, sent), sessionId, link)
+      await this.submit(messageWithFiles(text, sent), sessionId, link, {}, { text, hasFiles: sent.length > 0 })
       return true
     } finally {
       this.isUploading = false
@@ -197,15 +197,20 @@ export class ThreadSending {
     }
   }
 
-  /** Starts a turn. The gateway lists every message as queued for a moment before it starts, so a message sent as a turn is noted (`sentDirectly`). */
-  async submit(this: ChatThread, text: string, sessionId: string, link: Link, extra: Record<string, unknown> = {}) {
+  /** Starts a turn. The gateway lists every message as queued for a moment before it starts, so a message sent as a turn is noted (`sentDirectly`). `typed` is what you wrote yourself, kept until the gateway answers for it (`threadRecovery.ts`). */
+  async submit(this: ChatThread, text: string, sessionId: string, link: Link, extra: Record<string, unknown> = {}, typed?: { text: string; hasFiles: boolean }) {
+    const id = str(extra.submission_id) ?? uuid()
     try {
       const params: Record<string, unknown> = { session_id: sessionId, text, ...extra }
-      const id = str(params.submission_id) ?? uuid()
       this.sentDirectly.add(id)
       params.submission_id = id
+      if (typed) this.trackDelivery(id, typed.text, typed.hasFiles)
       await link.request('prompt.submit', params)
+      this.settleDelivery(id)
     } catch (error) {
+      // Found by a load meanwhile: the gateway has it, and what shows now is its own copy.
+      if (typed && !this.deliveries.some((item) => item.id === id)) return
+      if (typed) this.deliveryFailed(id, error)
       this.state.addNotice(describeError(error))
       this.state.endTurnLocally()
       this.update()
@@ -215,20 +220,25 @@ export class ThreadSending {
   steer(this: ChatThread, text: string, sessionId: string, link: Link) {
     this.state.steerLocally(text)
     this.update()
+    const id = uuid()
+    this.trackDelivery(id, text, false)
     void (async () => {
       try {
         const result = await link.request('session.steer', { session_id: sessionId, text })
         const status = str(field(result, 'status'))
+        this.settleDelivery(id)
         if (status === 'rejected') {
           // The turn ended before the message arrived: send it as the next turn.
           this.state.beginTurn()
           this.update()
-          await this.submit(text, sessionId, link)
+          await this.submit(text, sessionId, link, {}, { text, hasFiles: false })
         } else if (status === 'unconfirmed') {
           // Sending it again could ask the Bot twice.
           this.notice('Hermes couldn’t confirm the Bot took in your message. If the reply misses it, send it again.')
         }
       } catch (error) {
+        if (!this.deliveries.some((item) => item.id === id)) return
+        this.deliveryFailed(id, error)
         this.notice(describeError(error))
       }
     })()

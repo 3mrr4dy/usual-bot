@@ -12,6 +12,7 @@ import { SkillList } from '@/model/skills/SkillList'
 import { PlanLimitOverview } from '@/model/usage/PlanLimitOverview'
 import { UsageOverview } from '@/model/usage/UsageOverview'
 import { demoAppList, demoConnectors } from '@/demo/profileApps'
+import { demoBotModel, demoMemoryList } from '@/demo/profileMemory'
 import { demoRoutineList } from '@/demo/profileRoutines'
 import { demoProviders, demoUsageReport } from '@/demo/profileUsage'
 import { registerDemo } from '@/demo/registry'
@@ -36,6 +37,8 @@ registerDemo((model, { scene, now }) => {
       return list
     },
     apps: (profile) => demoAppList(profile),
+    memories: (profile) => demoMemoryList(profile, scene === 'work'),
+    botModel: (profile) => demoBotModel(profile, now),
     connectors: (profile) => {
       const list = new ConnectorList(profile, () => null)
       list.showDemo(demoConnectors.map((connector) => {

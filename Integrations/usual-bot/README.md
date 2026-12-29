@@ -154,7 +154,7 @@ Under `/api/plugins/usual-bot`, behind the gateway's sign-in, like the app's:
     "name": "Firefox on Linux",
     "subscription": {"endpoint": "https://…", "keys": {"p256dh": "…", "auth": "…"}},
     "gateway": "<the page's own ID for this gateway>",
-    "always": false,
+    "always": false, "sessions": true,
     "message": true, "needs_you": true, "previews": true, "sound": true,
     "muted": ["forge", "room:abc"]
   }
@@ -166,6 +166,10 @@ Under `/api/plugins/usual-bot`, behind the gateway's sign-in, like the app's:
   load: browsers renew it, and the plugin forgets a browser whose subscription ended. Answers `200`
   with the device as `/settings` lists it, or `400 {"detail": "…"}` for an endpoint that isn't
   `https://`, keys that aren't a P-256 point and a 16-byte secret, or relay keys in the same body.
+- `sessions` says the page can open a Session from a push. A plugin that knows it lists it back, and
+  `PUT /sessions/<session ID>`, which the page sends as it opens one, then makes pushes about that
+  Session carry `chat: "session:<id>"` (`session:@<profile>:<id>` for a Bot other than the main one).
+  Without either, a Session's push is its Bot's chat's, as it always is on a Mac or iPhone.
 - `GET /settings` answers `{"version": "0.23.0", "devices": [...], "restart_owed": false, "process":
   "…"}`; find yours by `id`. `restart_owed` is true after the plugin's code changed under the running
   Hermes, until it restarts; `process` changes with each restart (0.22.0 and later). Any route can

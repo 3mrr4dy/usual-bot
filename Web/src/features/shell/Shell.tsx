@@ -33,6 +33,7 @@ import { PushToTalkHost } from '@/features/voice/PushToTalkPill'
 import { NewRoomDialog } from '@/features/rooms/NewRoomDialog'
 import { RoomEditorHost } from '@/features/rooms/RoomEditing'
 import { ShellStartHosts } from '@/features/connect/StartHosts'
+import { ActivityPage } from '@/features/routines/ActivityPage'
 import { AllRoutinesPage } from '@/features/routines/AllRoutinesPage'
 // The Bot profile's Vault page registers itself when this loads.
 import '@/features/vault/VaultPage'
@@ -84,6 +85,7 @@ function ShellFor({ app, gateway }: { app: AppModel; gateway: GatewayModel }) {
   const onGateway = routeGatewayId(base) === gateway.id
   const workspace = onGateway && base.kind === 'workspace'
   const routines = onGateway && base.kind === 'routines'
+  const activity = onGateway && base.kind === 'activity' ? base.view : null
   const contactId = onGateway ? routeContactId(base) : route.kind === 'settings' && !isPhone ? gateway.lastChat : null
   const spec = !isPhone && routeHasPanel(base) && contactId ? panelSpecOf(contactId) : null
   const panelWidth = spec ? panels.widthOf(spec) : 0
@@ -156,9 +158,11 @@ function ShellFor({ app, gateway }: { app: AppModel; gateway: GatewayModel }) {
   // The open page, by gateway: on a phone, one from another gateway has nothing to slide away.
   const chatPrefix = `chat ${gateway.id} `
   const routinesKey = `routines ${gateway.id}`
-  const pushed = (onGateway || !isPhone) && contactId ? chatPrefix + contactId : routines ? routinesKey : null
+  const activityKey = `activity ${gateway.id}`
+  const pushed = (onGateway || !isPhone) && contactId ? chatPrefix + contactId : routines ? routinesKey : activity ? activityKey : null
   const pushedPage = (key: string) => {
     if (key === routinesKey) return <AllRoutinesPage gateway={gateway} isPhone={isPhone} />
+    if (key === activityKey) return <ActivityPage gateway={gateway} isPhone={isPhone} view={activity} />
     if (!key.startsWith(chatPrefix)) return null
     const id = key.slice(chatPrefix.length)
     // A Bot just deleted goes at once, not as a page that says it's gone.
@@ -175,7 +179,7 @@ function ShellFor({ app, gateway }: { app: AppModel; gateway: GatewayModel }) {
         sidebarWidth={size.width}
         render={pushedPage}
         empty={<NoChat gateway={gateway} />}
-        onBack={() => (pushed === routinesKey ? navigation.closeRoutines() : navigation.closeChat())}
+        onBack={() => (pushed === routinesKey ? navigation.closeRoutines() : pushed === activityKey ? navigation.closeActivity() : navigation.closeChat())}
       />}
       <ShellOverlays route={route} gatewayId={gateway.id} />
       {/* The Go menu's numbers: the palette always shows which ⌥ number opens a chat. */}

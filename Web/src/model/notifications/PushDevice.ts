@@ -22,6 +22,15 @@ export const webPushSince = '0.21.0'
 /** How long a sign-up stands before another read of the plugin sends it again. */
 const signUpAgainAfterMs = 60_000
 
+/** How long a test may take from the gateway to this browser before Settings says it hasn't come. */
+const testLateMs = 20_000
+
+/**
+ * How far a test push got. `arrived` is the service worker's own word that it showed it; whether you
+ * saw it is up to the system, which doesn't say.
+ */
+export type TestProgress = 'sending' | 'sent' | 'arrived' | 'late'
+
 export type DeviceStatus =
   /** Reading the plugin, or adding this browser to it. */
   | 'checking'
@@ -64,6 +73,8 @@ export interface SavedDevice {
   gateway?: string
   always?: boolean
   muted?: string[]
+  /** The plugin can say which Session a push is about, and does for this browser. */
+  sessions?: boolean
 }
 
 export class PushDevice extends Observable {
@@ -76,6 +87,8 @@ export class PushDevice extends Observable {
   saved: SavedDevice | null = null
   /** Changes stay here, as if the gateway took them. */
   isDemo = false
+  /** The last test sent from this page; `null` before one, and after one the gateway couldn't send. */
+  test: TestProgress | null = null
 
   private readonly plugin: PluginStatus
   private readonly http: () => GatewayHTTP | null
@@ -93,6 +106,7 @@ export class PushDevice extends Observable {
   private addedId: string | null = null
   /** The choices last sent, so a change to another gateway's mutes doesn't send these again. */
   private sentChoices: string | null = null
+  private testTimer: ReturnType<typeof setTimeout> | null = null
 
   constructor(options: PushDeviceOptions) {
     super()
@@ -125,6 +139,16 @@ export class PushDevice extends Observable {
     if (!this.isActive) return false
     if (inUse || this.choices.get('always')) return true
     return !(this.plugin.settings?.devices ?? []).some((device) => device.platform !== 'web')
+  }
+
+  /** The gateway still goes by older choices, so it may show a preview or a chat you've since turned off. */
+  get choicesWait(): boolean {
+    return this.isActive && !this.isDemo && this.saving === null && JSON.stringify(this.choices.device(this.silenced())) !== this.sentChoices
+  }
+
+  /** A push about a Session opens that Session; from an older plugin it opens the Bot's chat. */
+  get routesSessions(): boolean {
+    return this.isActive && this.saved?.sessions === true
   }
 
   /** Where the plugin answers: `usual-bot`'s routes (an old `usual-push` has no Web Push). */
@@ -168,17 +192,21 @@ export class PushDevice extends Observable {
       if (listed) await this.remove()
       return this.set('off')
     }
+    // First, as no plugin helps a browser that can't be reached.
+    if (this.support !== 'ready') return this.set('unavailable')
     if (plugin.phase === 'loading') return this.set('checking')
     if (plugin.phase === 'notInstalled') return this.set('noPlugin')
     if (plugin.phase === 'failed') return this.set('failed', plugin.failure)
     if (isOlderPlugin(plugin.pluginVersion, webPushSince)) return this.set('oldPlugin')
-    if (this.support !== 'ready') return this.set('unavailable')
     if (this.permission === 'denied') return this.set('blocked')
     if (this.permission !== 'granted') return this.set('askPermission')
     // Signed up a moment ago, and the plugin, read again since, still lists this browser: once a
     // load is enough to keep the subscription fresh (Settings › Plugins reads the plugin again).
     const listed = plugin.settings?.devices.some((device) => device.id === this.deviceId) === true
-    if (this.status === 'connected' && listed && Date.now() - this.signedUpAt < signUpAgainAfterMs) return
+    if (this.status === 'connected' && listed && Date.now() - this.signedUpAt < signUpAgainAfterMs) {
+      // A choice made while the gateway was away still has to reach it.
+      return this.saveChoices().catch(() => undefined)
+    }
     await this.connect()
   }
 
@@ -219,7 +247,7 @@ export class PushDevice extends Observable {
     try {
       const saved = await http<SavedDevice>(`${this.path}/devices/${encodeURIComponent(this.deviceId)}`, {
         method: 'PUT',
-        body: { platform: 'web', name: this.platform.deviceName(), gateway: this.gatewayId, subscription: { endpoint: subscription.endpoint, keys: subscription.keys }, ...choices }
+        body: { platform: 'web', name: this.platform.deviceName(), gateway: this.gatewayId, subscription: { endpoint: subscription.endpoint, keys: subscription.keys }, sessions: true, ...choices }
       })
       this.saved = saved ?? null
       this.sentChoices = JSON.stringify(choices)
@@ -247,9 +275,9 @@ export class PushDevice extends Observable {
       const saved = await http<SavedDevice>(`${this.path}/devices/${encodeURIComponent(this.deviceId)}`, { method: 'PUT', body: choices })
       this.saved = saved ?? this.saved
       this.sentChoices = json
-      this.changed()
     })().finally(() => {
       if (this.saving?.promise === promise) this.saving = null
+      this.changed()
     })
     this.saving = { json, promise }
     return promise
@@ -260,13 +288,32 @@ export class PushDevice extends Observable {
     if (this.isDemo) return
     const http = this.http()
     if (!http) throw new Error('Not connected to the gateway. Try again once it’s back.')
+    // Before asking: the push can get here ahead of the gateway's answer.
+    this.setTest('sending')
     try {
       await http(`${this.path}/test`, { method: 'POST', body: { device: this.deviceId } })
+      if (this.test === 'sending') {
+        this.setTest('sent')
+        this.testTimer = setTimeout(() => this.setTest('late'), testLateMs)
+      }
     } catch (error) {
+      this.setTest(null)
       // The gateway forgot this browser (its push service said the subscription ended): sign up again.
       if (error instanceof GatewayHTTPFailure && error.status === 404) void this.refresh()
       throw error
     }
+  }
+
+  /** The service worker showed a test from this gateway, in time or late. One sent from another tab is that tab's to tell. */
+  testArrived() {
+    if (this.test !== null) this.setTest('arrived')
+  }
+
+  private setTest(progress: TestProgress | null) {
+    if (this.testTimer !== null) clearTimeout(this.testTimer)
+    this.testTimer = null
+    this.test = progress
+    this.changed()
   }
 
   /** Turned off here (Settings › Connection): the gateway stops pushing to this browser. */

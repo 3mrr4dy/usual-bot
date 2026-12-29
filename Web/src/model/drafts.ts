@@ -72,7 +72,7 @@ interface Stored {
 function keptMessage(value: unknown): value is QueuedMessage {
   if (typeof value !== 'object' || value === null) return false
   const item = value as Partial<QueuedMessage>
-  return typeof item.id === 'string' && typeof item.text === 'string' && (item.outbox === 'waiting' || item.outbox === 'sending' || item.outbox === 'failed')
+  return typeof item.id === 'string' && typeof item.text === 'string' && (item.outbox === 'waiting' || item.outbox === 'sending' || item.outbox === 'failed' || item.outbox === 'confirming' || item.outbox === 'unconfirmed')
 }
 
 /** Typing writes at most twice a second, so a tab closed mid-word loses half a second at most. */

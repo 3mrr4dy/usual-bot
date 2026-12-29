@@ -357,9 +357,13 @@ def _drop_cleared(device_ids: list[str], chats: list[str]) -> None:
 
 
 def _fresh_chats(now: float) -> dict[str, float]:
+    return _fresh("chats.json", now)
+
+
+def _fresh(name: str, now: float) -> dict[str, float]:
     return {
         key: used
-        for key, used in _read("chats.json").items()
+        for key, used in _read(name).items()
         if isinstance(used, (int, float)) and now - used < CHAT_LIFETIME
     }
 
@@ -369,6 +373,20 @@ def note_chat(session_id: str) -> None:
     now = time.time()
     with _shared("chats"):
         _write("chats.json", _fresh_chats(now) | {session_id: now})
+
+
+def note_session(session_id: str) -> None:
+    """A page opened this as a Session of its own, not a Bot's chat: pushes about it can say so. Kept
+    apart from `chats.json`, as a Session's turns don't get the chat context."""
+    now = time.time()
+    with _shared("sessions"):
+        _write("sessions.json", _fresh("sessions.json", now) | {session_id: now})
+
+
+def is_session(session_id: str) -> bool:
+    """Whether a page opened this as a Session. One that compression moved to a new ID isn't known
+    until it's opened again, and until then pushes as its Bot's chat."""
+    return bool(session_id) and session_id in _fresh("sessions.json", time.time())
 
 
 def is_app_chat(session_id: str, parent_session_id: str = "") -> bool:

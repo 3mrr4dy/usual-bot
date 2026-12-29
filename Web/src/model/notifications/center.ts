@@ -15,7 +15,7 @@ import { gatewayHTTP, type GatewayHTTP } from '@/gateway/http'
 import { idleSeconds } from '@/lib/idle'
 import type { AppModel } from '@/model/AppModel'
 import type { AgentAlert } from '@/model/chat/cachedThread'
-import type { Contact } from '@/model/contact'
+import { type Contact, profileOf } from '@/model/contact'
 import { Emitter } from '@/model/emitter'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
 import { GatewayStore } from '@/model/gateway/store'
@@ -25,6 +25,7 @@ import { setTitleBadge } from '@/model/notifications/pageTitle'
 import { type PresenceInputs, type PresenceSender, PresenceReporter, presenceOf } from '@/model/notifications/presence'
 import { browserPush, type PushPlatform } from '@/model/notifications/platform'
 import { forgetBrowser, PushDevice } from '@/model/notifications/PushDevice'
+import { workspaceOf } from '@/model/chat/workspace'
 import { aboutChat, browserShelf, gatewaysShown, type NotificationShelf } from '@/model/notifications/shelf'
 import { alertsOf } from '@/model/notifications/alertRules'
 import { actionsFor, answerWhenLoaded, askFor, maxActions, notAnswerable, type NotificationOutcome, outcomeWords, parsePendingAnswer, parseResponse } from '@/model/notifications/answers'
@@ -55,6 +56,8 @@ export interface WorkerMessage {
   type: 'usualbot:open' | 'usualbot:pushed' | 'usualbot:push' | 'usualbot:answer'
   gateway?: string | null
   chat?: string | null
+  /** What a push was, for `usualbot:pushed`: `message`, `needs_you` or `test`. */
+  kind?: string | null
   /** What was picked on a notification, for `usualbot:answer` (answers.ts `NotificationResponse`). */
   response?: unknown
 }
@@ -226,20 +229,29 @@ export class NotificationCenter extends Observable {
   // MARK: - Alerts (`heard`, `clear`)
 
   private async heard(gatewayId: string, contact: Contact, alert: AgentAlert) {
+    const model = this.model?.id === gatewayId ? this.model : null
+    const session = contact.id.startsWith('session:')
+    const pageVisible = typeof document === 'undefined' || document.visibilityState === 'visible'
+    const allowed = (id: string) => !model || alertsOf(model).allows(id, alert.kind === 'needsYou')
     const way = alertWay({
       kind: alert.kind,
       wanted: this.choices.isWanted(alert.kind),
       notifies: this.choices.notifies(gatewayId),
-      muted: this.model?.id === gatewayId && !alertsOf(this.model).allows(contact.id, alert.kind === 'needsYou'),
+      // A muted Bot is quiet in its Sessions too, as its pushes are.
+      muted: !allowed(contact.id) || (session && !allowed(profileOf(contact))),
       pushActive:
         this.device?.gatewayId === gatewayId &&
         !this.device.isDemo &&
+        // An older plugin's push opens the Bot's chat: the page in front still says which Session.
+        !(session && pageVisible && !this.device.routesSessions) &&
         this.device.pushesNow(presenceOf({ visible: null, focused: this.model?.isFocused ?? false, idleSeconds: idleSeconds() }).active),
-      pageVisible: typeof document === 'undefined' || document.visibilityState === 'visible',
+      pageVisible,
       canNotify: this.platform.permission() === 'granted'
     })
     if (way === 'none') return
-    const words = alertWords(alert, contact, this.choices.get('previews'))
+    // A Session's title can be its first message, so it counts as a preview.
+    const title = session && model && this.choices.get('previews') ? workspaceOf(model).rows.find((row) => `session:${row.id}` === contact.id)?.title : undefined
+    const words = alertWords(alert, title ? { name: title } : contact, this.choices.get('previews'))
     if (way === 'inTab') return this.events.emit('inTab', { gatewayId, contact, alert, words })
     // With two gateways, the notification says which one, as the Mac's subtitle does.
     const gateway = this.app.gateways.length > 1 ? this.app.gateways.find((item) => item.id === gatewayId) : undefined
@@ -320,8 +332,10 @@ export class NotificationCenter extends Observable {
   private workerSaid(message: WorkerMessage | null) {
     if (!message || typeof message !== 'object') return
     if (message.type === 'usualbot:open') this.events.emit('open', { gatewayId: message.gateway ?? null, chat: message.chat ?? null })
-    else if (message.type === 'usualbot:pushed') void this.lookForNews()
-    else if (message.type === 'usualbot:answer') void this.answer(message.gateway ?? null, message.chat ?? null, message.response)
+    else if (message.type === 'usualbot:pushed') {
+      if (message.kind === 'test' && this.device && message.gateway === this.device.gatewayId) this.device.testArrived()
+      void this.lookForNews()
+    } else if (message.type === 'usualbot:answer') void this.answer(message.gateway ?? null, message.chat ?? null, message.response)
   }
 
   /** A choice changed: the gateway hears it. Turning a gateway's notifications on or off goes through `PushDevice`, which signs up or leaves. */

@@ -8,6 +8,7 @@
  */
 import { Command as CommandPrimitive } from 'cmdk'
 import {
+  Activity as ActivityIcon,
   AudioLines,
   Cable,
   Clock,
@@ -150,6 +151,14 @@ function PaletteBody({ app, gateway, numbers, close }: { app: AppModel; gateway:
       keywords: 'mcp connectors servers integrations apps accounts oauth tools موصلات تطبيقات ربط',
       icon: Cable,
       run: () => navigation.openSettings('connections')
+    },
+    {
+      id: 'activity',
+      title: 'Activity',
+      detail: 'Running, failed and upcoming work',
+      keywords: 'work tasks jobs approvals failed running history scheduled نشاط مهام موافقات سجل',
+      icon: ActivityIcon,
+      run: () => navigation.openActivity()
     },
     { id: 'routines', title: 'Routines', icon: Clock, run: () => navigation.openRoutines() },
     { id: 'shortcuts', title: 'Keyboard Shortcuts', icon: Keyboard, keys: keys('keyboardShortcuts'), run: () => shell.setShortcutsSheet(true) },

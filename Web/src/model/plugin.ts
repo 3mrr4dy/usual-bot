@@ -16,7 +16,7 @@ import { Observable } from '@/model/observable'
 export const UsualPlugin = {
   name: 'usual-bot',
   /** The version this build was made with (the Apple apps' `UsualPlugin.version`). An older one is offered as an update. */
-  version: '0.23.0',
+  version: '0.23.1',
   path: '/api/plugins/usual-bot',
   oldPushPath: '/api/plugins/usual-push',
   oldBrowserPath: '/api/plugins/usual-browser',
@@ -78,6 +78,11 @@ export async function installPlugin(rpc: RPC, profiles: string[], onProfile?: (r
 /** Tells the plugin the app opened this chat, so its Bot hears it's talking through Usual Bot. An older plugin has no such route. */
 export async function noteChat(http: GatewayHTTP, sessionId: string): Promise<void> {
   await http(`${UsualPlugin.path}/chats/${encodeURIComponent(sessionId)}`, { method: 'PUT' }).catch(() => undefined)
+}
+
+/** Tells the plugin this is a Session, so its pushes name and open it rather than its Bot's chat. A plugin without the route pushes as before. */
+export async function noteSession(http: GatewayHTTP, sessionId: string): Promise<void> {
+  await http(`${UsualPlugin.path}/sessions/${encodeURIComponent(sessionId)}`, { method: 'PUT' }).catch(() => undefined)
 }
 
 export type PluginPhase = 'loading' | 'ready' | 'notInstalled' | 'failed'

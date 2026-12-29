@@ -123,6 +123,9 @@ describe('addresses', () => {
     const { api } = worker()
     expect(api.chatPath('gw', 'forge')).toBe('/g/gw/c/forge')
     expect(api.chatPath('gw', 'room:abc')).toBe('/g/gw/r/abc')
+    expect(api.chatPath('gw', 'session:s/1')).toBe('/g/gw/sessions/s%2F1')
+    expect(api.chatOf('https://bot.example.com/g/gw/sessions/s%2F1')).toEqual({ gateway: 'gw', chat: 'session:s/1' })
+    expect(api.chatOf('https://bot.example.com/g/gw/sessions')).toBeNull()
     expect(api.chatPath('gw', null)).toBe('/g/gw')
     expect(api.chatPath(null, 'forge')).toBe('/')
     expect(api.chatOf('https://bot.example.com/g/gw/r/abc?m=4')).toEqual({ gateway: 'gw', chat: 'room:abc' })
@@ -155,7 +158,7 @@ describe('onPush', () => {
     expect(shown.map((item) => item.title)).toEqual(['Forge'])
     expect(badges).toEqual([1])
     expect(await badge()).toBe(1)
-    expect(hidden.messages).toEqual([{ type: 'usualbot:pushed', gateway: 'gw' }])
+    expect(hidden.messages).toEqual([{ type: 'usualbot:pushed', gateway: 'gw', kind: 'message' }])
   })
 
   it('stays quiet about the chat you’re reading in a tab in front', async () => {

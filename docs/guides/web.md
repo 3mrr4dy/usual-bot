@@ -55,6 +55,16 @@ sidebar or search the command palette for MCP.
   that you review before sending to the main Bot.
 - **Plugins** shows the installed Hermes plugins for the chosen Bot. A change
   needs confirmation. If the gateway asks for a restart, save your work first.
+- **Memory** searches notes and profile information for the selected Bot. Review
+  a note before editing or deleting it. Pending changes appear when the gateway
+  exposes them. On older gateways use `/memory pending` in the Bot's own chat.
+- **Bots → Model** shows the model for new chats and limits reported by its
+  provider. Choose a model or configure a backup for that Bot. A backup can
+  receive conversation data automatically, so check the provider before adding it.
+
+Open **Apps → Activity** from either sidebar to see work in progress, decisions
+waiting for you, and upcoming routines. **History** shows earlier runs. A failed
+routine might have finished some steps. Check the transcript before running it again.
 
 Right-click a Bot or touch and hold it for the shorter menu. **Share** groups
 link and window actions. **Manage Bot** includes renaming, changing the picture,
@@ -112,6 +122,17 @@ IDs, edited names, pins and archive marks. It never syncs messages, previews,
 drafts or generated branch names. The first import fills missing fields. Later
 edits update only the fields you changed. Switching it off stops syncing here.
 Signing out deletes the shared session labels for this gateway.
+**Sync unsent session drafts** is a separate opt-in on each browser. The
+private server stores the draft text for up to 30 days after an edit. Attachments,
+quotes, Bot chats and messages waiting to send stay local. If another browser
+edited the same draft, compare the copies before choosing one or keeping both.
+**Delete Synced Drafts** removes the server copies.
+
+If the connection drops during a send, check the unconfirmed message before
+trying again. **Check Again** looks for the gateway's copy. **Put in Message Box**
+restores the text for review without sending. Attach files again if necessary.
+When an answer is missing, **Ask to Continue** sends a follow-up only on request.
+Check what a tool already did before repeating a request.
 Switch back to Bots to return to your chat. Find pending approvals in
 **Apps → Waiting on you** or in the chat. In the narrow rail, open Apps from the
 account menu at the bottom.
@@ -263,7 +284,8 @@ You can add a second gateway in Settings, as on the Mac.
 1. Install the Usual Bot plugin on your gateway: notifications need version 0.21.0 or later.
    Settings › Plugins installs or updates it in every Bot.
 2. In each browser you want them in, open Settings › Notifications, click **Turn On
-   Notifications** and allow them. **Send Test** checks the whole way. On an iPhone or iPad, first
+   Notifications** and allow them. **Send Test** checks receipt by this browser.
+   Operating system settings control whether you see it. On an iPhone or iPad, first
    add the page to your Home Screen (Share › Add to Home Screen) and open it from there: Safari only
    sends notifications to Home Screen apps.
 

@@ -61,7 +61,8 @@ it('only resumes listed sessions and cannot fall back to the Bot Chat after a di
     Array(2).fill({ session_id: 'alpha', profile: 'default' })
   )
   expect(model.contacts).toHaveLength(0)
-  expect(http.calls).toHaveLength(0)
+  // Never `/chats/`: that would give the Session a Bot Chat's context.
+  expect(new Set(http.calls)).toEqual(new Set(['PUT /api/plugins/usual-bot/sessions/alpha']))
   link.answers['session.list'] = () => ({ sessions: [] })
   await space.refresh()
   expect(space.rows).toHaveLength(0)
@@ -268,4 +269,17 @@ it('starts a session on a named profile without changing the one picked, and ref
   expect(await space.create('work')).toBe('@work:branch')
   expect(link.sent.find((call) => call.method === 'session.create')?.params).toMatchObject({ profile: 'work' })
   expect(space.newProfile).toBe('default')
+})
+
+it('keeps sessions when a whole list comes back empty once, and lets them go when it does twice', async () => {
+  const { link, space } = setup()
+  link.answers['session.list'] = () => ({ sessions: [{ source: 'tui', id: 'a' }, { source: 'tui', id: 'b' }] })
+  await space.refresh()
+  link.answers['session.list'] = () => ({ sessions: [] })
+  await space.refresh()
+  expect(space.rows.map((row) => row.id)).toEqual(['a', 'b'])
+  expect(space.listError).toContain('listed no sessions')
+  await space.refresh()
+  expect(space.rows).toHaveLength(0)
+  expect(space.listError).toBeNull()
 })

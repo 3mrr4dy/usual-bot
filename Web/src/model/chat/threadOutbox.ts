@@ -33,7 +33,7 @@ export type OutboxStatus =
 export const outboxRetryMs = 5000
 
 /** The link went: the chat attaching again sends what waits. */
-function linkWent(error: unknown): boolean {
+export function linkWent(error: unknown): boolean {
   if (error instanceof ApiFailure) return error.code === 'unreachable'
   if (!(error instanceof Error)) return false
   const words: string[] = [errorWords.disconnected, errorWords.notConnected, errorWords.serverUnreachable, errorWords.noNetwork]
@@ -72,6 +72,8 @@ export class ThreadOutbox {
   outboxStatus(this: ChatThread, item: QueuedMessage): OutboxStatus | null {
     switch (item.outbox) {
       case undefined:
+      case 'confirming':
+      case 'unconfirmed':
         return null
       case 'failed':
         return { kind: 'notSent', reason: item.failure ?? 'Your gateway didn’t take it.' }
@@ -200,8 +202,13 @@ export class ThreadOutbox {
 
   /** Takes in what this browser kept from before the page was closed. One that was on its way waits again: sent under the same ID, the gateway can't take it twice. */
   restoreOutbox(this: ChatThread, saved: readonly QueuedMessage[]) {
+    // Sent as turns: whether they arrived is for the chat's history to say, so they don't wait to go.
+    const isDelivery = (item: QueuedMessage) => item.outbox === 'confirming' || item.outbox === 'unconfirmed'
+    const sent = saved.filter((item) => isDelivery(item) && !this.deliveries.some((other) => other.id === item.id))
+    this.deliveries = [...this.deliveries, ...sent.map((item): QueuedMessage => ({ ...item, outbox: 'unconfirmed' }))]
+    if (sent.length > 0) this.update()
     const known = new Set(this.queue.map((item) => item.id))
-    const added = saved.filter((item) => isOutbox(item) && !known.has(item.id)).map((item): QueuedMessage => (item.outbox === 'sending' ? { ...item, outbox: 'waiting' } : item))
+    const added = saved.filter((item) => isOutbox(item) && !isDelivery(item) && !known.has(item.id)).map((item): QueuedMessage => (item.outbox === 'sending' ? { ...item, outbox: 'waiting' } : item))
     if (added.length === 0) return
     this.queue = [...this.queue, ...added]
     this.update()

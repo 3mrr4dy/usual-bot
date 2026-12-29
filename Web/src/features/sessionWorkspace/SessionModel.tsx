@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils'
 import type { ChatThread } from '@/model/chat/ChatThread'
 import type { ChatModel } from '@/model/chat/chatModel'
 import { useThread } from '@/model/react'
+import { chatWarningText } from '@/model/usage/planLimit'
 
 export function SessionModel({ contactId }: { contactId: string }) {
   const thread = useThread(contactId)
@@ -79,6 +80,8 @@ function Controls({ thread, model, picking, phone = false }: { thread: ChatThrea
   return (
     <div className="flex flex-col gap-4 text-[14px] text-ink">
       {phone ? button : <div className="flex items-center gap-3"><span className="flex-1">Model</span>{button}</div>}
+      {/* From 90%, where the model is changed; above the message box it waits until it's urgent. */}
+      {thread.planLimitWarning && <p className={cn('text-[12.5px] leading-snug text-needs-you-ink', inset)}>{chatWarningText(thread.planLimitWarning, 'Hermes')}</p>}
       {takesReasoning(thread.modelProviders, model) && <div className={cn(inset)}><ThinkingControl thread={thread} model={model} agentName="this session" /></div>}
       {thread.usage && context && <div className={cn(inset)}><ContextGauge thread={thread} usage={thread.usage} context={context} /></div>}
       <p className={cn('text-[12px] leading-4 text-secondary-ink', inset)}>Changes apply to this session only.</p>

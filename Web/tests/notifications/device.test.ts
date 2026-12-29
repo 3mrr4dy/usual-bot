@@ -132,6 +132,7 @@ describe('PushDevice', () => {
       name: 'Chrome on Mac',
       gateway: 'gw',
       subscription,
+      sessions: true,
       message: true,
       needs_you: true,
       previews: true,

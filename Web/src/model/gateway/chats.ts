@@ -5,7 +5,7 @@
 import type { ThreadContext } from '@/model/chat/ChatThread'
 import { profileOf } from '@/model/contact'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
-import { noteChat } from '@/model/plugin'
+import { noteChat, noteSession } from '@/model/plugin'
 import type { RoomContext } from '@/model/rooms/RoomThread'
 import { isUnencrypted } from '@/model/screen/mediaHub'
 
@@ -29,7 +29,8 @@ export function chatContext(model: GatewayModel, id: string): ThreadContext {
     alert: (alert) => model.heard(alert, id),
     alertWithdrawn: (alertId) => model.events.emit('alertWithdrawn', alertId),
     chatOpened: (session) => {
-      if (!model.sessionContacts?.has(id) && !model.isDemo && model.http) void noteChat(model.http, session)
+      if (model.isDemo || !model.http) return
+      void (model.sessionContacts?.has(id) ? noteSession : noteChat)(model.http, session)
     },
     outboxChanged: (outbox) => model.drafts.setOutbox(id, outbox),
     isUnencrypted: () => promptsUnencrypted(typeof window === 'undefined' ? null : { isSecureContext: window.isSecureContext, origin: window.location.origin }, model.summary.address),

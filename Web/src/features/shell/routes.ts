@@ -12,6 +12,7 @@
  *   /g/:gatewayId/r/:roomId             a room
  *   /g/:gatewayId/r/:roomId/info        …with its details open
  *   /g/:gatewayId/routines              every Bot's routines and the Inbox (the Mac's Routines window)
+ *   /g/:gatewayId/activity              what's running, waiting, failed and next; `/history` for past runs
  *   /settings, /settings/:tab           Settings, over the gateway in use
  *
  * A search hit adds `?m=<message id>` to a chat or room, for the chat to scroll to.
@@ -19,6 +20,9 @@
 import { roomContactId, roomIdOf } from '@/model/rooms/room'
 
 export type ScreenKind = 'computer' | 'browser'
+
+/** Activity's two pages. */
+export type ActivityView = 'now' | 'history'
 
 export type ShellRoute =
   | { kind: 'home' }
@@ -35,6 +39,7 @@ export type ShellRoute =
   | { kind: 'room'; gatewayId: string; roomId: string; contactId: string; info: boolean }
   | { kind: 'workspace'; gatewayId: string; session: string | null }
   | { kind: 'routines'; gatewayId: string }
+  | { kind: 'activity'; gatewayId: string; view: ActivityView }
   | { kind: 'settings'; tab: string | null }
   | { kind: 'unknown' }
 
@@ -57,6 +62,10 @@ export function parseRoute(pathname: string): ShellRoute {
   if (parts.length === 2) return { kind: 'gateway', gatewayId }
   if (parts[2] === 'sessions' && parts.length <= 4) return { kind: 'workspace', gatewayId, session: parts[3] ?? null }
   if (parts[2] === 'routines') return parts.length === 3 ? { kind: 'routines', gatewayId } : { kind: 'unknown' }
+  if (parts[2] === 'activity') {
+    if (parts.length === 3) return { kind: 'activity', gatewayId, view: 'now' }
+    return parts.length === 4 && parts[3] === 'history' ? { kind: 'activity', gatewayId, view: 'history' } : { kind: 'unknown' }
+  }
   const [, , type, id, ...rest] = parts
   if (!id) return { kind: 'unknown' }
   if (type === 'c') {
@@ -76,7 +85,7 @@ export function parseRoute(pathname: string): ShellRoute {
 
 /** The gateway the address is about, if any. */
 export function routeGatewayId(route: ShellRoute): string | null {
-  return route.kind === 'workspace' || route.kind === 'gateway' || route.kind === 'chat' || route.kind === 'room' || route.kind === 'routines' ? route.gatewayId : null
+  return route.kind === 'workspace' || route.kind === 'gateway' || route.kind === 'chat' || route.kind === 'room' || route.kind === 'routines' || route.kind === 'activity' ? route.gatewayId : null
 }
 
 /** The chat or room the address opens, as a contact ID (`room:<id>` for a room). */
@@ -115,6 +124,10 @@ export function contactPath(gatewayId: string, contactId: string, options: { pan
 
 export function routinesPath(gatewayId: string): string {
   return `${gatewayPath(gatewayId)}/routines`
+}
+
+export function activityPath(gatewayId: string, view: ActivityView = 'now'): string {
+  return `${gatewayPath(gatewayId)}/activity${view === 'history' ? '/history' : ''}`
 }
 
 export function settingsPath(tab?: string | null): string {

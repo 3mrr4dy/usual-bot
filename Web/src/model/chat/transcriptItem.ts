@@ -166,6 +166,8 @@ export interface HistoryMessage {
   args?: unknown
   /** The words a stopped reply got to: Hermes marks the turn's closing row so. */
   interrupted?: boolean
+  /** The ID your message was sent under, when the gateway keeps it. */
+  submissionId?: string
 }
 
 /** The message's date in ms, when the gateway gave one. */
@@ -198,6 +200,8 @@ export function parseHistoryMessage(row: unknown): HistoryMessage | null {
   const args = field(row, 'args')
   if (args !== undefined && args !== null) message.args = args
   if (field(metadata, 'interrupted') === true) message.interrupted = true
+  const submissionId = str(field(metadata, 'submission_id'))
+  if (submissionId !== undefined) message.submissionId = submissionId
   return message
 }
 

@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils'
 import { emptyListText } from '@/gateway/linkStatus'
 import { useModel } from '@/model/observable'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
+import { draftSyncOf } from '@/model/chat/draftSync'
 import { sessionContact, workspaceOf, type SessionWorkspace } from '@/model/chat/workspace'
 import { gatewayPath } from '@/features/shell/routes'
 import { chatNumber, withShortcut } from '@/features/shell/keyboard'
@@ -22,6 +23,7 @@ import { SessionSidebar } from './SessionSidebar'
 import { SessionFooter } from './SessionFooter'
 import { SessionPane } from './SessionPane'
 import { SessionDraft } from './SessionDraft'
+import { SessionDraftConflict } from './SessionDraftConflict'
 import { SessionBranch, type StartBranch } from './SessionBranch'
 import { branchTitle } from './branchContext'
 import { SessionRail } from './SessionRail'
@@ -165,6 +167,8 @@ export function Workspace({ gateway, selected: routed, phone, watch }: { gateway
     gateway.setVisibleContact(active ? sessionContact(active) : null)
   }, [gateway, active, workspace, live, gateway.connection])
   useEffect(() => () => gateway.setVisibleContact(null), [gateway])
+  // Again once the list is read: only sessions in it take part.
+  useEffect(() => draftSyncOf(gateway).watch(active ?? null), [gateway, active, workspace.loadedOn])
   // A New tab page says so in its history entry, so Back, Forward and a reload find it as it was.
   const blankPage = selected === null && (ahead ? ahead.newTab : location.state?.newTab === true)
   const select = (id: string | null, replace = false, newTab = false) => {
@@ -255,6 +259,8 @@ export function Workspace({ gateway, selected: routed, phone, watch }: { gateway
     const id = await workspace.create(from.profile)
     if (!id) return workspace.createError ?? 'Couldn’t start the new session. Try again.'
     const key = sessionContact(id)
+    // It starts with another conversation's words, which draft sync leaves out.
+    draftSyncOf(gateway).keepHere(id)
     // Kept even if you've gone elsewhere: the session is made, and these are its words.
     gateway.drafts.setText(key, text)
     gateway.drafts.save()
@@ -375,7 +381,12 @@ export function Workspace({ gateway, selected: routed, phone, watch }: { gateway
           onArchive={() => item && archive(item.id, !item.archived)}>
           {item && (
             <SessionBranch key={item.id} gateway={gateway} row={item} onBranch={branch}>
-              <ThreadPane gatewayId={gateway.id} contactId={sessionContact(item.id)} />
+              <div className="flex h-full min-h-0 flex-col">
+                <SessionDraftConflict gateway={gateway} id={item.id} />
+                <div className="min-h-0 flex-1">
+                  <ThreadPane gatewayId={gateway.id} contactId={sessionContact(item.id)} />
+                </div>
+              </div>
             </SessionBranch>
           )}
         </SessionPane>

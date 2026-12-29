@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import type { SharedSettings } from '../shared/api.js'
 import type { IndexedSession } from '../shared/sessionIndex.js'
 import type { WorkspaceLabel } from '../shared/sessionLabels.js'
+import { dropOldDrafts, type SavedDrafts } from './sessionDrafts.js'
 
 /** A gateway's sign-in as the Mac keeps it (HermesKit TokenSet). */
 export interface Tokens {
@@ -31,6 +32,8 @@ export interface SavedGateway {
   /** Each profile's earlier Bot Chats, for the account in `owner` alone (`server/sessionIndex.ts`). */
   sessionIndex?: { owner: string; profiles: Record<string, IndexedSession[]> }
   sessionLabels?: { userId: string; provider: string; labels: WorkspaceLabel[] }
+  /** Unsent session text the account asked to share between its browsers (`server/sessionDrafts.ts`). */
+  sessionDrafts?: SavedDrafts
   /** Set for a Hermes Cloud machine, whose sign-in is a pass from `home` (`server/cloud.ts`). */
   cloud?: CloudLink
 }
@@ -73,6 +76,7 @@ export class StateStore {
     const run = this.queue.then(async () => {
       const state = await this.read()
       const result = await change(state)
+      dropOldDrafts(state)
       await this.save(state)
       return result
     })

@@ -4,6 +4,7 @@
  * stands out in a long list. Opens its transcript.
  */
 import { ChevronRight, CircleAlert, CircleCheck, CircleDashed, CircleStop, ClockAlert, type LucideIcon, OctagonX, TriangleAlert } from 'lucide-react'
+import { textDirection } from '@/lib/bidi'
 import { cn } from '@/lib/utils'
 import { type RoutineRun, type RunStatus, runWentWrong } from '@/model/routines/run'
 import { inlineText, runOutcome, runWhen } from '@/features/routines/routineWords'
@@ -18,7 +19,7 @@ const icons: Record<RunStatus, LucideIcon> = {
   missed: ClockAlert
 }
 
-export function RunRow({ run, open }: { run: RoutineRun; open: () => void }) {
+export function RunRow({ run, title, bot, open }: { run: RoutineRun; /** The routine and its Bot, in a list of several routines' runs. */ title?: string; bot?: string; open: () => void }) {
   const Icon = icons[run.status]
   const wrong = runWentWrong(run)
   return (
@@ -30,8 +31,14 @@ export function RunRow({ run, open }: { run: RoutineRun; open: () => void }) {
     >
       <Icon className={cn('mt-0.5 size-3.5 shrink-0', wrong ? 'text-danger' : 'text-secondary-ink')} aria-hidden="true" />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className={cn('line-clamp-3 text-[14px]', wrong ? 'font-medium text-danger' : 'text-ink')}>{runOutcome(run)}</span>
-        <span className="text-[12.5px] text-secondary-ink">{runWhen(run)}</span>
+        {title && (
+          <span dir={textDirection(title)} className="line-clamp-2 text-start text-[14px] text-ink">
+            {title}
+          </span>
+        )}
+        <span className={cn('line-clamp-3', title ? 'text-[12.5px]' : 'text-[14px]', wrong ? 'font-medium text-danger' : 'text-ink')}>{runOutcome(run)}</span>
+        <span className="text-[12.5px] text-secondary-ink">{bot && <><bdi>{bot}</bdi> · </>}
+          {runWhen(run)}</span>
         {run.preview && run.status !== 'failed' && <span className="line-clamp-2 text-[12.5px] text-secondary-ink">{inlineText(run.preview)}</span>}
       </span>
       <ChevronRight className="size-3 self-center text-secondary-ink" aria-hidden="true" />

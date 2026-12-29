@@ -32,7 +32,7 @@ export const modeKey = 'routinesMode'
 type Sheet = { kind: 'new'; contactId: string } | { kind: 'routine'; contactId: string; id: string } | { kind: 'result' }
 
 /** Re-renders when any of `models` changes. */
-function useModels(models: Observable[]) {
+export function useModels(models: readonly Observable[]) {
   const store = useMemo(
     () => ({
       subscribe: (listener: () => void) => {

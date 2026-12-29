@@ -8,7 +8,6 @@
  */
 import { LoaderCircle } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { describeError } from '@/gateway/errors'
 import { ChatAlertsSettings } from '@/features/notifications/ChatAlertsControls'
@@ -19,6 +18,8 @@ import { notificationCenter } from '@/model/notifications/center'
 import type { NotificationChoices } from '@/model/notifications/choices'
 import type { PushDevice } from '@/model/notifications/PushDevice'
 import { webPushSince } from '@/model/notifications/PushDevice'
+import { ChoicesWaiting, TestResult, Troubleshooting } from '@/features/notifications/PushHelp'
+import { offlineWords, unblockWords } from '@/features/notifications/pushWords'
 import { useModel } from '@/model/observable'
 import { useActiveGateway, useApp } from '@/model/react'
 
@@ -28,14 +29,15 @@ export function NotificationSettings() {
   const center = useModel(notificationCenter(app))
   const choices = useModel(center.choices)
   const device = useModel(center.device)
-  const blocked = device?.permission === 'denied'
+  // This browser's own section says it when that's what stands in the way.
+  const blocked = device?.permission === 'denied' && device.status !== 'blocked'
 
   return (
     <div className="flex flex-col gap-6">
       {blocked && (
         <SettingsSection title="Notifications are off">
           <SettingsNote tone="ink" role="alert">
-            Notifications are blocked for this site. Allow them in your browser’s settings for this site (the icon beside the address), or none of the alerts below can appear outside this tab.
+            Notifications are blocked for this site, so the alerts below appear only inside this page. {unblockWords()}
           </SettingsNote>
         </SettingsSection>
       )}
@@ -66,7 +68,7 @@ function AlertsSection({ choices }: { choices: NotificationChoices }) {
     >
       <SettingsToggle label="Messages and replies" checked={choices.get('messages')} onChange={(on) => choices.set('messages', on)} />
       <SettingsToggle label="When a Bot needs you" checked={choices.get('needsYou')} onChange={(on) => choices.set('needsYou', on)} />
-      <SettingsToggle label="Background task completions" checked={choices.get('tasks')} onChange={(on) => choices.set('tasks', on)} />
+      <SettingsToggle label="Background task completions" checked={choices.get('tasks')} onChange={(on) => choices.set('tasks', on)} note="Only while Usual Bot is open in a tab." />
       <SettingsToggle label="Play a sound" checked={choices.get('sound')} onChange={(on) => choices.set('sound', on)} disabled={!any} />
       <SettingsToggle label="Show previews" checked={choices.get('previews')} onChange={(on) => choices.set('previews', on)} disabled={!any} />
     </SettingsSection>
@@ -77,11 +79,9 @@ function AlertsSection({ choices }: { choices: NotificationChoices }) {
 function PushSection({ gateway, device, choices }: { gateway: GatewayModel; device: PushDevice; choices: NotificationChoices }) {
   const navigation = useShellNavigation()
   const [busy, setBusy] = useState(false)
-  const [result, setResult] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const run = async (action: () => Promise<void>) => {
     setBusy(true)
-    setResult(null)
     setProblem(null)
     try {
       await action()
@@ -91,13 +91,8 @@ function PushSection({ gateway, device, choices }: { gateway: GatewayModel; devi
       setBusy(false)
     }
   }
-  const sendTest = () =>
-    run(async () => {
-      await device.sendTest()
-      setResult('Sent. It should arrive in a moment.')
-      // The demo has no gateway to push from: show what an alert looks like here instead.
-      if (device.isDemo) toast('Usual Bot', { description: 'Notifications work in this browser.' })
-    })
+  // The gateway in use is read again as its link comes and goes (`useActiveGateway`).
+  const offline = !gateway.isDemo && !gateway.onlineLink
   const pluginButton = (label: string) => (
     <SettingsActions>
       <Button type="button" size="sm" onClick={() => navigation.openSettings('plugins')}>
@@ -109,7 +104,7 @@ function PushSection({ gateway, device, choices }: { gateway: GatewayModel; devi
   let body: ReactNode
   switch (device.status) {
     case 'checking':
-      body = <Checking text="Checking your gateway…" />
+      body = offline ? <SettingsNote tone="ink">{offlineWords(false)}</SettingsNote> : <Checking text="Checking your gateway…" />
       break
     case 'noPlugin':
       body = (
@@ -169,10 +164,10 @@ function PushSection({ gateway, device, choices }: { gateway: GatewayModel; devi
       )
       break
     case 'blocked':
-      body = <SettingsNote tone="ink">Notifications are blocked for this site. Allow them in your browser’s settings for this site, then come back to this page.</SettingsNote>
+      body = <SettingsNote tone="ink">Notifications are blocked for this site. {unblockWords()} Then come back to this page.</SettingsNote>
       break
     case 'adding':
-      body = <Checking text="Adding this browser to your gateway…" />
+      body = offline ? <SettingsNote tone="ink">{offlineWords(false)}</SettingsNote> : <Checking text="Adding this browser to your gateway…" />
       break
     case 'notAdded':
       body = (
@@ -191,19 +186,24 @@ function PushSection({ gateway, device, choices }: { gateway: GatewayModel; devi
     case 'connected':
       body = (
         <>
-          <SettingsValue label="Status">Gets notifications</SettingsValue>
+          <SettingsValue label="Status">{device.pushesNow(false) ? 'Gets notifications, open or closed' : 'Only while you use it'}</SettingsValue>
+          {offline && <SettingsNote tone="ink">{offlineWords(true)}</SettingsNote>}
+          {device.choicesWait && <ChoicesWaiting offline={offline} busy={busy} onRetry={() => void run(() => device.saveChoices())} />}
           <SettingsToggle
             label="Always notify this browser"
             checked={choices.get('always')}
             onChange={(on) => choices.set('always', on)}
             note="Off, this browser is notified while you use it, or when no Mac or iPhone is signed up to this gateway, so you don’t hear everything twice. On, it’s notified like your other devices, even with no Usual Bot tab open."
           />
-          <SettingsActions>
-            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void sendTest()}>
-              {busy ? <LoaderCircle aria-hidden="true" className="animate-spin" /> : null}
-              Send Test
-            </Button>
-          </SettingsActions>
+          <div>
+            <SettingsActions>
+              <Button type="button" variant="outline" size="sm" disabled={busy || offline || device.isDemo} onClick={() => void run(() => device.sendTest())}>
+                {device.test === 'sending' ? <LoaderCircle aria-hidden="true" className="animate-spin" /> : null}
+                Send Test
+              </Button>
+            </SettingsActions>
+            {device.isDemo ? <SettingsNote>The demo has no gateway to send a test from.</SettingsNote> : <TestResult progress={device.test} />}
+          </div>
         </>
       )
       break
@@ -215,16 +215,12 @@ function PushSection({ gateway, device, choices }: { gateway: GatewayModel; devi
       footer="Reach this browser even when Usual Bot isn’t open. Your gateway encrypts each notification for this browser alone and sends it through the browser’s own push service, which can’t read it."
     >
       {body}
-      {result && (
-        <SettingsNote role="status">
-          {result}
-        </SettingsNote>
-      )}
       {problem && (
         <SettingsNote tone="danger" role="alert">
           {problem}
         </SettingsNote>
       )}
+      {device.status === 'connected' && <Troubleshooting routesSessions={device.routesSessions} />}
     </SettingsSection>
   )
 }

@@ -1,7 +1,7 @@
 /**
  * The wide and phone lists share Apps with the rail’s gateway menu.
  */
-import { Cable, Clock, Hand, LayoutGrid, LibraryBig, Puzzle } from 'lucide-react'
+import { Activity, Cable, Clock, Hand, LayoutGrid, LibraryBig, Puzzle } from 'lucide-react'
 import { useState } from 'react'
 import { IconButton, type IconButtonLook } from '@/components/IconButton'
 import { DropdownMenuEntries, type MenuEntry, separator } from '@/components/menu'
@@ -18,12 +18,22 @@ import { routineInbox } from '@/model/routines/inbox'
 export function useAppsMenu(gateway: GatewayModel) {
   const shell = useShell()
   const navigation = useShellNavigation()
-  const inRoutines = useShellRoute().kind === 'routines'
+  const place = useShellRoute().kind
+  const inRoutines = place === 'routines'
+  const inActivity = place === 'activity'
   const unread = useModel(routineInbox(gateway)).unreadCount
   const needsUpdate = gateway.plugin.needsUpdate
   const news = [unread > 0 ? `${unread} unread in the Inbox` : '', needsUpdate ? 'Plugin update available' : ''].filter(Boolean).join(', ')
   const entries: MenuEntry[] = [
     { kind: 'item', label: 'Library', icon: LibraryBig, detail: 'Files, images and links from your chats', onSelect: () => openLibrary(shell, gateway) },
+    {
+      kind: 'item',
+      label: 'Activity',
+      icon: Activity,
+      detail: 'What’s running, failed or coming up',
+      checked: inActivity,
+      onSelect: () => (inActivity ? navigation.closeActivity() : navigation.openActivity())
+    },
     {
       kind: 'item',
       label: 'Routines',
@@ -42,11 +52,11 @@ export function useAppsMenu(gateway: GatewayModel) {
       onSelect: () => shell.showDialog((close) => <WaitingSheet gateway={gateway} openChat={(id) => navigation.openContact(id)} close={close} />)
     }
   ]
-  return { entries, news, unread, inRoutines }
+  return { entries, news, unread, inPage: inRoutines || inActivity }
 }
 
 export function AppsMenu({ gateway, look = 'plain', size = 36, side = 'top' }: { gateway: GatewayModel; look?: IconButtonLook; size?: number; side?: 'top' | 'right' | 'bottom' }) {
-  const { entries, news, unread, inRoutines } = useAppsMenu(gateway)
+  const { entries, news, unread, inPage } = useAppsMenu(gateway)
   const [open, setOpen] = useState(false)
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
@@ -58,7 +68,7 @@ export function AppsMenu({ gateway, look = 'plain', size = 36, side = 'top' }: {
           tip={news ? `Apps: ${news}` : 'Apps and approvals'}
           tipSide={side}
           icon={LayoutGrid}
-          pressed={inRoutines || undefined}
+          pressed={inPage || undefined}
           aria-description={news || undefined}
           badge={
             unread > 0 ? (

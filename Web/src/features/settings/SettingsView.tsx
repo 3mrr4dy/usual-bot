@@ -22,6 +22,7 @@ import { keepsPlace } from '@/features/settings/botSettings'
 import { ConnectionSettings, connectionStatus, useGatewayChange } from '@/features/settings/ConnectionSettings'
 import { ConnectionsSettings } from '@/features/settings/ConnectionsSettings'
 import { GeneralSettings } from '@/features/settings/GeneralSettings'
+import { MemorySettings } from '@/features/settings/MemorySettings'
 import { PluginsSettings } from '@/features/settings/PluginsSettings'
 import { SearchField } from '@/features/settings/SearchField'
 import type { SettingsEntry } from '@/features/settings/settingsIndex'
@@ -89,6 +90,8 @@ function content(page: SettingsPage, isPhone: boolean): ReactNode {
       return <ConnectionsSettings />
     case 'skills':
       return <SkillsSettings />
+    case 'memory':
+      return <MemorySettings />
     case 'usage':
       // Its own form: a Bot's numbers open inside it.
       return <UsageSettings />
@@ -222,6 +225,7 @@ function PhoneList({ openEntry }: { openEntry: (entry: SettingsEntry) => void })
               <PageRow page="bots" />
               <PageRow page="connections" />
               <PageRow page="skills" />
+              <PageRow page="memory" />
               <PageRow page="plugins" />
               <PageRow page="usage" />
             </PhoneGroup>

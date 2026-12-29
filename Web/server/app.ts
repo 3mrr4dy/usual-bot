@@ -25,6 +25,7 @@ import { contentSecurityPolicy, gatewayPathAllowed, refusal } from './security.j
 import { badIndex, maxIndexBodyBytes, mergeSessionIndex, parseIndexRequest, parseProfile, readSessionIndex } from './sessionIndex.js'
 import type { SavedGateway, StateStore } from './state.js'
 import { update } from './updates.js'
+import { deleteDrafts, maxDraftBodyBytes, syncDrafts } from './sessionDrafts.js'
 import { syncLabels } from './sessionLabels.js'
 
 /** Headers that never pass between the page and a gateway in either direction. */
@@ -230,6 +231,14 @@ export function createApp(store: StateStore) {
   app.post('/api/gateways/:id/session-labels', bodyLimit({ maxSize: 256 * 1024 }), async c => {
     const labels = await syncLabels(store, c.req.param('id'), await c.req.json<unknown>().catch(() => null))
     return c.json({ labels })
+  })
+
+  // Opt-in standalone session drafts: text only, for the signed-in account alone (server/sessionDrafts.ts).
+  const draftBodyLimit = bodyLimit({ maxSize: maxDraftBodyBytes })
+  app.post('/api/gateways/:id/session-drafts', draftBodyLimit, async (c) => c.json(await syncDrafts(store, c.req.param('id'), await c.req.json<unknown>().catch(() => null))))
+  app.delete('/api/gateways/:id/session-drafts', draftBodyLimit, async (c) => {
+    await deleteDrafts(store, c.req.param('id'), await c.req.json<unknown>().catch(() => null))
+    return c.body(null, 204)
   })
 
   // A profile's earlier Bot Chats, IDs and times only (server/sessionIndex.ts).

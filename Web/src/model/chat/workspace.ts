@@ -83,6 +83,8 @@ export class SessionWorkspace extends Observable {
   private unpublished = new Set<string>()
   private labels: Stored
   private generation = 0
+  /** Profiles whose whole list came back empty once, and not yet twice. */
+  private emptied = new Set<string>()
   private continuations = new Map<string, Continuation>()
   private pages = listBatch
   get hasMore() { return this.continuations.size > 0 }
@@ -158,7 +160,7 @@ export class SessionWorkspace extends Observable {
       const title = name || (item.title === 'New session' && draft ? draft.split('\n')[0].slice(0, 80) : item.title)
       return {
         ...item, title: str(label?.title)?.trim() || title, preview: line?.text || item.preview,
-        profileLabel: profiles.get(item.profile), draft: !!draft || this.gateway.drafts.quotes(sessionContact(item.id)).length > 0 || this.gateway.drafts.outbox(sessionContact(item.id)).length > 0,
+        profileLabel: profiles.get(item.profile), draft: !!draft || this.gateway.drafts.quotes(sessionContact(item.id)).length > 0 || this.gateway.drafts.outbox(sessionContact(item.id)).some((message) => message.outbox !== 'confirming'),
         updatedAt: line?.date ?? item.updatedAt, running: thread?.state.isRunning ?? item.running,
         pinned: label?.pinned === true, archived: label?.archived === true
       }
@@ -182,6 +184,17 @@ export class SessionWorkspace extends Observable {
       this.labels[key] = { ...this.labels[key], ...patch, ...(patch.title !== undefined ? { generated: false } : {}) }
     }
     if (records.length) local.setJSON(prefKey(this.gateway.id), this.labels)
+  }
+
+  /** Seen in the gateway's own list, so its ID means the same in every browser. */
+  isListed(id: string): boolean {
+    const row = this.entries.get(id)
+    return this.loadedOn !== null && !!row?.storedId && !row.unavailable && !this.unpublished.has(id)
+  }
+
+  /** Still under the name a branch was given. */
+  hasGeneratedName(id: string): boolean {
+    return this.labels[sessionContact(id)]?.generated === true
   }
 
   /** A branch name can contain the original chat's preview. Never sync it automatically. */
@@ -285,6 +298,17 @@ export class SessionWorkspace extends Observable {
         // Either half can fail independently. Only two requests are ever outstanding.
         const results = await Promise.allSettled([readPages('stored'), readPages('live')])
         if (!current()) return
+        // Several sessions gone at once is more often a gateway still starting than a clean-out: they
+        // go only when it says so twice.
+        const had = [...this.entries.values()].filter((row) => row.profile === profile && !row.unavailable && !this.unpublished.has(row.id)).length
+        const emptied = !append && had > 1 && results.every((result) => result.status === 'fulfilled' && result.value.size === 0)
+        if (emptied && !this.emptied.has(profile)) {
+          this.emptied.add(profile)
+          incomplete.add(profile)
+          this.listError = label + ' · The gateway listed no sessions. The ones from before are still shown; try again to check.'
+          continue
+        }
+        if (!append && results.every((result) => result.status === 'fulfilled')) this.emptied.delete(profile)
         for (const result of results) {
           if (result.status === 'rejected') {
             incomplete.add(profile)

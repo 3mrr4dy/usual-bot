@@ -31,7 +31,7 @@ export class ThreadOpening {
    */
   get rejoinPoint(): RejoinPoint | null {
     const thread = this as unknown as ChatThread
-    if (thread.lastSessionId === null || thread.seqEpoch === null || !thread.seqKnown || thread.forcesFullOpen) return null
+    if (thread.lastSessionId === null || thread.seqEpoch === null || !thread.seqKnown || thread.forcesFullOpen || thread.undelivered.length > 0) return null
     return { sessionId: thread.lastSessionId, epoch: thread.seqEpoch, sequence: thread.lastSeq }
   }
 
@@ -207,6 +207,8 @@ export class ThreadOpening {
     keepLiveDetails(loaded, earlier)
     loaded.replyTimes = carriedReplyTimes(earlier, loaded.items, loaded.replyTimes)
     this.state = loaded
+    this.reconcileDeliveries(opened)
+    this.noteMissingReply(opened)
     this.transcriptLoad += 1
     this.banner = opened.historyOmitted ? 'Earlier messages are too long to load here.' : null
     this.historyOmitted = opened.historyOmitted
@@ -257,6 +259,7 @@ export class ThreadOpening {
     keepLiveDetails(loaded, earlier)
     loaded.replyTimes = carriedReplyTimes(earlier, loaded.items, loaded.replyTimes)
     this.state = loaded
+    this.missingReplyAfter = null
     this.transcriptLoad += 1
     this.update()
   }

@@ -13,6 +13,10 @@ export type OutboxState =
   | 'sending'
   /** The gateway didn't take it: "Not sent", with Retry, Edit and Delete. */
   | 'failed'
+  /** Sent as a turn, and the gateway hasn't answered yet (`threadRecovery.ts`). */
+  | 'confirming'
+  /** Sent as a turn, and never answered for, or turned down. Never sent again by itself. */
+  | 'unconfirmed'
 
 /** A message waiting for the running reply to end, when it goes to the Bot as a turn of its own. */
 export interface QueuedMessage {
@@ -34,6 +38,10 @@ export interface QueuedMessage {
   outbox?: OutboxState
   /** Why the gateway didn't take it, when `outbox` is `failed`. */
   failure?: string
+  /** A message sent as a turn: how many with the same words the chat had, this one included. `null` when that can't be told. */
+  copies?: number | null
+  /** It went with files, which can't go back in the box. */
+  hadFiles?: boolean
 }
 
 /**

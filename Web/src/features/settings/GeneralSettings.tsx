@@ -15,6 +15,7 @@ import { isAppleKeyboard } from '@/features/shell/keyboard'
 import { useIsPhone } from '@/features/shell/navigation'
 import { installPrompt } from '@/features/notifications/pwa'
 import { AboutSection } from '@/features/settings/About'
+import { DraftSyncSettings } from '@/features/settings/DraftSyncSettings'
 import { PushToTalkSettings } from '@/features/settings/PushToTalkSettings'
 import { ViewChoice } from '@/features/settings/ViewChoice'
 import { useChatPreferences } from '@/features/settings/chatPreferences'
@@ -108,7 +109,7 @@ function SessionSync({ gateway }: { gateway: GatewayModel }) {
     <>
       <SettingsToggle
         label="Sync session names, pins and archive"
-        note="Keeps names you’ve edited, pins and archived sessions the same wherever this account uses your private server. Messages and drafts are never sent. Turning it off stops syncing in this browser."
+        note="Keeps names you’ve edited, pins and archived sessions the same wherever this account uses your private server. Messages and drafts aren’t part of it. Turning it off stops syncing in this browser."
         checked={sync.enabled}
         onChange={(on) => sync.setEnabled(on)}
       />
@@ -138,6 +139,7 @@ function SessionsSection({ isPhone }: { isPhone: boolean }) {
         onChange={(on) => preferences.set('instantSessionStream', on)}
       />
       {gateway && !gateway.isDemo && <SessionSync gateway={gateway} />}
+      {gateway && !gateway.isDemo && <DraftSyncSettings gateway={gateway} />}
       {/* A phone's column is already the whole width. */}
       {!isPhone && <SettingsToggle label="Wider reading column" note="Fits more on each line in a large window." checked={preferences.wideSessions} onChange={(on) => preferences.set('wideSessions', on)} />}
     </SettingsSection>

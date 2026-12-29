@@ -44,6 +44,7 @@ import { ThreadHeldQueue } from '@/model/chat/threadHeldQueue'
 import { ThreadHelpers } from '@/model/chat/threadHelpers'
 import { ThreadOpening } from '@/model/chat/threadOpening'
 import { ThreadOutbox } from '@/model/chat/threadOutbox'
+import { ThreadRecovery } from '@/model/chat/threadRecovery'
 import { ThreadPrompts } from '@/model/chat/threadPrompts'
 import { ThreadQueue } from '@/model/chat/threadQueue'
 import { ThreadSending, type UploadState } from '@/model/chat/threadSending'
@@ -64,6 +65,7 @@ export interface ChatThread
     ThreadQueue,
     ThreadHeldQueue,
     ThreadOutbox,
+    ThreadRecovery,
     ThreadEdit,
     ThreadGoal,
     ThreadSideWork,
@@ -208,6 +210,8 @@ export class ChatThread extends Observable {
   /** @internal */ processGeneration = 0
   /** @internal The outbox is on its way out, one message after another. */ isSendingOutbox = false
   /** @internal The demo: this chat is reconnecting, and comes back a few seconds after you look at it or write to it. */ demoComesBack = false
+  /** @internal Messages sent as turns that the gateway hasn't answered for (`threadRecovery.ts`). */ deliveries: QueuedMessage[] = []
+  /** @internal The last item of a turn that loaded without its reply. */ missingReplyAfter: number | null = null
   /** @internal The outbox as `context.outboxChanged` last heard it. */ toldOutbox = '[]'
   /** @internal */ branchTimer: ReturnType<typeof setTimeout> | null = null
   /** @internal */ branchGeneration = 0
@@ -426,7 +430,7 @@ export class ChatThread extends Observable {
   /** After any change: works out what the sidebar shows again, tells it when that changed, and tells the views. */
   update() {
     // What waits to send is kept with the drafts, so a reload doesn't lose it.
-    const outbox = this.outbox
+    const outbox = [...this.outbox, ...this.deliveries]
     const waiting = outbox.length === 0 ? '[]' : JSON.stringify(outbox.map(cachedQueued))
     if (waiting !== this.toldOutbox) {
       this.toldOutbox = waiting
@@ -552,6 +556,7 @@ applyMixins(ChatThread, [
   ThreadQueue,
   ThreadHeldQueue,
   ThreadOutbox,
+  ThreadRecovery,
   ThreadEdit,
   ThreadGoal,
   ThreadSideWork,

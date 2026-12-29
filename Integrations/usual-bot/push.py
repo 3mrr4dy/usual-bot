@@ -12,6 +12,7 @@ import json
 import logging
 import threading
 import time
+import urllib.parse
 from collections import OrderedDict
 from pathlib import Path
 
@@ -92,7 +93,7 @@ def _shorten(text: str) -> str:
 
 def deliver(
     kind: str, title: str, preview: str, chat: str, speaker: str | None = None, interim: bool = False,
-    prompt: str | None = None, ask: dict | None = None,
+    prompt: str | None = None, ask: dict | None = None, session: str | None = None,
 ) -> None:
     """To the device you're using, or else the one you used last, and `LATER` seconds after to
     every other device that wants it, unless you've read that chat by then. Nothing goes when the
@@ -103,14 +104,16 @@ def deliver(
     first device, and the others hear just the reply. `prompt` is the question or approval it asks
     you to answer: once that's answered or gone, the devices still waiting don't hear about it.
     `ask` is what the notification can answer about it without opening the app (`ask_for`).
+    `session` is the Session it's about, for the pages that can open one; the Bot's own mute covers it.
 
     Blocks for `LATER` when some devices wait: call it on a thread of its own."""
     if prompt and prompts.settled(prompt):
         return
+    about = session or chat
     if not store.allows(chat, kind):
         logger.info("usual-bot: push held chat=%s kind=%s: its level or mute", tag(chat), kind)
         return
-    if store.is_open(chat):
+    if store.is_open(about):
         logger.info("usual-bot: push held chat=%s kind=%s: open on a device", tag(chat), kind)
         return
     since = time.time()
@@ -126,6 +129,8 @@ def deliver(
         device_id
         for device_id, device in devices.items()
         if device.get(kind, True) and chat not in device.get("muted", [])
+        # One that shows a Session as its Bot's chat stays quiet while that's read, as before.
+        and not (_about(device, chat, session) != about and store.is_open(chat))
     ]
     wanting = webpush.heard(wanting, devices, store.in_use_now(wanting))
     first = store.first_to_hear(wanting)
@@ -135,7 +140,7 @@ def deliver(
     logger.info(
         "usual-bot: push chat=%s kind=%s now=%s later=%s", tag(chat), kind, _tags(first), _tags(rest)
     )
-    _send(first, kind, title, preview, chat, interim, prompt, ask, speaker)
+    _send(first, kind, title, preview, chat, interim, prompt, ask, speaker, session)
     if not rest:
         return
     time.sleep(LATER)
@@ -143,15 +148,30 @@ def deliver(
         logger.info("usual-bot: push skipped chat=%s later=%s: answered meanwhile", tag(chat), _tags(rest))
     elif not store.allows(chat, kind):
         logger.info("usual-bot: push skipped chat=%s later=%s: muted meanwhile", tag(chat), _tags(rest))
-    elif not (store.is_open(chat) or store.read_since(chat, since)):
-        _send(rest, kind, title, preview, chat, interim, prompt, ask, speaker)
+    elif not (store.is_open(about) or store.read_since(about, since)):
+        _send(rest, kind, title, preview, chat, interim, prompt, ask, speaker, session)
     else:
         logger.info("usual-bot: push skipped chat=%s later=%s: read meanwhile", tag(chat), _tags(rest))
 
 
+def _session_chat(session_id: str, profile: str) -> str | None:
+    """`session:<id>` as the page names it (`rowKey` in the web's workspace.ts), for a Session a page
+    opened; `None` for anything else, which pushes as its Bot's chat."""
+    if not store.is_session(session_id) or store.is_app_chat(session_id):
+        return None
+    if profile == "default":
+        return f"session:{session_id}"
+    return f"session:@{urllib.parse.quote(profile, safe='!~*()' + chr(39))}:{session_id}"
+
+
+def _about(device: dict, chat: str, session: str | None) -> str:
+    """What this device opens: the Session if it said it can, else the Bot's chat."""
+    return session if session and webpush.is_web(device) and device.get("sessions") else chat
+
+
 def _send(
     device_ids: list[str], kind: str, title: str, preview: str, chat: str, interim: bool, prompt: str | None = None,
-    ask: dict | None = None, speaker: str | None = None,
+    ask: dict | None = None, speaker: str | None = None, session: str | None = None,
 ) -> None:
     # Read again: a device may have gone, or had clears owed, while the others waited.
     devices = store.devices()
@@ -164,7 +184,9 @@ def _send(
         body = _HIDDEN[kind] if not device.get("previews", True) else (
             _shorten(preview) if kind == "needs_you" else preview
         )
-        payload = {"title": title, "body": body, "chat": chat, "kind": kind, "sound": device.get("sound", True)}
+        about = _about(device, chat, session)
+        named = title if about == chat else f"{title} · Session"
+        payload = {"title": named, "body": body, "chat": about, "kind": kind, "sound": device.get("sound", True)}
         # A newer app shows the speaking Bot first. Older apps ignore these; title and the prefixed
         # body stay as they are. Previews off already replaced the body, so the speaker stays out.
         if speaker and kind == "message" and chat.startswith("room:") and device.get("previews", True):
@@ -194,7 +216,9 @@ def _send(
         return
     started = time.monotonic()
     fates = relay.send(pushes) if pushes else {}
-    fates |= webpush.send(browsers, chat)
+    # The chat is the notification's tag, inside the encrypted text: a Session's replaces only its own.
+    for about in dict.fromkeys(fields["chat"] for _, _, fields in browsers):
+        fates |= webpush.send([entry for entry in browsers if entry[2]["chat"] == about], about)
     logger.info(
         "usual-bot: push sent chat=%s ms=%d %s",
         tag(chat),
@@ -331,14 +355,14 @@ def _push(kind: str, title: str, preview: str, chat: str) -> None:
 
 def _push_unless_hidden(
     kind: str, title: str, preview: str, chat: str, interim: bool = False, prompt: str | None = None,
-    ask: dict | None = None,
+    ask: dict | None = None, session: str | None = None,
 ) -> None:
-    """A Bot's own chat. A hidden Bot still speaks up in rooms, which aren't hidden."""
+    """A Bot's own chat, or a Session with it. A hidden Bot still speaks up in rooms, which aren't hidden."""
     home = _home()
 
     def deliver_unless_hidden() -> None:
         if not _is_hidden(home):
-            deliver(kind, title, preview, chat, interim=interim, prompt=prompt, ask=ask)
+            deliver(kind, title, preview, chat, interim=interim, prompt=prompt, ask=ask, session=session)
 
     threading.Thread(target=_safely, args=(deliver_unless_hidden,), daemon=True).start()
 
@@ -393,28 +417,29 @@ def _internal() -> bool:
         return False
 
 
-def on_interim(text="", surface="", turn_id="", **_) -> None:
+def on_interim(text="", surface="", turn_id="", session_id="", **_) -> None:
     """What a Bot says before it's done, such as "On it, looking now". A turn `pre_llm_call` didn't
     see start, like a side question's fork, stays quiet."""
     with _LOUD_TURNS_LOCK:
         loud = bool(turn_id) and turn_id in _LOUD_TURNS
     if loud and not _internal():
-        _notify(text, surface, interim=True)
+        _notify(text, surface, interim=True, session_id=session_id)
 
 
-def on_reply(assistant_response="", platform="", conversation_history=None, **_) -> None:
+def on_reply(assistant_response="", platform="", conversation_history=None, session_id="", **_) -> None:
     if _is_loud(platform, conversation_history) and not _internal():
-        _notify(assistant_response, platform)
+        _notify(assistant_response, platform, session_id=session_id)
 
 
-def _notify(response, platform: str, interim: bool = False) -> None:
+def _notify(response, platform: str, interim: bool = False, session_id: str = "") -> None:
     # A Bot that chose not to reply (`[SILENT]`, often a routine or a finished process) has no news.
     words = said(response)
     if not isinstance(words, str) or not words.strip():
         return
     text = words
     if platform in _CHAT_PLATFORMS:
-        _push_unless_hidden("message", "{name}", text, _profile(), interim)
+        profile = _profile()
+        _push_unless_hidden("message", "{name}", text, profile, interim, session=_session_chat(session_id, profile))
     elif platform == _ROOM_PLATFORM:
         threading.Thread(target=_safely, args=(_deliver_room_reply, _profile(), text, interim), daemon=True).start()
 
@@ -500,7 +525,7 @@ def on_prompt(session_id="", kind="", prompt_id="", params=None, **_) -> None:
     # Only the app's own Bot Chat shows the request there; one asked in another app's chat is
     # answered in that app, so its notification offers no answers.
     ask = ask_for(kind, params) if store.is_app_chat(session_id) else None
-    _push_unless_hidden("needs_you", "{name} needs you", asks, chat, prompt=prompt_id, ask=ask)
+    _push_unless_hidden("needs_you", "{name} needs you", asks, chat, prompt=prompt_id, ask=ask, session=_session_chat(session_id, chat))
 
 
 def on_prompt_settled(prompt_id="", **_) -> None:

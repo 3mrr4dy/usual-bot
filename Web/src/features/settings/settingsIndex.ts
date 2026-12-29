@@ -42,7 +42,9 @@ export const settingsEntries: SettingsEntry[] = [
   { title: 'Hermes plugins', page: 'plugins', words: 'extensions enable disable installed إضافات ملحقات تفعيل' },
   { title: 'Apps for a Bot', page: 'bots', search: '?section=apps', words: 'mcp connector add catalog server موصل تطبيق' },
   { title: 'Skills', page: 'skills', words: 'capabilities abilities hub install add enable disable مهارات قدرات إضافة تفعيل' },
-  { title: 'Bot profile, model and memory', page: 'bots', words: 'instructions thinking context edit routines vault allowed machine تعليمات ذاكرة ملف' },
+  { title: 'What a Bot remembers', page: 'memory', words: 'memory memories notes forget delete edit about me ذاكرة ذكريات ملاحظات نسيان حذف' },
+  { title: 'A Bot’s model and backups', page: 'bots', search: '?section=model', words: 'provider switch fallback unavailable limit recovery نموذج مزود احتياطي بديل حدود' },
+  { title: 'Bot profile and instructions', page: 'bots', words: 'instructions thinking context edit routines vault allowed machine تعليمات ملف' },
   { title: 'Usage', page: 'usage', words: 'tokens cost limits plan استخدام تكلفة' },
   { title: 'Usual Bot plugin', page: 'plugins', words: 'install update إضافة تثبيت تحديث' },
   { title: 'Bot’s Browser and Computer', page: 'plugins', words: 'browse screen desktop متصفح حاسوب' }

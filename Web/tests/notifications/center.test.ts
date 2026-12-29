@@ -6,6 +6,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AppInfo } from '@shared/api'
 import { createDemoApp } from '@/demo'
 import type { AgentAlert } from '@/model/chat/cachedThread'
+import { workspaceOf } from '@/model/chat/workspace'
+import { makeContact } from '@/model/contact'
 import { memoryStore, NotificationChoices } from '@/model/notifications/choices'
 import { NotificationCenter } from '@/model/notifications/center'
 import { alertsOf } from '@/model/notifications/alertRules'
@@ -93,6 +95,44 @@ describe('NotificationCenter', () => {
     app.events.emit('alertsCleared', { gatewayId: model.id, contactId: 'scribe' })
     await settle()
     expect(showing).toEqual([])
+  })
+
+  describe('Sessions', () => {
+    /** A Session of Forge's, as opening it makes one, with a title the list gave it. */
+    function withSession() {
+      const made = setUp()
+      const { model } = made
+      model.sessionContacts.set('session:s1', makeContact({ id: 'session:s1', name: 'Session', chatId: 's1', details: { profile: 'forge' } }))
+      const listed = vi.spyOn(workspaceOf(model), 'rows', 'get').mockReturnValue([{ id: 's1', storedId: 's1', title: 'Fix the login bug', preview: '', updatedAt: 0, pinned: false, archived: false, running: false, profile: 'forge' }])
+      const opens: string[] = []
+      made.center.events.on('inTab', ({ contact }) => opens.push(contact.id))
+      return { ...made, listed, opens }
+    }
+
+    it('says which Session replied, and opens that one', async () => {
+      const { model, inTab, opens } = withSession()
+      model.heard({ id: 's', kind: 'message', preview: 'Fixed.' }, 'session:s1')
+      await settle()
+      expect(inTab).toEqual(['Fix the login bug'])
+      expect(opens).toEqual(['session:s1'])
+    })
+
+    it('keeps its title out with previews off, and tags it apart from its Bot', async () => {
+      vi.stubGlobal('document', { visibilityState: 'hidden', querySelector: () => null })
+      const { model, choices, posted } = withSession()
+      choices.set('previews', false)
+      model.heard({ id: 's', kind: 'message', preview: 'Fixed.' }, 'session:s1')
+      await settle()
+      expect(posted).toEqual([expect.objectContaining({ title: 'Session', body: expect.not.stringContaining('Fixed'), tag: 'demo-work/session:s1' })])
+    })
+
+    it('is quiet while its Bot is muted', async () => {
+      const { model, inTab } = withSession()
+      await alertsOf(model).mute('forge', 'untilTurnedOn')
+      model.heard({ id: 's', kind: 'message', preview: 'Fixed.' }, 'session:s1')
+      await settle()
+      expect(inTab).toEqual([])
+    })
   })
 
   it('shows this browser signed up in the demo, without sending anything', () => {

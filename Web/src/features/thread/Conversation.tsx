@@ -40,6 +40,7 @@ import { MediaContext, type MediaSource } from '@/features/thread/mediaSource'
 import { usePictureViewer } from '@/features/pictures/PictureViewer'
 import { type MessageActions, MessageActionsContext } from '@/features/thread/messageActions'
 import { BotDirectoryContext, type BotDirectory } from '@/features/thread/ReportLines'
+import { DeliveryRecovery } from '@/features/thread/DeliveryRecovery'
 import { OutboxBubbles } from '@/features/thread/OutboxBubbles'
 import { useSealedInPlace } from '@/features/thread/replyStream'
 import { StreamingReply } from '@/features/thread/StreamingReply'
@@ -252,6 +253,8 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
 
   /** What you wrote offline, at the end of the chat (`OutboxBubbles`). */
   const outbox = thread.outbox
+  const undelivered = thread.undelivered
+  const recovers = undelivered.length > 0 || thread.replyIsMissing
   /** What follows the message you're rewriting shows faded: Send replaces it. */
   const editing = composer.editing
   const renderRow = (row: Row, dates: ReadonlyMap<number, string>): ReactNode => {
@@ -261,7 +264,12 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
       case 'cards':
         return cards
       case 'outbox':
-        return <OutboxBubbles thread={thread} messages={outbox} />
+        return (
+          <div className="flex flex-col gap-3">
+            {recovers && <DeliveryRecovery gateway={gateway} contact={contact} thread={thread} />}
+            {outbox.length > 0 && <OutboxBubbles thread={thread} messages={outbox} />}
+          </div>
+        )
       case 'exchange': {
         const exchange = row.exchange
         const first = items[exchange.start]
@@ -318,7 +326,7 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
     }
   }
 
-  const arrival = [items.length, running ? 1 : 0, waitingKey, thread.state.live.todos.length > 0 ? 1 : 0, thread.state.live.helpers.length > 0 ? 1 : 0, outbox.length].join('|')
+  const arrival = [items.length, running ? 1 : 0, waitingKey, thread.state.live.todos.length > 0 ? 1 : 0, thread.state.live.helpers.length > 0 ? 1 : 0, outbox.length, undelivered.length, thread.replyIsMissing ? 1 : 0].join('|')
   const written = useMemo(() => items.filter((item) => item.content.kind === 'user').length, [items])
   // One waiting offline counts from the start, as in a room: writing it brings the end into view, and its going doesn't.
   const sent = written + outbox.length
@@ -346,7 +354,7 @@ export function Conversation({ gateway, contact, thread, openFile }: { gateway: 
                     items={items}
                     load={load}
                     placeKey={`${gateway.id}/${contact.id}`}
-                    rows={(start) => [...transcriptRows(items, cardsAt, start, exchanges, showsTools), ...(outbox.length > 0 ? [{ kind: 'outbox', id: -3 } as const] : [])]}
+                    rows={(start) => [...transcriptRows(items, cardsAt, start, exchanges, showsTools), ...(outbox.length > 0 || recovers ? [{ kind: 'outbox', id: -3 } as const] : [])]}
                     renderRow={renderRow}
                     datedItems={datedItems}
                     newLine={newLine}

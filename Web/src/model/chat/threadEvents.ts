@@ -85,6 +85,7 @@ export class ThreadEvents {
       this.elsewhereTurnStart = this.state.items.length
       this.elsewherePrompt = null
     }
+    this.confirmFromEvent(payload)
     const wasRunning = this.state.isRunning
     const itemsBefore = this.state.items.length
     // A reply to another Bot goes back to it; that Bot's report to you is the news.

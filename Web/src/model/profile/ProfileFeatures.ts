@@ -13,6 +13,8 @@ import { attachToGateways } from '@/model/gateway/attachments'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
 import { ConnectorList } from '@/model/apps/ConnectorList'
 import { MCPServerList } from '@/model/apps/MCPServerList'
+import { MemoryList } from '@/model/memory/MemoryList'
+import { BotModel } from '@/model/profile/BotModel'
 import { profilePath } from '@/model/profile/http'
 import { parseGatewayStatus } from '@/model/gatewayStatus'
 import { GatewayRoutines } from '@/model/routines/backend'
@@ -30,6 +32,8 @@ export interface DemoLists {
   skills(profile: string): SkillList
   apps(profile: string): MCPServerList
   connectors(profile: string): ConnectorList
+  memories(profile: string): MemoryList
+  botModel(profile: string): BotModel
 }
 
 export class ProfileFeatures {
@@ -37,6 +41,8 @@ export class ProfileFeatures {
   private skillLists = new Map<string, SkillList>()
   private appLists = new Map<string, MCPServerList>()
   private connectorLists = new Map<string, ConnectorList>()
+  private memoryLists = new Map<string, MemoryList>()
+  private botModels = new Map<string, BotModel>()
   /** Token use across Bots, for Settings › Usage. */
   usage: UsageOverview
   /** Each Bot's subscription limits, for Settings › Usage and rooms. */
@@ -150,12 +156,36 @@ export class ProfileFeatures {
     return list
   }
 
+  /** What `contact`'s profile remembers. Call `refresh()` to load it. */
+  memories(contact: Contact): MemoryList {
+    let list = this.memoryLists.get(contact.id)
+    if (!list) {
+      const profile = profileOf(contact)
+      list = this.demo?.memories(profile) ?? new MemoryList(profile, () => (this.model.onlineLink ? this.model.http : null))
+      this.memoryLists.set(contact.id, list)
+    }
+    return list
+  }
+
+  /** The model `contact`'s new chats start on, and its backups. Call `refresh()` to load them. */
+  botModel(contact: Contact): BotModel {
+    let found = this.botModels.get(contact.id)
+    if (!found) {
+      const profile = profileOf(contact)
+      found = this.demo?.botModel(profile) ?? new BotModel(profile, () => this.model.onlineLink, () => (this.model.onlineLink ? this.model.http : null), () => this.model.readRosterSoon())
+      this.botModels.set(contact.id, found)
+    }
+    return found
+  }
+
   /** A Bot renamed on the gateway or gone: its lists reload when next opened. */
   private drop(id: string) {
     this.routineLists.delete(id)
     this.skillLists.delete(id)
     this.appLists.delete(id)
     this.connectorLists.delete(id)
+    this.memoryLists.delete(id)
+    this.botModels.delete(id)
   }
 }
 

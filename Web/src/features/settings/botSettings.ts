@@ -13,10 +13,10 @@ import { type Contact, isMainBot, profileOf } from '@/model/contact'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
 import { useActiveGateway } from '@/model/react'
 
-export type BotSection = 'overview' | 'apps'
+export type BotSection = 'overview' | 'model' | 'apps'
 
 /** The pages that change their own address as you use them, so a change mustn't reopen them. */
-export const keepsPlace: ReadonlySet<SettingsPage> = new Set<SettingsPage>(['bots', 'connections', 'skills', 'plugins'])
+export const keepsPlace: ReadonlySet<SettingsPage> = new Set<SettingsPage>(['bots', 'connections', 'skills', 'memory', 'plugins'])
 
 export function botsOf(gateway: GatewayModel): Contact[] {
   return gateway.contacts.filter((contact) => contact.kind === 'agent').sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
@@ -39,7 +39,7 @@ export function useSettingsQuery() {
   const remember = (id: string) => { if (gateway) lastPicked.set(gateway, { id, origin }) }
   const named = search.get('section')
   return {
-    section: (named === 'apps' || search.get('app') ? 'apps' : 'overview') as BotSection,
+    section: (named === 'apps' || search.get('app') ? 'apps' : named === 'model' ? 'model' : 'overview') as BotSection,
     view: search.get('view') === 'accounts' ? ('accounts' as const) : ('bots' as const),
     app: search.get('app'),
     find: search.get('find'),
