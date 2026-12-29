@@ -4,7 +4,7 @@
  */
 import { LoaderCircle, TriangleAlert } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { FieldNote, ProfileFailure, ProfileForm, ProfileNote, ProfileRow, ProfileSection } from '@/features/profile/ProfileParts'
 import { Confirm } from '@/features/settings/gateway/Confirm'
@@ -21,6 +21,7 @@ export function BotModelSettings({ bot: shared, agentName, online }: { bot: BotM
   const bot = useModel(shared)
   const navigation = useShellNavigation()
   const navigate = useNavigate()
+  const { state } = useLocation()
   const [picking, setPicking] = useState<'default' | 'backup' | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [dearer, setDearer] = useState<{ route: ModelRoute; message: string } | null>(null)
@@ -83,7 +84,7 @@ export function BotModelSettings({ bot: shared, agentName, online }: { bot: BotM
               Check Again
             </Button>
             {trouble?.kind !== 'limited' && (
-              <Button type="button" size="sm" variant="secondary" onClick={() => navigate({ pathname: settingsPath('gateway'), search: '?page=models' }, { replace: true })}>
+              <Button type="button" size="sm" variant="secondary" onClick={() => navigate({ pathname: settingsPath('gateway'), search: '?page=models' }, { replace: true, state })}>
                 Sign-Ins and Keys
               </Button>
             )}

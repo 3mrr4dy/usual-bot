@@ -228,6 +228,88 @@ export function newestPage(items: readonly TranscriptItem[]): number | null {
   return items.length === 0 ? null : items[Math.max(items.length - windowFirst, 0)].id
 }
 
+/** Up to this many messages from the end, a jump builds everything from its message on, as reading up to it would. */
+export const windowNear = 120
+/** Rows built before the ones far behind the reader are let go, away from the end. */
+export const windowMost = 240
+/** What a jump further back builds around its message, counting what gets a row. */
+const farBefore = 30
+const farAfter = 40
+/** Fewer than this beside a message can't put it in the middle. */
+const farEdge = 10
+
+/** The messages built, by ID. `first` null: the newest page. `last` null: down to the end of the conversation, with what's live. */
+export interface TranscriptWindow {
+  first: number | null
+  last: number | null
+}
+
+/** The items a window shows, `[start, end)`. */
+export function windowBounds(items: readonly TranscriptItem[], { first, last }: TranscriptWindow): { start: number; end: number } {
+  if (last === null) return { start: windowStart(items, first), end: items.length }
+  const exact = items.findIndex((item) => item.id === last)
+  // Undo can remove the last item shown; the one before it takes its place.
+  const end = (exact >= 0 ? exact : items.findLastIndex((item) => item.id < last)) + 1
+  return { start: Math.min(windowStart(items, first), Math.max(end - 1, 0)), end }
+}
+
+/** The window of `[start, end)`. */
+function windowOf(items: readonly TranscriptItem[], start: number, end: number): TranscriptWindow {
+  return { first: items[start]?.id ?? null, last: end >= items.length ? null : items[end - 1].id }
+}
+
+/**
+ * The window that shows `target`: `current` when it does already, one down to the end when it's near
+ * that, and otherwise only the messages around it. `counts` leaves out items that get no row.
+ */
+export function windowAround(items: readonly TranscriptItem[], current: TranscriptWindow, target: number, counts: (item: TranscriptItem) => boolean = () => true): TranscriptWindow {
+  const index = items.findIndex((item) => item.id === target)
+  if (index < 0) return current
+  const { start, end } = windowBounds(items, current)
+  const hasRoom = end === items.length || ((start === 0 || index - start >= farEdge) && end - index > farEdge)
+  if (index >= start && index < end && hasRoom) return current
+  if (items.length - index <= windowNear) return { first: items[Math.min(index, windowStart(items, null))].id, last: null }
+  let from = index
+  for (let left = farBefore; from > 0 && left > 0; from--) if (counts(items[from - 1])) left--
+  let to = index + 1
+  for (let left = farAfter; to < items.length && left > 0; to++) if (counts(items[to])) left--
+  return windowOf(items, from, to)
+}
+
+/** The window with a page more after it; it goes down to the end of the conversation once it gets there. */
+export function showingLater(items: readonly TranscriptItem[], current: TranscriptWindow, count = windowPage): TranscriptWindow {
+  const { start, end } = windowBounds(items, current)
+  return windowOf(items, start, end + count)
+}
+
+/** The same messages in another copy of the transcript that ends as the last one did, where they're numbered afresh and may have more above. */
+export function windowAfterReload(items: readonly TranscriptItem[], before: { count: number; start: number; end: number }): TranscriptWindow {
+  const more = items.length - before.count
+  const end = before.end + more
+  if (end <= 0) return { first: newestPage(items), last: null }
+  const start = Math.max(before.start + more, 0)
+  return windowOf(items, end >= items.length ? Math.min(start, windowStart(items, null)) : start, end)
+}
+
+/**
+ * The rows of a window that ends at `end`, before the conversation does. What's live, waiting on you
+ * or unsent belongs after messages that aren't built: it's `away`, kept with what you typed in it but
+ * out of sight. Cards between two of the messages stay. `end` null: all of them, down to the end.
+ */
+export function rowsUntil(rows: readonly Row[], end: number | null): { row: Row; away: boolean }[] {
+  if (end === null) return rows.map((row) => ({ row, away: false }))
+  const kept = rows.filter((row) => (rangeOf(row)?.[0] ?? 0) < end)
+  const first = kept.findIndex((row) => rangeOf(row) !== null)
+  const last = kept.findLastIndex((row) => rangeOf(row) !== null)
+  return kept.map((row, index) => ({ row, away: rangeOf(row) === null && !(first >= 0 && index > first && index < last) }))
+}
+
+/** The row that shows `target`: its own, the exchange it's folded into, or the one before a line that's hidden. */
+export function rowShowing(rows: readonly Row[], items: readonly TranscriptItem[], target: number): number | null {
+  const index = items.findIndex((item) => item.id === target)
+  return (rows.findLast((row) => (rangeOf(row)?.[0] ?? Infinity) <= index) ?? rows.find((row) => rangeOf(row) !== null))?.id ?? null
+}
+
 /**
  * The newest message showing each widget file. A Bot can write a new message's widget to a file
  * an earlier message already showed. The gateway keeps only the newest page, so the earlier widget

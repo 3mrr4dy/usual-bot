@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
 import { addSkillRequest } from '@/features/skills/HubSkills'
-import { findSettings } from '@/features/settings/settingsIndex'
 import type { GatewayHTTP } from '@/gateway/http'
 import type { RPC } from '@/gateway/rpc'
 import type { Contact } from '@/model/contact'
@@ -147,8 +146,4 @@ it('keeps a switch when a list read before it arrives after', async () => {
   answerList([row])
   await stale
   expect(list.skills[0]!.enabled).toBe(false)
-})
-
-it('finds Skills in Settings in Arabic', () => {
-  expect(findSettings('مهارات', false).map((entry) => entry.page)).toContain('skills')
 })

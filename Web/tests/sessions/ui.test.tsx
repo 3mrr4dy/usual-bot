@@ -19,7 +19,12 @@ vi.mock('@/model/chat/sessionCatalog', () => ({
   sessionListLimit: 500
 }))
 vi.mock('@/features/sessions/ContinueSession', () => ({ showContinueSession: mocks.showContinueSession }))
-vi.mock('@/features/sessions/useHistorySearch', () => ({ useHistorySearch: (...[, , , query]: string[]) => ({ hits: query ? mocks.hits : new Map(), searching: false, problem: null, limits: [], retry: () => undefined }) }))
+vi.mock('@/features/sessions/useHistorySearch', () => ({
+  useHistorySearch: (...[, , , query]: string[]) => ({
+    hits: query ? mocks.hits : new Map(), searching: false, problem: null, limits: [], retry: () => undefined,
+    older: { more: 0, older: 0, phase: undefined, reads: 'chats', start: vi.fn(), stop: vi.fn() }
+  })
+}))
 vi.mock('@/features/thread/NewChat', () => ({
   askNewChat: mocks.askNewChat,
   EarlierChatSheet: (props: Record<string, unknown>) => {

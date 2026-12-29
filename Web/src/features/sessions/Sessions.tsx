@@ -16,6 +16,7 @@ import { proseOf } from '@/features/sessions/sessionContext'
 import { sessionGroups, sessionRow, type SessionRow } from '@/features/sessions/sessionList'
 import { RenameForm, SessionRowView } from '@/features/sessions/SessionRow'
 import { useSessionsAddress, useSessionsLink, useSessionsShowing } from '@/features/sessions/sessionsAddress'
+import { SearchOlder } from '@/features/search/SearchOlder'
 import { useHistorySearch } from '@/features/sessions/useHistorySearch'
 import { useSessions } from '@/features/sessions/useSessions'
 import type { ShellUI } from '@/features/shell/ShellContext'
@@ -338,7 +339,7 @@ function Group({ title, label = title, children }: { title: string; label?: stri
 
 /** Under the results: that there are none, what wasn't looked at, or why the messages couldn't be. */
 function SearchNote({ query, count, finds }: { query: string; count: number; finds: ReturnType<typeof useHistorySearch> }) {
-  const { searching, problem, limits, retry } = finds
+  const { searching, problem, limits, retry, older } = finds
   return (
     <div className="flex flex-col gap-1 px-3 py-2 text-[12.5px] text-secondary-ink">
       <p role="status" className={count > 0 ? 'sr-only' : 'py-8 text-center text-[13px] text-balance'}>
@@ -357,6 +358,7 @@ function SearchNote({ query, count, finds }: { query: string; count: number; fin
           {line}
         </p>
       ))}
+      <SearchOlder older={older} noun="chat" />
     </div>
   )
 }

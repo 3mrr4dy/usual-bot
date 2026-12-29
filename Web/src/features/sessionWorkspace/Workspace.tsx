@@ -11,10 +11,12 @@ import { emptyListText } from '@/gateway/linkStatus'
 import { useModel } from '@/model/observable'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
 import { draftSyncOf } from '@/model/chat/draftSync'
-import { sessionContact, workspaceOf, type SessionWorkspace } from '@/model/chat/workspace'
+import { copyBlock, copySession } from '@/model/chat/sessionCopy'
+import { sessionContact, workspaceOf, type SessionWorkspace, type WorkspaceRow } from '@/model/chat/workspace'
 import { gatewayPath } from '@/features/shell/routes'
 import { chatNumber, withShortcut } from '@/features/shell/keyboard'
 import { ShellPages } from '@/features/shell/ShellPages'
+import { useShell } from '@/features/shell/ShellContext'
 import { useShortcut } from '@/features/shell/useShortcuts'
 import type { UpdateWatch } from '@/features/shell/updates'
 import { ThreadPane } from '@/features/thread/ThreadPane'
@@ -24,6 +26,7 @@ import { SessionFooter } from './SessionFooter'
 import { SessionPane } from './SessionPane'
 import { SessionDraft } from './SessionDraft'
 import { SessionDraftConflict } from './SessionDraftConflict'
+import { type DuplicateAction, DuplicateSheet } from './DuplicateSession'
 import { SessionBranch, type StartBranch } from './SessionBranch'
 import { branchTitle } from './branchContext'
 import { SessionRail } from './SessionRail'
@@ -107,6 +110,7 @@ function ProfilePicker({ workspace, compact = false }: { workspace: SessionWorks
 
 export function Workspace({ gateway, selected: routed, phone, watch }: { gateway: GatewayModel; selected: string | null; phone: boolean; watch: UpdateWatch }) {
   const workspace = useModel(workspaceOf(gateway))
+  const { showDialog } = useShell()
   const location = useLocation()
   const navigate = useNavigate()
   // The router draws a new address in a transition: until then the last session would stay on screen, and take
@@ -178,6 +182,9 @@ export function Workspace({ gateway, selected: routed, phone, watch }: { gateway
     // With any tab added or closed just before, in one paint.
     if (key) flushSync(() => setGoing({ id, newTab, key }))
   }
+  // For a sheet that outlives the draw it was opened from.
+  const latestSelect = useRef(select)
+  latestSelect.current = select
   const tabs = useModel(sessionTabsOf(gateway))
   // A kept id is only a wish: a tab shows, and opens, what this gateway lists now.
   const tabRows = tabs.ids.flatMap((id) => rows.find((item) => item.id === id && !item.unavailable) ?? [])
@@ -272,6 +279,20 @@ export function Workspace({ gateway, selected: routed, phone, watch }: { gateway
     if (window.matchMedia('(pointer: fine)').matches) setTimeout(() => composerState(gateway.id, key).requestFocus(), 50)
     return null
   }
+  const duplicate = (from: WorkspaceRow): DuplicateAction | null => {
+    const blocked = copyBlock(gateway, from)
+    if (blocked === null) return null
+    const copy = async () => {
+      const page = window.location.pathname
+      const made = await copySession(gateway, from.id)
+      if ('problem' in made) return made.problem
+      tabs.add(made.id)
+      if (here.current && page === window.location.pathname) latestSelect.current(made.id)
+      toast('Session duplicated')
+      return null
+    }
+    return { blocked, run: () => showDialog((close) => <DuplicateSheet row={from} onDuplicate={copy} close={close} />) }
+  }
   useShortcut('newChat', create)
   const size = useSessionSidebarSize()
   const rail = !phone && size.isRail
@@ -350,7 +371,7 @@ export function Workspace({ gateway, selected: routed, phone, watch }: { gateway
             rows={rows} selected={selected} loading={loading} error={failedInList ?? listError} offline={offline} creating={workspace.creating} older={older}
             onNew={create} onSelect={select} onOpenTab={openTab} onFind={find} onRetry={() => (failedInList ? create() : retry(selected))}
             onRename={(id, title) => workspace.change(id, { title })} onPin={(id, pinned) => workspace.change(id, { pinned })}
-            onArchive={archive}
+            onArchive={archive} duplicate={duplicate}
           />
           <SessionFooter gateway={gateway} phone={phone} watch={watch} />
         </>
@@ -378,7 +399,8 @@ export function Workspace({ gateway, selected: routed, phone, watch }: { gateway
           firstMessage={draft.text} onFirstMessage={(value) => { draft.setText(value); setDismissed(true) }} onStart={() => start(true)} creating={workspace.creating} startError={createError} offline={offline}
           onRename={(title) => item && workspace.change(item.id, { title })}
           onPin={(pinned) => item && workspace.change(item.id, { pinned })}
-          onArchive={() => item && archive(item.id, !item.archived)}>
+          onArchive={() => item && archive(item.id, !item.archived)}
+          duplicate={item && duplicate(item)}>
           {item && (
             <SessionBranch key={item.id} gateway={gateway} row={item} onBranch={branch}>
               <div className="flex h-full min-h-0 flex-col">

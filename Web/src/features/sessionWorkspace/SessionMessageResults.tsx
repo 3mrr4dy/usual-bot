@@ -4,6 +4,7 @@ import { useRef } from 'react'
 import { ContextMenuEntries, type MenuEntry } from '@/components/menu'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { Highlight } from '@/features/search/Highlight'
+import { SearchOlder } from '@/features/search/SearchOlder'
 import { searchWords } from '@/lib/arabicSearch'
 import { textDirection } from '@/lib/bidi'
 import { cn } from '@/lib/utils'
@@ -28,7 +29,7 @@ interface Props {
 
 export function SessionMessageResults({ search, below, sessionsMatch, selected, profileOf, onOpen, onOpenTab }: Props) {
   const root = useRef<HTMLElement>(null)
-  const { term, on, searching, failed, hits, limits } = search
+  const { term, on, searching, failed, hits, limits, older } = search
   const words = searchWords(term)
   // The button pressed goes away: the keyboard's place stays here.
   const press = (action: () => void) => () => {
@@ -64,6 +65,7 @@ export function SessionMessageResults({ search, below, sessionsMatch, selected, 
         </div>
       )}
       {limits.map(limit => <p key={limit} dir="auto" className="px-3 pt-2 text-[12px] leading-4 wrap-anywhere text-secondary-ink">{limit}</p>)}
+      <SearchOlder older={older} noun="session" className="px-3 pt-1" />
     </section>
   )
 }

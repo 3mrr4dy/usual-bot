@@ -57,6 +57,7 @@ function useOpenEntry(page: SettingsPage | null): (entry: SettingsEntry) => void
   const navigate = useNavigate()
   const location = useLocation()
   const isPhone = useIsPhone()
+  const { openActivity } = useShellNavigation()
   const [target, setTarget] = useState<SettingsEntry | null>(null)
   useLayoutEffect(() => {
     if (!target?.section || target.page !== page) return
@@ -67,6 +68,8 @@ function useOpenEntry(page: SettingsPage | null): (entry: SettingsEntry) => void
     heading.scrollIntoView({ block: 'start' })
   }, [target, page])
   return (entry) => {
+    // Closing it comes back here.
+    if (entry.page === 'activity') return openActivity()
     // A new object, so the same one chosen again scrolls again.
     setTarget({ ...entry })
     const state = location.state as ListState

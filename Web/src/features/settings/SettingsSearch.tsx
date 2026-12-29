@@ -1,16 +1,21 @@
 /** Settings' search results: the setting, the page it's on, and a click to go there. */
+import { Activity } from 'lucide-react'
 import { settingsPages } from '@/features/settings/settingsPages'
 import { findSettings, type SettingsEntry } from '@/features/settings/settingsIndex'
+import { useActiveGateway } from '@/model/react'
+
+/** Activity isn't one of Settings' pages, so its result says it leaves them. */
+const activity = { title: 'Opens its own page', icon: Activity }
 
 export function SettingsResults({ query, isPhone, open }: { query: string; isPhone: boolean; open: (entry: SettingsEntry) => void }) {
-  const found = findSettings(query, isPhone)
+  const found = findSettings(query, isPhone, useActiveGateway())
   return (
     <div className="flex flex-col gap-0.5">
       <p role="status" className="px-3 py-1 text-[12px] text-secondary-ink">
         {found.length === 0 ? `No settings match “${query.trim()}”.` : found.length === 1 ? '1 setting' : `${found.length} settings`}
       </p>
       {found.map((entry) => {
-        const page = settingsPages.find((item) => item.id === entry.page)!
+        const page = settingsPages.find((item) => item.id === entry.page) ?? activity
         const Icon = page.icon
         return (
           <button

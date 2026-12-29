@@ -25,6 +25,10 @@ export interface WorkspaceRow {
   storedId?: string
   draft?: boolean
   unavailable?: boolean
+  /** Hermes has it saved, not only running. */
+  stored?: boolean
+  /** How many messages it has, when the gateway says. */
+  messages?: number
 }
 
 const owner = 'default'
@@ -62,6 +66,7 @@ export function regularSessions(result: unknown, profile = owner, keepEmpty?: (k
     const timestamp = Number(row.last_active_at ?? row.last_active ?? row.started_at)
     const item = entry(id, str(row.title) || str(row.root_title) || '', str(row.preview) || '', Number.isFinite(timestamp) ? timestamp * 1000 : 0, profile)
     item.running = row.running === true
+    if (typeof row.message_count === 'number') item.messages = row.message_count
     found.set(id, item)
   }
   return [...found.values()]
@@ -93,6 +98,8 @@ export class SessionWorkspace extends Observable {
   listError: string | null = null
   createError: string | null = null
   loadedOn: number | null = null
+  /** The connection whose Hermes turned out to have no `session.branch_stored`. */
+  copiesMissingOn: number | null = null
   get error() { return this.createError ?? this.listError }
 
   /** Avoid fetching every profile's history on each Bot Chat activity update. */
@@ -309,7 +316,7 @@ export class SessionWorkspace extends Observable {
           continue
         }
         if (!append && results.every((result) => result.status === 'fulfilled')) this.emptied.delete(profile)
-        for (const result of results) {
+        for (const [index, result] of results.entries()) {
           if (result.status === 'rejected') {
             incomplete.add(profile)
             this.listError = label + ' · ' + describeError(result.reason)
@@ -317,6 +324,11 @@ export class SessionWorkspace extends Observable {
           }
           for (const [id, row] of result.value) {
             const saved = entries.get(id)
+            if (index === 0) row.stored = true
+            else if (saved?.stored) {
+              row.stored = true
+              row.messages = saved.messages ?? row.messages
+            }
             // Live summaries can omit the preview, title and last activity.
             if (saved && !saved.unavailable) {
               if (append && saved.running && !row.running) continue
@@ -399,6 +411,26 @@ export class SessionWorkspace extends Observable {
       this.creating = false
       this.changed()
     }
+  }
+
+  copiesAreMissing(connection: number) {
+    this.copiesMissingOn = connection
+    this.changed()
+  }
+
+  /** Lists the copy Hermes made of `from` (`sessionCopy.ts`). A retried copy can be listed already. */
+  addCopy(from: WorkspaceRow, storedId: string, messages: number, title: string): string | null {
+    const id = rowKey(from.profile, storedId)
+    if (!validId(storedId) || storedId.startsWith('@') || id === from.id || !this.profiles.has(from.profile) || this.gateway.contacts.some((bot) => bot.chatId === storedId && profileOf(bot) === from.profile)) return null
+    const known = this.entries.get(id)
+    if (!known || known.unavailable) {
+      this.unpublished.add(id)
+      this.entries.set(id, { ...entry(storedId, '', from.preview, Date.now(), from.profile), stored: true, messages })
+    }
+    // The original's name can be its first words, so this one isn't synced until you change it.
+    if (!this.labels[sessionContact(id)]?.title) this.change(id, { title, generated: true })
+    this.changed()
+    return id
   }
 
   /** Only an id returned by this gateway, for this profile, can become an open chat. */

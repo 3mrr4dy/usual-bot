@@ -353,6 +353,18 @@ export async function readOlderMessages(model: GatewayModel, contact: Contact, e
   return readPage(model, contact, earlier, transcript)
 }
 
+/**
+ * Where `transcript` ends, without its messages: `readOlderMessages` from here answers with the next
+ * page alone. `null` when the gateway gave no way on.
+ */
+export function olderPlace(transcript: EarlierTranscript): EarlierTranscript | null {
+  const source = windows.get(transcript)
+  if (!source || !transcript.nextCursor) return null
+  const place: EarlierTranscript = { items: [], isCut: true, nextCursor: transcript.nextCursor }
+  windows.set(place, source)
+  return place
+}
+
 async function readPage(model: GatewayModel, contact: Contact, earlier: EarlierChat, previous?: EarlierTranscript): Promise<EarlierTranscript> {
   const http = model.onlineLink ? model.http : null
   if (!http) throw new Error(errorWords.disconnected)

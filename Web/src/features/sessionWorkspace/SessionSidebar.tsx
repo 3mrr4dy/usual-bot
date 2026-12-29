@@ -1,4 +1,4 @@
-import { Archive, ArchiveRestore, ChevronRight, Ellipsis, LoaderCircle, PanelTop, Pencil, Pin, PinOff, Plus, Search, X } from 'lucide-react'
+import { Archive, ArchiveRestore, ChevronRight, Copy, Ellipsis, LoaderCircle, PanelTop, Pencil, Pin, PinOff, Plus, Search, X } from 'lucide-react'
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { ContextMenuEntries, DropdownMenuEntries, type MenuEntry, separator } from '@/components/menu'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { useScrollEdges } from '@/features/sidebar/scrollEdges'
 import { cn } from '@/lib/utils'
 import '@/features/sidebar/sidebar.css'
+import type { DuplicateAction } from './DuplicateSession'
 import { openHandlers } from './openSession'
 import { iconButton, textButton } from './sessionLook'
 import { SessionListSkeleton } from './SessionStates'
@@ -57,17 +58,21 @@ interface SessionSidebarProps {
   onRename: (id: string, name: string) => void
   onPin: (id: string, pinned: boolean) => void
   onArchive: (id: string, archived: boolean) => void
+  /** Absent, or `null` for a session, when there's nothing to duplicate. */
+  duplicate?: (row: WorkspaceRow) => DuplicateAction | null
 }
 
 /** A profile's name, only when it isn't the one every session uses. */
 export const otherProfile = (row: WorkspaceRow) => (row.profile === 'default' ? '' : row.profileLabel?.trim() || row.profile)
 
-/** Open in new tab, rename, pin and archive: the same from a row's ⋯, a right-click or touch and hold, and the open session's title. */
-export function sessionMenu(row: WorkspaceRow, actions: { rename: () => void; pin: (pinned: boolean) => void; archive: (archived: boolean) => void; openTab?: () => void }): MenuEntry[] {
+/** Open in new tab, rename, duplicate, pin and archive: the same from a row's ⋯, a right-click or touch and hold, and the open session's title. */
+export function sessionMenu(row: WorkspaceRow, actions: { rename: () => void; pin: (pinned: boolean) => void; archive: (archived: boolean) => void; openTab?: () => void; duplicate?: DuplicateAction | null }): MenuEntry[] {
   const profile = otherProfile(row)
   const entries: MenuEntry[] = []
   if (actions.openTab && !row.unavailable) entries.push({ kind: 'item', label: 'Open in new tab', icon: PanelTop, onSelect: actions.openTab }, separator)
   entries.push({ kind: 'item', label: 'Rename', icon: Pencil, onSelect: actions.rename })
+  const { duplicate } = actions
+  if (duplicate) entries.push({ kind: 'item', label: 'Duplicate session…', icon: Copy, onSelect: duplicate.run, disabled: duplicate.blocked !== '', detail: duplicate.blocked || undefined })
   if (!row.archived) entries.push({ kind: 'item', label: row.pinned ? 'Unpin' : 'Pin', icon: row.pinned ? PinOff : Pin, onSelect: () => actions.pin(!row.pinned) })
   entries.push({ kind: 'item', label: row.archived ? 'Restore' : 'Archive', icon: row.archived ? ArchiveRestore : Archive, onSelect: () => actions.archive(!row.archived) })
   if (profile) entries.push(separator, { kind: 'note', label: `Profile: ${profile}` })
@@ -407,7 +412,7 @@ function SessionItem({ row, active, now, snippet, actions }: { row: WorkspaceRow
 
   const { onOpenTab } = actions
   const openTab = onOpenTab && !row.unavailable ? () => onOpenTab(row.id) : undefined
-  const entries = sessionMenu(row, { rename, openTab, pin: pinned => actions.onPin(row.id, pinned), archive: archived => actions.onArchive(row.id, archived) })
+  const entries = sessionMenu(row, { rename, openTab, duplicate: actions.duplicate?.(row), pin: pinned => actions.onPin(row.id, pinned), archive: archived => actions.onArchive(row.id, archived) })
   // Rename has the focus already: a closing menu mustn't take it back.
   const keepFocus = (event: Event) => {
     if (renaming.current) event.preventDefault()

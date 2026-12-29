@@ -29,6 +29,8 @@ export default defineConfig({
   },
   build: { outDir: 'dist', sourcemap: true },
   test: {
+    // Node's global localStorage shadows jsdom's per-window store on newer Node releases.
+    execArgv: ['--no-experimental-webstorage'],
     include: ['tests/**/*.test.ts', 'tests/**/*.test.tsx', 'server/**/*.test.ts', 'src/**/*.test.ts', 'src/**/*.test.tsx'],
     environment: 'node'
   }

@@ -14,6 +14,7 @@ import { offersExport } from '@/model/chat/chatExport'
 import { useActiveGateway, useThread } from '@/model/react'
 import { textDirection } from '@/lib/bidi'
 import { cn } from '@/lib/utils'
+import type { DuplicateAction } from './DuplicateSession'
 import { openHandlers } from './openSession'
 import { SessionModel, SessionModelSheet } from './SessionModel'
 import { otherProfile, sessionMenu, SessionNameForm, type WorkspaceRow } from './SessionSidebar'
@@ -48,10 +49,12 @@ interface SessionPaneProps {
   onRename: (name: string) => void
   onPin: (pinned: boolean) => void
   onArchive: () => void
+  /** Absent when there's nothing to duplicate. */
+  duplicate?: DuplicateAction | null
   children: ReactNode
 }
 
-export function SessionPane({ row, recent, phone, onSelect, onOpenTab, onNewTab, onCloseTab, tabs, onBack, onNew, firstMessage, onFirstMessage, onStart, creating, startError, offline, profilePicker, onRename, onPin, onArchive, children }: SessionPaneProps) {
+export function SessionPane({ row, recent, phone, onSelect, onOpenTab, onNewTab, onCloseTab, tabs, onBack, onNew, firstMessage, onFirstMessage, onStart, creating, startError, offline, profilePicker, onRename, onPin, onArchive, duplicate, children }: SessionPaneProps) {
   const writing = firstMessage.trim().length > 0
   return (
     <section aria-label={row?.title || 'Sessions'} className="session-pane flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-clip bg-pane text-ink">
@@ -59,7 +62,7 @@ export function SessionPane({ row, recent, phone, onSelect, onOpenTab, onNewTab,
         <header className={cn('relative z-[5] flex shrink-0 items-center gap-1 px-3', phone ? 'h-[60px]' : 'h-[58px]')}>
           {phone && <IconButton label="Back to sessions" icon={ChevronLeft} size={44} look="plain" className="-ms-1.5 text-ink rtl:[&_svg]:scale-x-[-1]" onClick={onBack} />}
           {/* Only the header's draft and open menu belong to a particular row. */}
-          <div className="flex min-w-0 flex-1">{row && <SessionTitle key={row.id} row={row} phone={phone} onNewTab={onNewTab} onCloseTab={onCloseTab} onRename={onRename} onPin={onPin} onArchive={onArchive} />}</div>
+          <div className="flex min-w-0 flex-1">{row && <SessionTitle key={row.id} row={row} phone={phone} onNewTab={onNewTab} onCloseTab={onCloseTab} onRename={onRename} onPin={onPin} onArchive={onArchive} duplicate={duplicate} />}</div>
           {/* A phone has the same in the title's menu. */}
           {row && !phone && <SessionModel key={row.id} contactId={sessionContact(row.id)} />}
           {tabs}
@@ -140,9 +143,9 @@ function lastUsed(at: number) {
   return date.toLocaleString(undefined, today ? { hour: 'numeric', minute: '2-digit' } : { month: 'short', day: 'numeric' })
 }
 
-type SessionTitleProps = Pick<SessionPaneProps, 'phone' | 'onNewTab' | 'onCloseTab' | 'onRename' | 'onPin' | 'onArchive'> & { row: WorkspaceRow }
+type SessionTitleProps = Pick<SessionPaneProps, 'phone' | 'onNewTab' | 'onCloseTab' | 'onRename' | 'onPin' | 'onArchive' | 'duplicate'> & { row: WorkspaceRow }
 
-function SessionTitle({ row, phone, onNewTab, onCloseTab, onRename, onPin, onArchive }: SessionTitleProps) {
+function SessionTitle({ row, phone, onNewTab, onCloseTab, onRename, onPin, onArchive, duplicate }: SessionTitleProps) {
   const shell = useShell()
   const gateway = useActiveGateway()
   const [editing, setEditing] = useState(false)
@@ -241,7 +244,7 @@ function SessionTitle({ row, phone, onNewTab, onCloseTab, onRename, onPin, onArc
           finding.current = null
         }}
       >
-        <DropdownMenuEntries entries={[...chatEntries, separator, ...tabEntries, separator, ...sessionMenu(row, { rename, pin: onPin, archive: onArchive })]} />
+        <DropdownMenuEntries entries={[...chatEntries, separator, ...tabEntries, separator, ...sessionMenu(row, { rename, duplicate, pin: onPin, archive: onArchive })]} />
       </DropdownMenuContent>
     </DropdownMenu>
     {phone && thread?.model && <SessionModelSheet contactId={contactId} open={modelOpen} onOpenChange={setModelOpen} />}
