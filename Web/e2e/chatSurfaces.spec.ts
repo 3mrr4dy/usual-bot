@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test'
 
 test('Library sorts, filters and steps back a menu at a time', async ({ page }) => {
   await page.goto('/g/demo-work/c/ops')
-  await page.getByRole('button', { name: 'Apps', exact: true }).click()
+  await page.getByRole('button', { name: 'More', exact: true }).click()
   await page.getByRole('menuitem', { name: /^Library/ }).click()
   const sheet = page.getByRole('dialog', { name: 'Library' })
   const sort = sheet.getByRole('button', { name: 'Sort and filter' })

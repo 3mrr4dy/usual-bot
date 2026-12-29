@@ -8,6 +8,7 @@
  * `data-quote-mention`), so the quote names them.
  */
 import { quoteOfSelection } from '@/features/composer/quotes'
+import { pickedIn, wordsOf } from '@/features/thread/pickedWords'
 import type { DraftQuote } from '@/model/drafts'
 
 export interface SelectionLike {
@@ -16,13 +17,18 @@ export interface SelectionLike {
   anchor: Element | null
 }
 
-/** The selected words in the page, and the element they start in. */
+/** The selected words in the page, and the element they start in. Around a message's words, only those (`pickedIn`). */
 export function pageSelection(): SelectionLike | null {
   const selection = typeof window === 'undefined' ? null : window.getSelection()
   if (!selection || selection.isCollapsed) return null
   // Words selected in a field are the field's: a page selection there names the field's parent.
   const active = document.activeElement
   if (active instanceof HTMLTextAreaElement || active instanceof HTMLInputElement) return null
+  const main = selection.anchorNode?.parentElement?.closest('main')
+  const picked = main && pickedIn(main)
+  if (picked) return { text: wordsOf(picked), anchor: picked.bubble }
+  // Words of two messages have no one author.
+  if (main && [...main.querySelectorAll('[data-message-words]')].some((words) => selection.containsNode(words, true))) return null
   const node = selection.anchorNode
   const anchor = node instanceof Element ? node : (node?.parentElement ?? null)
   return { text: selection.toString(), anchor }

@@ -3,12 +3,18 @@ import { expect, test, type Page } from '@playwright/test'
 const start = async (page: Page) => {
   await page.goto('/g/demo-work/sessions')
   await page.getByRole('complementary', { name: 'Sessions' }).getByRole('button', { name: 'New session', exact: true }).click()
+  const first = page.getByRole('main').getByRole('textbox', { name: 'First message' })
+  await first.fill('مرحبا')
+  await first.press('Enter')
+  const stop = page.getByRole('main').getByRole('button', { name: 'Stop reply' })
+  await stop.click()
+  await expect(stop).toBeHidden()
   const draft = page.getByRole('main').getByRole('textbox', { name: 'Write a message' })
   await draft.fill('مسودة لم تُرسل')
   return draft
 }
 
-test('opens Connections over a session and keeps the original composer, sidebar size and route', async ({ page }) => {
+test('opens Apps over a session and keeps the original composer, sidebar size and route', async ({ page }) => {
   const draft = await start(page)
   const url = page.url()
   const edge = page.getByRole('separator', { name: 'Sessions sidebar width' })
@@ -19,9 +25,7 @@ test('opens Connections over a session and keeps the original composer, sidebar 
   await page.getByRole('button', { name: 'Expand Sidebar' }).click()
   await expect(edge).toHaveAttribute('aria-valuenow', String(width + 20))
   await page.getByRole('button', { name: 'Apps', exact: true }).click()
-  await page.getByRole('menuitem', { name: /^Connections/ }).click()
-  await expect(page.getByRole('tab', { name: 'Connections' })).toHaveAttribute('aria-selected', 'true')
-  await page.getByRole('button', { name: 'Accounts', exact: true }).click()
+  await expect(page.getByRole('tab', { name: 'Apps', exact: true })).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByRole('button', { name: 'Connect Gmail', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Close Settings' }).click()
   await expect(page).toHaveURL(url)
@@ -74,20 +78,20 @@ test('saves independent motion, streaming and reading width choices across reloa
   await expect(page.locator('html')).toHaveAttribute('data-reduced-motion', '')
 })
 
-test('on a narrow phone Connections, Bots, Skills and Plugins have no horizontal overflow', async ({ page }) => {
+test('on a narrow phone Apps, Bots, Skills and Plugins have no horizontal overflow', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 })
-  for (const path of ['connections?view=accounts', 'bots', 'bots?section=apps', 'skills', 'plugins']) {
+  for (const path of ['connections', 'connections?view=bots', 'bots', 'bots?section=apps', 'skills', 'plugins']) {
     await page.goto('/settings/' + path)
-    await expect(page.getByRole('combobox', { name: 'Bot', exact: true })).toBeVisible()
+    await expect(path.endsWith('view=bots') ? page.getByRole('searchbox', { name: 'Search connections and Bots' }) : page.getByRole('combobox', { name: 'Bot', exact: true })).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     const pageWidth = await page.locator('.settings-page').first().evaluate(el => el.scrollWidth - el.clientWidth)
     expect(pageWidth).toBeLessThanOrEqual(1)
   }
 })
 
-test('clearing a connector search keeps the selected Bot and restores the full catalog after reload', async ({ page }) => {
+test('clearing a connector search keeps the selected Bot and shows every app after reload', async ({ page }) => {
   await page.goto('/settings/connections?view=accounts&bot=atlas&find=Gmail')
-  const query = page.getByRole('searchbox', { name: 'Search accounts' })
+  const query = page.getByRole('searchbox', { name: 'Search apps' })
   await expect(query).toHaveValue('Gmail')
   await query.click()
   await expect(query).toBeFocused()
@@ -97,9 +101,9 @@ test('clearing a connector search keeps the selected Bot and restores the full c
   await expect(query).toHaveValue('Gmai')
   await expect(query).toBeFocused()
   await expect(page).toHaveURL(url => !url.searchParams.has('find') && url.searchParams.get('bot') === 'atlas')
-  await page.getByRole('button', { name: 'Clear Search and Filter', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Disconnect GitHub' })).toBeVisible()
+  await page.getByRole('button', { name: 'Clear search', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'GitHub details' })).toBeVisible()
   await page.reload()
-  await expect(page.getByRole('button', { name: 'Disconnect GitHub' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'GitHub details' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Connect Slack' })).toBeVisible()
 })

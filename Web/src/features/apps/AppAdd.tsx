@@ -19,6 +19,7 @@ import {
   type MCPServerDraft
 } from '@/model/apps/mcpServer'
 import type { MCPServerList } from '@/model/apps/MCPServerList'
+import { ServiceIcon } from '@/features/apps/ServiceIcon'
 import { UnencryptedConsent } from '@/features/profile/ProfileParts'
 import { SheetForm, SheetSection } from '@/features/profile/SheetForm'
 
@@ -31,18 +32,21 @@ type Source = 'catalog' | 'custom'
 export function AppAdd({
   list: shared,
   connectorNames,
+  start = 'catalog',
   close
 }: {
   list: MCPServerList
   connectorNames: ReadonlyMap<string, string>
+  /** Where it opens: the catalog, one app in it, or describing your own. */
+  start?: Source | MCPCatalogEntry
   close: (signInNext?: string) => void
 }) {
   const list = useModel(shared)
-  const [picked, setSource] = useState<Source>('catalog')
+  const [picked, setSource] = useState<Source>(start === 'custom' ? 'custom' : 'catalog')
   // Custom once Hermes says it has no catalog.
   const source: Source = list.catalogRemoved ? 'custom' : picked
   const [search, setSearch] = useState('')
-  const [entry, setEntry] = useState<MCPCatalogEntry | null>(null)
+  const [entry, setEntry] = useState<MCPCatalogEntry | null>(typeof start === 'string' ? null : start)
   const [values, setValues] = useState<Record<string, string>>({})
   const [draft, setDraft] = useState<MCPServerDraft>(emptyServerDraft)
   const [adding, setAdding] = useState(false)
@@ -141,7 +145,10 @@ export function AppAdd({
               </div>
             }
           >
-            <p className="text-[15px] font-semibold text-ink">{title(entry)}</p>
+            <div className="flex items-center gap-3">
+              <ServiceIcon service={entry.name} name={title(entry)} />
+              <p className="text-[15px] font-semibold text-ink">{title(entry)}</p>
+            </div>
             <p className="text-[13px] text-secondary-ink">{entry.description}</p>
             {(entry.url ?? entry.command) && (
               <p className="text-[12.5px] break-all text-secondary-ink select-text">
@@ -254,15 +261,16 @@ function CatalogRow({ entry, title, pick }: { entry: MCPCatalogEntry; title: str
     <button
       type="button"
       onClick={pick}
-      className="flex w-full cursor-pointer items-center gap-3 rounded-lg px-1.5 py-2 text-left outline-none hover:bg-selection focus-visible:bg-selection"
+      className="flex w-full cursor-pointer items-center gap-3 rounded-lg px-1.5 py-2 text-start outline-none hover:bg-selection focus-visible:bg-selection"
     >
+      <ServiceIcon service={entry.name} name={title} size={32} />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="text-[14px] text-ink">{title}</span>
         <span className="line-clamp-2 text-[12.5px] text-secondary-ink">{entry.description}</span>
         {needs && <span className="text-[12px] text-secondary-ink">{needs}</span>}
       </span>
       {entry.installed && <span className="text-[12px] text-secondary-ink">Added</span>}
-      <ChevronRight className="size-3 text-secondary-ink" aria-hidden="true" />
+      <ChevronRight className="size-3 text-secondary-ink rtl:-scale-x-100" aria-hidden="true" />
     </button>
   )
 }

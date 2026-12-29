@@ -3,7 +3,7 @@ import http, { type IncomingMessage } from 'node:http'
 import https from 'node:https'
 import { isIP, type LookupFunction } from 'node:net'
 import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib'
-import type { LinkPreviewInfo } from '../shared/linkPreview.js'
+import { isPrivateLink, type LinkPreviewInfo } from '../shared/linkPreview.js'
 
 /**
  * A reply's link preview (UsualUI/Thread/LinkPreviews.swift), fetched by our server because the
@@ -14,6 +14,7 @@ import type { LinkPreviewInfo } from '../shared/linkPreview.js'
  * - every address a name resolves to must be public, checked as the socket connects (so a name
  *   can't resolve to a public address for the check and a private one for the fetch), and again on
  *   each redirect, at most three;
+ * - a link that looks private (`isPrivateLink`) isn't fetched at all;
  * - a time limit for the whole preview and a size limit for each answer;
  * - no cookies, credentials or anything else of the browser's, and nothing kept that a page sets;
  * - the icon comes back as a small `data:` URL, so the page's Content-Security-Policy stays shut.
@@ -30,6 +31,13 @@ export interface PreviewOptions {
 }
 
 export class PreviewRefused extends Error {}
+
+/** The site answered, but not with the page: it wants a sign-in, or turns our server away. */
+class PageWithheld extends Error {
+  constructor(status: number, readonly url: URL) {
+    super(`The page answered ${status}.`)
+  }
+}
 
 const defaults = { timeoutMs: 8_000, maxPageBytes: 512 * 1024, maxIconBytes: 64 * 1024 }
 const maxRedirects = 3
@@ -221,7 +229,7 @@ async function fetchFollowing(start: URL, options: Required<Pick<PreviewOptions,
       url = previewURL(new URL(location, url).toString())
       continue
     }
-    if (status < 200 || status >= 300) throw new Error(`The page answered ${status}.`)
+    if (status < 200 || status >= 300) throw new PageWithheld(status, url)
     return { url, contentType: String(response.headers['content-type'] ?? '').toLowerCase(), body }
   }
 }
@@ -255,11 +263,13 @@ function decode(body: Buffer, contentType: string): string {
   }
 }
 
-/** A page's title (its `og:title`, else its `<title>`) and the icons it names, best first. */
-export function readPage(html: string, base: URL): { title: string | null; icons: URL[] } {
+/** A page's title (its `og:title`, else its `<title>`), what it says it's about, and the icons it names, best first. */
+export function readPage(html: string, base: URL): { title: string | null; description: string | null; icons: URL[] } {
   const end = html.search(/<\/head>/i)
   const head = end >= 0 ? html.slice(0, end) : html
   let title: string | null = null
+  let shared: string | null = null
+  let plain: string | null = null
   let baseURL = base
   const icons: { url: URL; rank: number }[] = []
   const baseTag = /<base\b[^>]*>/i.exec(head)
@@ -275,6 +285,8 @@ export function readPage(html: string, base: URL): { title: string | null; icons
     const meta = attributes(tag)
     const key = (meta.property ?? meta.name ?? '').toLowerCase()
     if ((key === 'og:title' || key === 'twitter:title') && meta.content?.trim() && title === null) title = meta.content
+    if ((key === 'og:description' || key === 'twitter:description') && meta.content?.trim()) shared ??= meta.content
+    if (key === 'description' && meta.content?.trim()) plain ??= meta.content
   }
   title ??= /<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(head)?.[1] ?? null
   for (const tag of head.match(/<link\b[^>]*>/gi) ?? []) {
@@ -291,8 +303,8 @@ export function readPage(html: string, base: URL): { title: string | null; icons
     }
   }
   icons.sort((a, b) => a.rank - b.rank)
-  const cleaned = title === null ? null : decodeEntities(title).replace(/\s+/g, ' ').trim().slice(0, 300)
-  return { title: cleaned || null, icons: [...icons.map((icon) => icon.url), new URL('/favicon.ico', base)] }
+  const cleaned = (text: string | null) => (text === null ? null : decodeEntities(text).replace(/\s+/g, ' ').trim().slice(0, 300) || null)
+  return { title: cleaned(title), description: cleaned(shared ?? plain), icons: [...icons.map((icon) => icon.url), new URL('/favicon.ico', base)] }
 }
 
 const imageTypes = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif', 'image/x-icon', 'image/vnd.microsoft.icon', 'image/svg+xml']
@@ -320,24 +332,36 @@ export async function linkPreview(input: string, options: PreviewOptions = {}): 
   const timeoutMs = options.timeoutMs ?? defaults.timeoutMs
   const url = previewURL(input)
   const signal = AbortSignal.timeout(timeoutMs)
-  const page = await fetchFollowing(url, settings, signal, options.maxPageBytes ?? defaults.maxPageBytes, 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.1')
-  if (!/html|xml/.test(page.contentType)) return { title: null, icon: null }
-  const { title, icons } = readPage(decode(page.body, page.contentType), page.url)
   const maxIcon = options.maxIconBytes ?? defaults.maxIconBytes
-  // Two tries at most, within what's left of the time.
-  for (const icon of icons.slice(0, 2)) {
-    if (signal.aborted) break
-    try {
-      // One byte over the limit says it's too big.
-      const fetched = await fetchFollowing(icon, settings, signal, maxIcon + 1, 'image/*')
-      const type = imageType(fetched.contentType, fetched.body)
-      if (!type || fetched.body.length === 0 || fetched.body.length > maxIcon) continue
-      return { title, icon: `data:${type};base64,${fetched.body.toString('base64')}` }
-    } catch {
-      continue
+  const firstIcon = async (icons: readonly URL[]): Promise<string | null> => {
+    // Two tries at most, within what's left of the time.
+    for (const icon of icons.slice(0, 2)) {
+      if (signal.aborted) break
+      try {
+        // One byte over the limit says it's too big.
+        const fetched = await fetchFollowing(icon, settings, signal, maxIcon + 1, 'image/*')
+        const type = imageType(fetched.contentType, fetched.body)
+        if (!type || fetched.body.length === 0 || fetched.body.length > maxIcon) continue
+        return `data:${type};base64,${fetched.body.toString('base64')}`
+      } catch {
+        continue
+      }
     }
+    return null
   }
-  return { title, icon: null }
+  let page: Fetched
+  try {
+    page = await fetchFollowing(url, settings, signal, options.maxPageBytes ?? defaults.maxPageBytes, 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.1')
+  } catch (error) {
+    if (!(error instanceof PageWithheld)) throw error
+    // Sites that keep a page to themselves still give out their icon.
+    const icon = await firstIcon([new URL('/favicon.ico', error.url)])
+    if (icon === null) throw error
+    return { title: null, icon }
+  }
+  if (!/html|xml/.test(page.contentType)) return { title: null, icon: await firstIcon([new URL('/favicon.ico', page.url)]) }
+  const { title, description, icons } = readPage(decode(page.body, page.contentType), page.url)
+  return { title, icon: await firstIcon(icons), ...(description === null ? {} : { description }) }
 }
 
 /** Previews already made, for every browser on this server: a page's title doesn't change by the minute. */
@@ -348,6 +372,7 @@ const waiting: (() => void)[] = []
 
 /** `linkPreview`, a few at a time, and remembered for a while. */
 export async function sharedLinkPreview(input: string): Promise<LinkPreviewInfo> {
+  if (isPrivateLink(input)) throw new PreviewRefused('That link looks private.')
   const known = kept.get(input)
   if (known && Date.now() - known.at < keptFor) return known.info
   // Six at a time, so a chat full of links can't make this server a crawler.

@@ -26,6 +26,7 @@ import { useReducedMotion } from '@/features/shell/navigation'
 import { NewMessagesPill, useNewBelow } from '@/features/thread/NewMessagesPill'
 import { keepPlace, keptPlace } from '@/features/thread/keptPlaces'
 import { firstVisible, useReadingPlace, visibleTop } from '@/features/thread/readingPlace'
+import { SelectionQuote } from '@/features/thread/SelectionQuote'
 import { type Row, newestPage, rowShowing, rowsUntil, showingEarlier, showingLater, type TranscriptWindow, windowAfterReload, windowAround, windowBounds, windowMost, windowNear } from '@/features/thread/transcriptRows'
 
 export interface TranscriptProps {
@@ -369,6 +370,7 @@ export function Transcript({ items, load, placeKey, rows, renderRow, datedItems,
         </div>
       </div>
       <div aria-hidden="true" className="edge-scrim-top pointer-events-none absolute inset-x-0 top-0 h-[calc(16px+var(--chat-header-overlap,0px)+var(--chat-bars,0px))]" />
+      <SelectionQuote key={placeKey} items={items} scroller={stick.scrollRef} />
       {/* Above the fade behind the bars and the message box. */}
       {offersWayBack && newBelow.count > 0 && (
         <div className="pointer-events-none absolute inset-x-0 bottom-7 flex justify-center">

@@ -6,12 +6,12 @@
  * Default saves it as the Bot's own. Registers itself with the profile when this module loads.
  */
 import { Brain, ChevronRight, ChevronsUpDown, Gauge, LoaderCircle, Pin, Snowflake, Wrench, Zap } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { ToggleGroup } from 'radix-ui'
+import { useEffect, useId, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Slider } from '@/components/ui/slider'
-import { fillingPercent, levelName, promptCacheWords, takesReasoning, thinkingName } from '@/features/composer/modelChoices'
-import { ModelButton, useModelPicking } from '@/features/composer/ModelPicker'
+import { fillingPercent, fixedLevelWords, levelLabel, promptCacheWords, type Thinking, thinkingOf } from '@/features/composer/modelChoices'
+import { ModelButton, ModelLabel, useModelPicking } from '@/features/composer/ModelPicker'
 import { contextRowValue, contextTitle, PlainContextGauge } from '@/features/profile/ContextPage'
 import { registerProfileSection } from '@/features/profile/extensions'
 import { useShell } from '@/features/shell/ShellContext'
@@ -20,7 +20,7 @@ import { ProfileButton, ProfileRow, ProfileSection } from '@/features/profile/Pr
 import { useChatPreferences } from '@/features/settings/chatPreferences'
 import { cn } from '@/lib/utils'
 import type { ChatThread } from '@/model/chat/ChatThread'
-import { type ChatModel, type ChatUsage, isWarm, modelLevels, nearestLevel, type PromptCache, type ReasoningLevel, shownReasoning, tokens } from '@/model/chat/chatModel'
+import { type ChatModel, type ChatUsage, isWarm, type PromptCache, type ReasoningLevel, tokens } from '@/model/chat/chatModel'
 import type { Contact } from '@/model/contact'
 import { useActiveGateway, useThread } from '@/model/react'
 
@@ -43,16 +43,16 @@ function Section({ thread, model, contact, phone, open }: { thread: ChatThread; 
       {phone ? (
         <>
           <ModelButton {...buttonProps} asRow />
-          {takesReasoning(thread.modelProviders, model) && <ThinkingMenu thread={thread} model={model} agentName={contact.name} />}
+          <ThinkingMenu thread={thread} model={model} agentName={contact.name} />
           {thread.usage && context && <ContextRow context={context} open={() => open?.('context')} />}
         </>
       ) : (
         <>
           <ProfileRow>
-            <span className="flex-1">Model</span>
+            <ModelLabel thread={thread} model={model} />
             <ModelButton {...buttonProps} />
           </ProfileRow>
-          {takesReasoning(thread.modelProviders, model) && (
+          {thinkingOf(thread.modelProviders, model).kind !== 'none' && (
             <ProfileRow>
               <ThinkingControl thread={thread} model={model} agentName={contact.name} />
             </ProfileRow>
@@ -71,37 +71,31 @@ function Section({ thread, model, contact, phone, open }: { thread: ChatThread; 
 }
 
 /**
- * How hard the Bot thinks in this chat, as a stepped slider over the levels the model takes, with the
- * level's name beside it and Make Default once it's set. Nothing set reads Default, with the knob
- * faded at Medium (or the level the model takes instead) until you move it: the provider's own
- * default isn't reported. A saved level the model doesn't take reads as the one Hermes sends instead.
+ * How hard the Bot thinks in this chat: the levels its model takes, each a button, with Make Default
+ * once one is set. Nothing set leaves them all unpicked, as the provider's own default isn't always
+ * reported. A saved level the model doesn't take reads as the one Hermes sends instead. A model with
+ * one level, or whose provider decides, says so with nothing to pick.
  */
 export function ThinkingControl({ thread, model, agentName }: { thread: ChatThread; model: ChatModel; agentName: string }) {
-  // Where the knob is while it's dragged: the level changes once, when you let go, not at every step it passes.
-  const [draft, setDraft] = useState<number | null>(null)
-  const levels = modelLevels(thread.modelProviders, model)
-  const current = shownReasoning(thread.modelProviders, model)
-  const index = draft ?? Math.max(levels.indexOf(current ?? nearestLevel('medium', levels)), 0)
-  const commit = (value: number) => {
-    setDraft(null)
-    const level: ReasoningLevel | undefined = levels[Math.min(Math.max(Math.round(value), 0), levels.length - 1)]
-    if (level && level !== current) thread.setReasoning(level)
-  }
-  const shown = thinkingName(current)
-  const lowest = levels[0]
-  const highest = levels[levels.length - 1]
+  const id = useId()
+  const thinking = thinkingOf(thread.modelProviders, model)
+  if (thinking.kind === 'none') return null
+  const label = (level: ReasoningLevel) => levelLabel(thread.modelProviders, model, level)
+  const current = thinking.kind === 'choice' ? thinking.current : undefined
   return (
-    <div className="flex w-full flex-col gap-1">
-      <div className="flex items-baseline gap-2">
-        <span className="flex-1">Thinking</span>
-        <span className={current ? 'text-ink' : 'text-secondary-ink'}>{shown}</span>
+    <div className="flex w-full flex-col gap-2">
+      <div className="flex min-h-6 items-center gap-2">
+        <span id={id} className="flex-1">
+          Thinking
+        </span>
+        <bdi className={current ? 'text-ink' : 'text-secondary-ink'}>{thinkingWords(thread, model, thinking)}</bdi>
         {/* A session's level is its own: it never becomes its profile's default. */}
         {current && !thread.contactId?.startsWith('session:') && (
           <Button
             type="button"
             variant="ghost"
             size="icon-xs"
-            className="self-center text-secondary-ink"
+            className="text-secondary-ink"
             title={`Make this ${agentName}’s default thinking`}
             aria-label={`Make Default for ${agentName}`}
             onClick={() => void thread.makeReasoningDefault()}
@@ -110,53 +104,76 @@ export function ThinkingControl({ thread, model, agentName }: { thread: ChatThre
           </Button>
         )}
       </div>
-      {/* A model that takes one level has nothing to slide between. */}
-      {lowest && highest && levels.length > 1 && (
-        <div className="flex items-center gap-2 text-[12px] text-secondary-ink">
-          <span aria-hidden="true">{levelName(lowest)}</span>
-          <Slider
-            min={0}
-            max={levels.length - 1}
-            step={1}
-            value={[index]}
-            onValueChange={([value]) => setDraft(value)}
-            // The keyboard steps without a drag; both end here.
-            onValueCommit={([value]) => commit(value)}
-            aria-label="Thinking"
-            aria-valuetext={draft === null ? shown : levelName(levels[draft] ?? lowest)}
-            title="How hard the Bot thinks in this chat"
-            className={cn('flex-1', !current && draft === null && 'opacity-60')}
-          />
-          <span aria-hidden="true">{levelName(highest)}</span>
-        </div>
+      {thinking.kind === 'choice' && (
+        // The arrows only move between them: each pick is a call to the gateway.
+        <ToggleGroup.Root
+          type="single"
+          value={current ?? ''}
+          onValueChange={(value) => value && thread.setReasoning(value as ReasoningLevel)}
+          aria-labelledby={id}
+          className="flex flex-wrap gap-1 rounded-xl bg-ink/6 p-1"
+        >
+          {thinking.levels.map((level) => (
+            <ToggleGroup.Item
+              key={level}
+              value={level}
+              className="min-h-7 grow cursor-pointer rounded-lg px-2.5 py-1 text-[12.5px] text-secondary-ink outline-none hover:bg-ink/8 hover:text-ink focus-visible:ring-2 focus-visible:ring-ring data-[state=on]:bg-primary data-[state=on]:font-medium data-[state=on]:text-primary-foreground motion-safe:transition-colors motion-safe:duration-100 pointer-coarse:min-h-11 pointer-coarse:px-3.5 pointer-coarse:text-[14px]"
+            >
+              <bdi>{label(level)}</bdi>
+            </ToggleGroup.Item>
+          ))}
+        </ToggleGroup.Root>
       )}
     </div>
   )
 }
 
-/** The phone's Thinking row: a menu of the levels, with Make Default once one is set. */
+/** The level in use, in words. */
+function thinkingWords(thread: ChatThread, model: ChatModel, thinking: Exclude<Thinking, { kind: 'none' }>): string {
+  if (thinking.kind === 'managed') return 'Managed by provider'
+  if (thinking.kind === 'fixed') return fixedLevelWords(thread.modelProviders, model, thinking.level)
+  return thinking.current ? levelLabel(thread.modelProviders, model, thinking.current) : 'Default'
+}
+
+/** The phone's Thinking row: a menu of the levels, with Make Default once one is set. A plain row when there's nothing to pick. */
 function ThinkingMenu({ thread, model, agentName }: { thread: ChatThread; model: ChatModel; agentName: string }) {
-  const current = shownReasoning(thread.modelProviders, model)
-  const shown = thinkingName(current)
+  const thinking = thinkingOf(thread.modelProviders, model)
+  if (thinking.kind === 'none') return null
+  const shown = thinkingWords(thread, model, thinking)
+  const row = 'flex min-h-11 w-full items-center gap-3 px-3.5 py-2.5 text-start text-[14px] text-ink'
+  const name = (
+    <>
+      <Brain className="size-[17px] shrink-0 text-secondary-ink" strokeWidth={1.75} aria-hidden="true" />
+      <span className="flex-1">Thinking</span>
+    </>
+  )
+  if (thinking.kind !== 'choice') {
+    return (
+      <div className={row}>
+        {name}
+        <bdi className="text-secondary-ink">{shown}</bdi>
+      </div>
+    )
+  }
+  const { levels, current } = thinking
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label={`Thinking: ${shown}`}
         aria-description="How hard the Bot thinks in this chat"
-        className="flex min-h-11 w-full cursor-pointer items-center gap-3 px-3.5 py-2.5 text-left text-[14px] text-ink outline-none hover:bg-ink/8 focus-visible:bg-ink/8"
+        className={cn(row, 'cursor-pointer outline-none hover:bg-ink/8 focus-visible:bg-ink/8 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset')}
       >
-        <Brain className="size-[17px] shrink-0 text-secondary-ink" strokeWidth={1.75} aria-hidden="true" />
-        <span className="flex-1">Thinking</span>
+        {name}
         <span className="flex items-center gap-1 text-secondary-ink">
-          {shown}
+          <bdi>{shown}</bdi>
           <ChevronsUpDown className="size-3.5" aria-hidden="true" />
         </span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="bg-floating shadow-float">
         <DropdownMenuRadioGroup value={current ?? ''} onValueChange={(value) => value !== current && thread.setReasoning(value as ReasoningLevel)}>
-          {modelLevels(thread.modelProviders, model).map((level) => (
+          {levels.map((level) => (
             <DropdownMenuRadioItem key={level} value={level}>
-              {levelName(level)}
+              <bdi>{levelLabel(thread.modelProviders, model, level)}</bdi>
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>

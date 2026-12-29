@@ -18,6 +18,7 @@ import { DiagramBlock } from '@/features/thread/DiagramBlock'
 import { InlineMedia } from '@/features/thread/Media'
 import { withMath } from '@/features/thread/mathText'
 import { rehypeDirection } from '@/features/thread/messageDirection'
+import { PreviewLink } from '@/features/thread/PreviewLink'
 import { ReplyTable } from '@/features/thread/ReplyTable'
 import { textDirection } from '@/lib/bidi'
 import { cn } from '@/lib/utils'
@@ -43,9 +44,9 @@ function Link({ href, dir, children }: ComponentProps<'a'>) {
   const safe = safeLink(href)
   if (!safe) return <span dir={dir}>{children}</span>
   return (
-    <a href={safe} dir={dir} target="_blank" rel="noopener noreferrer" className="text-ink">
+    <PreviewLink href={safe} dir={dir} className="text-ink">
       {children}
-    </a>
+    </PreviewLink>
   )
 }
 
@@ -155,9 +156,9 @@ export function PlainText({ text, items = noItems }: { text: string; items?: rea
   for (const part of linkParts(text)) {
     if (part.kind === 'link') {
       const link = (
-        <a href={part.href} dir="ltr" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
+        <PreviewLink href={part.href} dir="ltr" className="underline underline-offset-2">
           {part.text}
-        </a>
+        </PreviewLink>
       )
       add({ text: part.text, node: link })
       continue

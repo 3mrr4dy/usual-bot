@@ -14,6 +14,7 @@ import { useFreshInk } from '@/features/thread/freshInk'
 import { AgentBubble } from '@/features/thread/ItemView'
 import { useReducedMotion } from '@/features/shell/navigation'
 import { withMath } from '@/features/thread/mathText'
+import { UnfinishedLink } from '@/features/thread/PreviewLink'
 import { rehypeDirection } from '@/features/thread/messageDirection'
 import { streamingMarkdown, usePaused, useRevealed } from '@/features/thread/replyStream'
 import { startsRight, StreamingBlocks } from '@/features/thread/streamingBlocks'
@@ -40,7 +41,7 @@ function Code(props: ComponentProps<'code'> & { 'data-block'?: unknown }) {
 }
 
 const components = {
-  a: ({ dir, children }: ComponentProps<'a'>) => <span dir={dir}>{children}</span>,
+  a: ({ href, dir, children }: ComponentProps<'a'>) => <UnfinishedLink href={href} dir={dir}>{children}</UnfinishedLink>,
   img: ({ alt }: ComponentProps<'img'>) => <bdi>{alt}</bdi>,
   code: Code,
   inlineCode: ({ children }: ComponentProps<'code'>) => <code dir="ltr">{children}</code>,

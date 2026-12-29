@@ -4,7 +4,8 @@
  * model list shows for a search. Kept apart from the views so it can be tested.
  */
 import type { ChatModel, ChatModelProvider, ReasoningLevel } from '@/model/chat/chatModel'
-import { reasons } from '@/model/chat/chatModel'
+import { effortName, modelLevels, reasons, shownReasoning } from '@/model/chat/chatModel'
+import { matchesModel } from '@/features/composer/modelAuthors'
 import { modelName } from '@/model/chat/modelName'
 
 /** A model ID as people say it (`modelName`): `x-ai/grok-5` reads "Grok 5", and one without a rule loses only its vendor folder. */
@@ -20,16 +21,18 @@ const levelNames: Record<ReasoningLevel, string> = {
   high: 'High',
   xhigh: 'Extra high',
   max: 'Max',
-  ultra: 'Ultra'
+  ultra: 'Ultra',
+  persistent: 'Persistent',
+  enabled: 'On'
 }
 
 export function levelName(level: ReasoningLevel): string {
   return levelNames[level]
 }
 
-/** The chat's thinking level, or the provider's default when none is set. */
-export function thinkingName(level: ReasoningLevel | undefined): string {
-  return level ? levelNames[level] : 'Default thinking'
+/** A level in the provider's own words when the gateway passes them on, else ours. */
+export function levelLabel(providers: readonly ChatModelProvider[], model: ChatModel, level: ReasoningLevel): string {
+  return effortName(providers, model, level) ?? levelName(level)
 }
 
 /** Whether `model` takes a thinking level; assumed when the catalogue doesn't say. */
@@ -38,22 +41,44 @@ export function takesReasoning(providers: readonly ChatModelProvider[], model: C
   return provider ? reasons(provider, model.name) : true
 }
 
+export type Thinking =
+  /** The model doesn't think, or its provider isn't in the catalogue yet: nothing to say. */
+  | { kind: 'none' }
+  /** It may think, but the gateway names no level to pick. */
+  | { kind: 'managed' }
+  /** It takes the one level. */
+  | { kind: 'fixed'; level: ReasoningLevel }
+  /** `current` is absent on the provider's own default, when that isn't reported. */
+  | { kind: 'choice'; levels: ReasoningLevel[]; current?: ReasoningLevel }
+
+/** What can be said, or picked, about how hard `model` thinks. Never a level the gateway didn't name. */
+export function thinkingOf(providers: readonly ChatModelProvider[], model: ChatModel): Thinking {
+  if (!providers.some((item) => item.slug === model.provider) || !takesReasoning(providers, model)) return { kind: 'none' }
+  const levels = modelLevels(providers, model)
+  if (levels.length === 0) return { kind: 'managed' }
+  if (levels.length === 1) return { kind: 'fixed', level: levels[0]! }
+  const current = shownReasoning(providers, model)
+  return { kind: 'choice', levels, current: current && levels.includes(current) ? current : undefined }
+}
+
+/** "Always High": a level that's shown, not picked. */
+export function fixedLevelWords(providers: readonly ChatModelProvider[], model: ChatModel, level: ReasoningLevel): string {
+  if (level === 'none') return levelLabel(providers, model, level)
+  return level === 'enabled' ? 'Always on' : `Always ${levelLabel(providers, model, level)}`
+}
+
 export interface ModelGroup {
   provider: ChatModelProvider
   models: string[]
 }
 
-/** The chat's provider first, then the others, each narrowed by the search's words. */
+/** The chat's provider first, then the others, each narrowed by the search's words: a model's name or ID, its maker or its provider. */
 export function modelGroups(providers: readonly ChatModelProvider[], current: ChatModel, query: string): ModelGroup[] {
-  const words = query.toLowerCase().split(' ').filter(Boolean)
   const ordered = [...providers.filter((item) => item.slug === current.provider), ...providers.filter((item) => item.slug !== current.provider)]
   return ordered.flatMap((provider) => {
     // The chat's model may sit outside an aggregator's shortlist.
     const names = provider.slug === current.provider && !provider.models.includes(current.name) ? [current.name, ...provider.models] : provider.models
-    const matching = names.filter((name) => {
-      const haystack = `${name} ${modelName(name)} ${provider.name}`.toLowerCase()
-      return words.every((word) => haystack.includes(word))
-    })
+    const matching = names.filter((name) => matchesModel(query, provider, name))
     return matching.length === 0 ? [] : [{ provider, models: matching }]
   })
 }

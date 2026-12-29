@@ -139,9 +139,9 @@ export class ThreadCommands {
     const sessionId = this.sessionId
     const link = this.context.link()
     if (sessionId === null || !link) return
-    const result = await link.request('model.options', { session_id: sessionId }, 20_000).catch(() => undefined)
+    const result = await link.request('model.options', { session_id: sessionId, profile: this.context.profile() }, 20_000).catch(() => undefined)
     const providers = field(result, 'providers')
-    if (!Array.isArray(providers)) return
+    if (this.sessionId !== sessionId || this.context.link() !== link || !Array.isArray(providers)) return
     this.modelProviders = providers.map(parseChatModelProvider).filter((provider): provider is ChatModelProvider => provider !== null)
     this.modelsLoadedAt = Date.now()
     this.update()
@@ -189,15 +189,19 @@ export class ThreadCommands {
     if (sessionId === null || !link) {
       // The demo has no gateway: the pick just shows.
       if (this.isDemo && this.model) {
-        this.model = { ...this.model, reasoning: level }
+        this.model = { ...this.model, reasoning: level, wire: undefined }
         this.update()
       }
       return
     }
     const before = this.model
-    if (this.model) this.model = { ...this.model, reasoning: level }
+    const optimistic = before && { ...before, reasoning: level, wire: undefined }
+    this.model = optimistic
     this.update()
-    void link.request('config.set', { session_id: sessionId, key: 'reasoning', value: level }).catch((error) => {
+    // Hermes accepts a level for enabled. The route translates it to the provider's toggle.
+    const value = level === 'enabled' ? 'medium' : level
+    void link.request('config.set', { session_id: sessionId, key: 'reasoning', value }).catch((error) => {
+      if (this.sessionId !== sessionId || this.model !== optimistic) return
       this.model = before
       this.notice(`Couldn’t change thinking: ${describeError(error)}`)
     })
@@ -219,7 +223,8 @@ export class ThreadCommands {
     if (typed === '') return this.notice(`Thinking in this chat: ${(this.model ? shownReasoning(this.modelProviders, this.model) : undefined) ?? 'the model’s default'}`)
     // A level the model doesn't take goes as the one Hermes would send; other words go as typed.
     const asked = parseReasoning(typed.toLowerCase())
-    const value = asked && this.model ? nearestLevel(asked, modelLevels(this.modelProviders, this.model)) : typed
+    const choice = asked && this.model ? nearestLevel(asked, modelLevels(this.modelProviders, this.model)) : typed
+    const value = choice === 'enabled' ? 'medium' : choice
     this.update()
     const params: Record<string, unknown> = { session_id: sessionId, key: 'reasoning', value }
     if (global) {
@@ -231,7 +236,7 @@ export class ThreadCommands {
       (result) => {
         const applied = str(field(result, 'value')) ?? value
         const level = parseReasoning(applied.toLowerCase())
-        if (level && this.model) this.model = { ...this.model, reasoning: level }
+        if (level && this.model) this.model = { ...this.model, reasoning: level, wire: undefined }
         this.notice(global ? `Thinking set to ${applied} for this Bot` : `Thinking set to ${applied} in this chat`)
       },
       (error) => this.notice(`/reasoning didn’t run: ${describeError(error)}`)
@@ -265,7 +270,7 @@ export class ThreadCommands {
     const link = this.context.link()
     if (!level || sessionId === null || !link) return
     try {
-      await link.request('config.set', { session_id: sessionId, key: 'reasoning', value: level, scope: 'global', profile: this.context.profile() })
+      await link.request('config.set', { session_id: sessionId, key: 'reasoning', value: level === 'enabled' ? 'medium' : level, scope: 'global', profile: this.context.profile() })
       this.notice(`This Bot now thinks at ${level} by default.`)
     } catch (error) {
       this.notice(`Couldn’t change the default thinking: ${describeError(error)}`)

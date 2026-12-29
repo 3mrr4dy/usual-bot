@@ -77,8 +77,9 @@ it('keeps every page a button away in the rail, even one that can’t expand', a
   expect(footer()).toEqual(['Gateway Work, Connected'])
   await open(button('Gateway Work, Connected')!)
   expect(items()).toContain('New Bot or Room')
-  const apps = [...document.querySelectorAll<HTMLElement>('[role=menuitem]')].find((item) => item.textContent === 'Apps')
-  await open(apps!)
+  expect(items()).toContain('Apps')
+  const more = [...document.querySelectorAll<HTMLElement>('[role=menuitem]')].find((item) => item.textContent === 'More')
+  await open(more!)
   expect(items().map((text) => /^(Library|Routines|Plugins|Waiting on you)/.exec(text)?.[0])).toEqual(expect.arrayContaining(['Library', 'Routines', 'Plugins', 'Waiting on you']))
 })
 

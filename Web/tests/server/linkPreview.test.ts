@@ -47,6 +47,15 @@ beforeAll(async () => {
       response.write('<html><head><title>Endless</title>')
       const timer = setInterval(() => response.write('x'.repeat(16_384)), 5)
       response.on('close', () => clearInterval(timer))
+    } else if (path === '/withheld') {
+      response.writeHead(403, { 'content-type': 'text/html' })
+      response.end('<title>Just a moment…</title>')
+    } else if (path === '/report.pdf') {
+      response.writeHead(200, { 'content-type': 'application/pdf' })
+      response.end('%PDF')
+    } else if (path === '/favicon.ico' && request.headers.host?.startsWith('icon.test')) {
+      response.writeHead(200, { 'content-type': 'image/png' })
+      response.end(png)
     } else if (path === '/slow') {
       // Never answers.
     } else {
@@ -140,7 +149,23 @@ describe('linkPreview', () => {
   })
 })
 
+describe('a page that can’t be read', () => {
+  const icon = `data:image/png;base64,${png.toString('base64')}`
+  it('still gives its site’s icon, and never the title of a refusal', async () => {
+    expect(await linkPreview(`http://icon.test:${port}/withheld`, options)).toEqual({ title: null, icon })
+    expect(await linkPreview(`http://icon.test:${port}/report.pdf`, options)).toEqual({ title: null, icon })
+    await expect(linkPreview(at('/withheld'), options)).rejects.toThrow('403')
+  })
+})
+
 describe('readPage', () => {
+  it('takes what the page says it’s about, the one for sharing first', () => {
+    const about = (head: string) => readPage(`<head>${head}</head>`, new URL('https://example.com/')).description
+    expect(about('<meta name="description" content="Plain"><meta property="og:description" content=" Shared &amp;\n short ">')).toBe('Shared & short')
+    expect(about('<meta name="description" content="Plain">')).toBe('Plain')
+    expect(about('<title>None</title>')).toBeNull()
+  })
+
   it('takes the title, the icons in order and decodes entities', () => {
     const page = readPage('<head><base href="https://cdn.example.com/x/"><title> A &#x2014; B </title><link rel="icon" href="i.png"><link rel="apple-touch-icon" href="/t.png"></head>', new URL('https://example.com/a'))
     expect(page.title).toBe('A — B')
@@ -160,6 +185,13 @@ describe('the route', () => {
     const { app } = createApp(new StateStore(dir))
     const response = await app.request('/api/link-preview?url=https%3A%2F%2Fexample.com%2F', { headers: { host: '127.0.0.1:8788', 'sec-fetch-site': 'cross-site', origin: 'https://evil.example.com' } })
     expect(response.status).toBe(403)
+  })
+
+  it('refuses a link that looks private, without fetching it', async () => {
+    const { app } = createApp(new StateStore(dir))
+    const response = await app.request(`/api/link-preview?url=${encodeURIComponent('https://example.com/cb?token=1')}`, { headers: { host: '127.0.0.1:8788', 'sec-fetch-site': 'same-origin' } })
+    expect(response.status).toBe(400)
+    expect(await response.json()).toMatchObject({ error: 'refused' })
   })
 
   it('refuses a private address', async () => {

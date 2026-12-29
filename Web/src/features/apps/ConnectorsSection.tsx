@@ -24,27 +24,18 @@ import { matchesSearch } from '@/features/settings/settingsIndex'
 import { useModel } from '@/model/observable'
 import type { Connector, ConnectorList } from '@/model/apps/ConnectorList'
 import { ProfileFailure, ProfileNote, ProfileSection } from '@/features/profile/ProfileParts'
+import { categoryName } from '@/features/apps/appLists'
 import { accountCount, ConnectButton, connectorStatus, lapsedAccounts } from '@/features/apps/ConnectorConnect'
 import { ConnectorDetail } from '@/features/apps/ConnectorDetail'
+import { ServiceIcon } from '@/features/apps/ServiceIcon'
 
 const shownAtFirst = 8
 const everything = 'all'
 const connectedOnly = 'connected'
 
-/** Hermes's name for a kind of app, such as `developer-tools`, as words. */
-function categoryName(category: string): string {
-  const words = category.replace(/[-_]+/g, ' ')
-  return words.charAt(0).toUpperCase() + words.slice(1)
-}
-
-export function ConnectorsSection({ list: shared, agentName, initialQuery = '', onQueryEdited }: { list: ConnectorList; agentName: string; /** Searches for this as it opens. */ initialQuery?: string; /** The search is no longer the one it opened with. */ onQueryEdited?: () => void }) {
+export function ConnectorsSection({ list: shared, agentName }: { list: ConnectorList; agentName: string }) {
   const list = useModel(shared)
-  const [query, setQuery] = useState(initialQuery)
-  const [openedOnSearch] = useState(initialQuery !== '')
-  const editQuery = (next: string) => {
-    setQuery(next)
-    onQueryEdited?.()
-  }
+  const [query, setQuery] = useState('')
   const [filter, setFilter] = useState(everything)
   const [showsAll, setShowsAll] = useState(false)
   // Kept here, not in the row: a search or a new order can take the row away under its sheet.
@@ -72,10 +63,9 @@ export function ConnectorsSection({ list: shared, agentName, initialQuery = '', 
   const shown = showsAll || narrowed ? found : found.slice(0, Math.max(shownAtFirst, all.filter(comesFirst).length))
   return (
     <div className="flex flex-col gap-3">
-      {/* Opened on a search, it stays however short the list, so the search can be cleared. */}
-      {(all.length > shownAtFirst || narrowed || openedOnSearch) && (
+      {(all.length > shownAtFirst || narrowed) && (
         <div className="flex flex-wrap gap-2">
-          <SearchField label="Search accounts" value={query} onChange={editQuery} className="min-w-40 flex-1" />
+          <SearchField label="Search accounts" value={query} onChange={setQuery} className="min-w-40 flex-1" />
           <Select value={filter} onValueChange={setFilter}>
             <SelectTrigger aria-label="Show" className="h-[38px]! max-w-full rounded-xl pointer-coarse:h-11!">
               <SelectValue />
@@ -115,7 +105,7 @@ export function ConnectorsSection({ list: shared, agentName, initialQuery = '', 
               variant="ghost"
               size="sm"
               onClick={() => {
-                editQuery('')
+                setQuery('')
                 setFilter(everything)
               }}
             >
@@ -157,9 +147,7 @@ function ConnectorRow({ connector, list, open }: { connector: Connector; list: C
         aria-describedby={status.words ? statusId : undefined}
         className="group flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-md text-start outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
       >
-        <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-selection text-[13px] font-semibold text-ink" aria-hidden="true">
-          {connector.name.charAt(0)}
-        </span>
+        <ServiceIcon service={connector.slug} name={connector.name} size={32} />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 items-center gap-1 text-[14px] text-ink">
             <span className="truncate">{connector.name}</span>

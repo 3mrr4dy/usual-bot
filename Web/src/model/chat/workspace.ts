@@ -97,6 +97,8 @@ export class SessionWorkspace extends Observable {
   loading = false
   listError: string | null = null
   createError: string | null = null
+  /** What `createError` was before it was put in words. */
+  createFailure: unknown = null
   loadedOn: number | null = null
   /** The connection whose Hermes turned out to have no `session.branch_stored`. */
   copiesMissingOn: number | null = null
@@ -378,14 +380,27 @@ export class SessionWorkspace extends Observable {
     }
   }
 
-  /** On the profile picked for new sessions, or on `profile` without changing that choice. */
-  async create(profile = this.newProfile): Promise<string | null> {
+  /** A start turned down before anything was asked of the gateway. */
+  refuseStart(problem: string): string {
+    this.createError = problem
+    this.createFailure = null
+    this.changed()
+    return problem
+  }
+
+  /**
+   * On the profile picked for new sessions, or on `profile` without changing that choice. Only for a
+   * session that has something to hold: a first message (`newSession.ts`) or a branch. `start.key`
+   * names this start; `again`, that an earlier try with it may have made the session.
+   */
+  async create(profile = this.newProfile, start?: { key: string; again: boolean }): Promise<string | null> {
     if (this.creating) return null
     const { gateway } = this
     const link = gateway.onlineLink
     const connection = gateway.connection
     this.creating = true
     this.createError = null
+    this.createFailure = null
     this.changed()
     try {
       if (!this.profiles.has(profile)) throw new Error('This profile is no longer on the gateway.')
@@ -393,18 +408,19 @@ export class SessionWorkspace extends Observable {
       if (!gateway.isDemo) {
         if (!link) throw new Error('Reconnect before starting a session.')
         // No title lookup, no hidden flag and no Bot Chat registration.
-        opened = openedFrom(await link.request('session.create', { profile, source: 'tui', hidden: false, follow_profile_config: true }))
+        opened = openedFrom(await link.request('session.create', { profile, source: 'tui', hidden: false, follow_profile_config: true, ...(start ? { idempotency_key: start.key } : {}) }))
         if (!this.profiles.has(profile) || gateway.onlineLink !== link || connection !== gateway.connection) throw new Error('Connection changed. Refresh the session list.')
       }
       const storedId = opened?.storedId || opened?.sessionId || crypto.randomUUID()
       const id = rowKey(profile, storedId)
-      if (!validId(storedId) || storedId.startsWith('@') || this.entries.has(id) || gateway.contacts.some((bot) => bot.chatId === storedId && profileOf(bot) === profile)) throw new Error('The gateway did not create a distinct session.')
+      if (!validId(storedId) || storedId.startsWith('@') || (this.entries.has(id) && !start?.again) || gateway.contacts.some((bot) => bot.chatId === storedId && profileOf(bot) === profile)) throw new Error('The gateway did not create a distinct session.')
       if (!gateway.isDemo) this.unpublished.add(id)
       this.entries.set(id, entry(storedId, '', '', Date.now(), profile))
       this.change(id, { createdHere: true })
       this.attach(id, opened)
       return id
     } catch (error) {
+      this.createFailure = error
       this.createError = describeError(error)
       return null
     } finally {

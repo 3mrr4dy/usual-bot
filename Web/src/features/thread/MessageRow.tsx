@@ -20,13 +20,13 @@ import type { TranscriptItem } from '@/model/chat/transcriptItem'
 import { cn } from '@/lib/utils'
 import { dateText, timeOf } from '@/features/thread/dateLabels'
 import { MessageActionsContext, MessageBranchContext, messageMenu, moreReactions, quickReactions } from '@/features/thread/messageActions'
+import { pickedIn, wordsOf } from '@/features/thread/pickedWords'
 
 /** The words picked inside `element`, if the selection is there. */
 export function selectionIn(element: HTMLElement | null): string {
-  const selection = typeof window === 'undefined' ? null : window.getSelection()
-  if (!element || !selection || selection.isCollapsed || selection.rangeCount === 0) return ''
-  const range = selection.getRangeAt(0)
-  return element.contains(range.commonAncestorContainer) ? selection.toString() : ''
+  // Looked for in the whole conversation: words picked across two messages belong to neither.
+  const picked = element && pickedIn(element.closest('[role="log"]') ?? element)
+  return picked && picked.row === element ? wordsOf(picked) : ''
 }
 
 const touches = () => typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches

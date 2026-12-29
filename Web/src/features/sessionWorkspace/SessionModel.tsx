@@ -3,8 +3,8 @@ import { ChevronsUpDown } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { ContextGauge, ThinkingControl } from '@/features/composer/ChatModelSection'
-import { fillingPercent, shortModel, takesReasoning } from '@/features/composer/modelChoices'
-import { ModelButton, type ModelPicking, useModelPicking } from '@/features/composer/ModelPicker'
+import { fillingPercent, shortModel, thinkingOf } from '@/features/composer/modelChoices'
+import { ChatModelIcon, ModelButton, ModelLabel, type ModelPicking, useModelPicking } from '@/features/composer/ModelPicker'
 import { cn } from '@/lib/utils'
 import type { ChatThread } from '@/model/chat/ChatThread'
 import type { ChatModel } from '@/model/chat/chatModel'
@@ -33,13 +33,14 @@ function ModelPopover({ thread, model }: { thread: ChatThread; model: ChatModel 
             aria-description={context ? `Context ${context.percent} percent full` : undefined}
             className="flex h-9 max-w-[40%] shrink-0 cursor-pointer items-center gap-1.5 rounded-[10px] px-2.5 text-[13px] text-secondary-ink outline-none hover:bg-ink/5 hover:text-ink focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-expanded:bg-ink/5 motion-safe:transition-colors pointer-coarse:h-11"
           >
+            <ChatModelIcon thread={thread} model={model} size={20} />
             <bdi className="truncate">{name}</bdi>
             {/* Only worth the room once it matters. */}
             {filling && <span className="shrink-0 text-needs-you-ink tabular-nums">{context.percent}%</span>}
             <ChevronsUpDown className="size-3.5 shrink-0" aria-hidden="true" />
           </button>
         </PopoverTrigger>
-        <PopoverContent align="end" aria-label="Model and context" className="w-80 bg-floating p-4 shadow-float">
+        <PopoverContent align="end" aria-label="Model and context" className="w-[min(376px,calc(100vw-24px))] bg-floating p-4 shadow-float">
           <Controls thread={thread} model={model} picking={picking} />
         </PopoverContent>
       </Popover>
@@ -79,10 +80,10 @@ function Controls({ thread, model, picking, phone = false }: { thread: ChatThrea
   const inset = phone && 'px-3.5'
   return (
     <div className="flex flex-col gap-4 text-[14px] text-ink">
-      {phone ? button : <div className="flex items-center gap-3"><span className="flex-1">Model</span>{button}</div>}
+      {phone ? button : <div className="flex items-center gap-3"><ModelLabel thread={thread} model={model} />{button}</div>}
       {/* From 90%, where the model is changed; above the message box it waits until it's urgent. */}
       {thread.planLimitWarning && <p className={cn('text-[12.5px] leading-snug text-needs-you-ink', inset)}>{chatWarningText(thread.planLimitWarning, 'Hermes')}</p>}
-      {takesReasoning(thread.modelProviders, model) && <div className={cn(inset)}><ThinkingControl thread={thread} model={model} agentName="this session" /></div>}
+      {thinkingOf(thread.modelProviders, model).kind !== 'none' && <div className={cn(inset)}><ThinkingControl thread={thread} model={model} agentName="this session" /></div>}
       {thread.usage && context && <div className={cn(inset)}><ContextGauge thread={thread} usage={thread.usage} context={context} /></div>}
       <p className={cn('text-[12px] leading-4 text-secondary-ink', inset)}>Changes apply to this session only.</p>
     </div>

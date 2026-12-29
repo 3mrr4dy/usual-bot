@@ -41,13 +41,18 @@ export function quoteOfMessage(author: string, text: string, mention: string | n
   return { author, excerpt, mention, lines: [excerpt], note: '' }
 }
 
-/** Part of a message you selected, kept whole and line by line: you picked those words. */
+/**
+ * Part of a message you selected, kept whole and line by line: you picked those words. Lines keep
+ * their indents and the blank ones between them, as code and paragraphs need both; `excerpt`, what
+ * the chip shows, runs them together.
+ */
 export function quoteOfSelection(author: string, selection: string, mention: string | null = null, note = ''): DraftQuote {
-  const lines = selection
-    .split(/\r?\n|\r/)
-    .map((line) => line.trim())
-    .filter((line) => line !== '')
-  return { author, excerpt: shortened(lines.join(' ')), mention, lines, note: note.trim() }
+  const all = selection.split(/\r?\n|\r/).map((line) => line.trimEnd())
+  const first = all.findIndex((line) => line !== '')
+  const lines = first < 0 ? [] : all.slice(first, all.findLastIndex((line) => line !== '') + 1)
+  // An indent means something only beside other lines.
+  if (lines.length === 1) lines[0] = lines[0].trim()
+  return { author, excerpt: shortened(lines.join(' ').replace(/\s+/g, ' ').trim()), mention, lines, note: note.trim() }
 }
 
 /** What you said to a quote, without the spaces around it. */
@@ -118,8 +123,9 @@ export function messageParts(text: string): MessagePart[] {
     if (startsQuote(line) && (words.length === 0 || isBlank(words[words.length - 1]))) {
       endWords()
       const quoted: string[] = []
-      while (index < lines.length && lines[index].startsWith('> ')) quoted.push(lines[index++].slice(2))
-      parts.push({ kind: 'quote', text: quoted.join(' ') })
+      // A blank quoted line can lose its last space on the way.
+      while (index < lines.length && (lines[index].startsWith('> ') || lines[index] === '>')) quoted.push(lines[index++].slice(2))
+      parts.push({ kind: 'quote', text: quoted.join(' ').replace(/\s+/g, ' ').trim() })
     } else {
       words.push(line)
       index++

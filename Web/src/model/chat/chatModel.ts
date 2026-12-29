@@ -7,7 +7,7 @@ import { field, int, isObject, nonBlank, num, str } from '@/gateway/json'
 import { type ModelProvider, parseModelProvider } from '@/model/usage/planLimit'
 
 /** How hard the Bot thinks before answering: Hermes's levels, lowest first, and off (`none`). */
-export const reasoningLevels = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'] as const
+export const reasoningLevels = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent', 'enabled'] as const
 export type ReasoningLevel = (typeof reasoningLevels)[number]
 
 export function parseReasoning(value: unknown): ReasoningLevel | undefined {
@@ -32,64 +32,110 @@ export interface ChatModel {
   provider: string
   /** Absent while the gateway hasn't said, or when the chat uses the provider's default. */
   reasoning?: ReasoningLevel
+  wire?: ReasoningLevel
 }
 
 /** From a `session.info` payload, or the `info` a resume or create returns. */
 export function parseChatModel(info: unknown): ChatModel | null {
   const name = nonBlank(str(field(info, 'model')))
   if (name === undefined) return null
-  return { name, provider: str(field(info, 'provider')) ?? '', reasoning: parseReasoning(field(info, 'reasoning_effort')) }
+  return { name, provider: str(field(info, 'provider')) ?? '', reasoning: parseReasoning(field(info, 'reasoning_effort')), wire: parseReasoning(field(info, 'reasoning_effort_wire')) }
 }
 
 /** A provider in the gateway's catalog, with the models whose entry says they can't take a reasoning level. */
 export interface ChatModelProvider extends ModelProvider {
   withoutReasoning: string[]
-  /** The levels a model declares it takes (Hermes 1.0's `reasoning_efforts`); absent means all. */
+  /** The levels a model declares it takes (Hermes 1.0's `reasoning_efforts`); absence is unknown. */
   declaredLevels?: Record<string, ReasoningLevel[]>
   /** Models that always think, so Off isn't offered (`can_disable_reasoning: false`). */
   withoutOff?: string[]
+  labNames?: Record<string, string>
+  effortLabels?: Record<string, Partial<Record<ReasoningLevel, string>>>
+  defaults?: Record<string, ReasoningLevel>
 }
 
 export function parseChatModelProvider(row: unknown): ChatModelProvider | null {
   const provider = parseModelProvider(row)
   if (!provider) return null
   const capabilities = field(row, 'capabilities')
-  const without: string[] = []
-  const declared: Record<string, ReasoningLevel[]> = {}
+  const withoutReasoning: string[] = []
+  const declaredLevels: Record<string, ReasoningLevel[]> = Object.create(null)
   const withoutOff: string[] = []
+  const labNames: NonNullable<ChatModelProvider['labNames']> = Object.create(null)
+  const effortLabels: NonNullable<ChatModelProvider['effortLabels']> = Object.create(null)
+  const defaults: Record<string, ReasoningLevel> = Object.create(null)
+  const raw = field(row, 'models')
+  const all = Array.isArray(raw) ? raw.flatMap(m => nonBlank(str(m) ?? str(field(m, 'id'))) ?? []) : []
+  const excluded = new Set<string>()
   if (isObject(capabilities)) {
     for (const [model, entry] of Object.entries(capabilities)) {
-      if (field(entry, 'reasoning') === false) without.push(model)
-      if (field(entry, 'can_disable_reasoning') === false) withoutOff.push(model)
-      // Off is governed by `can_disable_reasoning`; a list naming no known level means all.
-      const listed = field(entry, 'reasoning_efforts')
-      const levels = Array.isArray(listed) ? listed.flatMap((value) => parseReasoning(typeof value === 'string' ? value.toLowerCase() : value) ?? []).filter((level) => level !== 'none') : []
-      if (levels.length > 0) declared[model] = levels
+      const lab = nonBlank(str(field(entry, 'model_lab')))
+      if (lab) labNames[model] = lab
+      if (field(entry, 'chat_model') === false) excluded.add(model)
+      const rc = field(entry, 'reasoning')
+      if (rc === false || field(rc, 'supported') === false) {
+        withoutReasoning.push(model)
+        continue
+      }
+      const toggle = field(entry, 'can_disable_reasoning') ?? field(rc, 'toggle')
+      const listed = field(entry, 'reasoning_efforts') ?? field(entry, 'supported_efforts') ?? field(rc, 'effort') ?? field(rc, 'supported_efforts')
+      const levels = new Set<ReasoningLevel>()
+      for (const option of Array.isArray(listed) ? listed : []) {
+        const id = str(option) ?? str(field(option, 'id')) ?? str(field(option, 'value'))
+        const level = parseReasoning(id?.trim().toLowerCase())
+        if (!level || level === 'enabled') continue
+        levels.add(level)
+        const label = nonBlank(str(field(option, 'label')) ?? str(field(option, 'name')) ?? str(field(field(entry, 'reasoning_labels'), level)))
+        if (label && label.length <= 48) (effortLabels[model] ??= {})[level] = label
+      }
+      if (field(entry, 'persistent_reasoning') === true) levels.add('persistent')
+      if (toggle === false || field(rc, 'mandatory') === true) withoutOff.push(model)
+      if (!levels.size && toggle === true) levels.add('enabled')
+      if (levels.size) declaredLevels[model] = [...levels]
+      const fallback = parseReasoning(field(entry, 'reasoning_default') ?? field(field(rc, 'default'), 'value'))
+      if (fallback && levels.has(fallback)) defaults[model] = fallback
     }
   }
-  return { ...provider, withoutReasoning: without, declaredLevels: declared, withoutOff }
+  const models = [...new Set([...provider.models, ...all])].filter(name => !excluded.has(name) && !/(?:^|[-/])embeddings?(?:-|$)/i.test(name))
+  return { ...provider, models, withoutReasoning, declaredLevels, withoutOff, labNames, effortLabels, defaults }
 }
 
-/** The thinking levels `model` takes, lowest first: every level unless its catalog entry narrows them, as Hermes's own menu and `/reasoning` do. */
+function keyFor(provider: ChatModelProvider, name: string): string {
+  if (provider.models.includes(name) || Object.hasOwn(provider.declaredLevels ?? {}, name)) return name
+  const prefix = provider.slug + '/'
+  return name.startsWith(prefix) ? name.slice(prefix.length) : name
+}
+
+/** No synthetic effort ladder for a silent gateway or a provider-controlled model. */
 export function levelsFor(provider: ChatModelProvider, model: string): ReasoningLevel[] {
-  const declared = provider.declaredLevels?.[model]
-  return reasoningLevels.filter((level) => (level === 'none' ? !(provider.withoutOff ?? []).includes(model) : (declared?.includes(level) ?? true)))
+  const key = keyFor(provider, model)
+  if (!reasons(provider, key)) return []
+  const declared = provider.declaredLevels?.[key]
+  if (!Array.isArray(declared) || !declared.length) return []
+  return reasoningLevels.filter(level => level === 'none' ? !provider.withoutOff?.includes(key) : declared.includes(level))
 }
 
-/** The thinking levels the chat's model takes, from the catalog; every level until it has loaded. */
 export function modelLevels(providers: readonly ChatModelProvider[], model: ChatModel): ReasoningLevel[] {
-  const provider = providers.find((item) => item.slug === model.provider)
-  return provider ? levelsFor(provider, model.name) : [...reasoningLevels]
+  const provider = providers.find(item => item.slug === model.provider)
+  return provider ? levelsFor(provider, model.name) : []
 }
 
-/** The chat's thinking level as the model takes it: a saved level it doesn't take reads as the one Hermes sends instead. */
+export function effortName(providers: readonly ChatModelProvider[], model: ChatModel, level: ReasoningLevel): string | undefined {
+  const p = providers.find(item => item.slug === model.provider)
+  return p?.effortLabels?.[keyFor(p, model.name)]?.[level]
+}
+
 export function shownReasoning(providers: readonly ChatModelProvider[], model: ChatModel): ReasoningLevel | undefined {
-  return model.reasoning === undefined ? undefined : nearestLevel(model.reasoning, modelLevels(providers, model))
+  const p = providers.find(item => item.slug === model.provider)
+  const levels = modelLevels(providers, model)
+  const current = model.wire ?? model.reasoning
+  if (!current) return p?.defaults?.[keyFor(p, model.name)] ?? (levels.length === 1 ? levels[0] : undefined)
+  if (levels.includes('enabled')) return current === 'none' ? 'none' : 'enabled'
+  return nearestLevel(current, levels)
 }
 
-/** Whether `model` takes a reasoning level. Hermes assumes so when its catalog is silent. */
 export function reasons(provider: ChatModelProvider, model: string): boolean {
-  return !provider.withoutReasoning.includes(model)
+  return !provider.withoutReasoning.includes(keyFor(provider, model))
 }
 
 /** What came of asking to switch a chat's model. */

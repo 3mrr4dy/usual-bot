@@ -10,7 +10,7 @@ import { Command as CommandPrimitive } from 'cmdk'
 import {
   Activity as ActivityIcon,
   AudioLines,
-  Cable,
+  LayoutGrid,
   Clock,
   Contrast,
   Keyboard,
@@ -146,10 +146,10 @@ function PaletteBody({ app, gateway, numbers, close }: { app: AppModel; gateway:
     { id: 'settings', title: 'Settings', icon: Settings, keys: keys('settings'), run: () => navigation.openSettings() },
     {
       id: 'connections',
-      title: 'Connections',
-      detail: 'Connectors and MCP servers',
-      keywords: 'mcp connectors servers integrations apps accounts oauth tools موصلات تطبيقات ربط',
-      icon: Cable,
+      title: 'Apps',
+      detail: 'Connect and manage what your Bots use',
+      keywords: 'connections mcp connectors servers integrations apps accounts oauth tools موصلات تطبيقات ربط',
+      icon: LayoutGrid,
       run: () => navigation.openSettings('connections')
     },
     {

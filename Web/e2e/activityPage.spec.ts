@@ -2,14 +2,14 @@
 import { expect, type Page, test } from '@playwright/test'
 
 const activity = (page: Page) => page.getByRole('main', { name: 'Activity' })
-const openFromApps = async (page: Page) => {
-  await page.getByRole('button', { name: 'Apps', exact: true }).click()
+const openFromMenu = async (page: Page) => {
+  await page.getByRole('button', { name: 'More', exact: true }).click()
   await page.getByRole('menuitem', { name: /^Activity\b/ }).click()
 }
 
 test('opens from Bots, stops a routine, and asks before running a failed one again', async ({ page }) => {
   await page.goto('/g/demo-work/c/ops')
-  await openFromApps(page)
+  await openFromMenu(page)
   await expect(page).toHaveURL(/\/g\/demo-work\/activity$/)
   const main = activity(page)
   await expect(main.getByRole('heading', { name: /^Waiting on you/ })).toBeVisible()
@@ -57,7 +57,7 @@ test('History lists past runs and opens one', async ({ page }) => {
 
 test('opens from Sessions and goes back there', async ({ page }) => {
   await page.goto('/g/demo-work/sessions')
-  await openFromApps(page)
+  await openFromMenu(page)
   await expect(activity(page)).toBeVisible()
   await activity(page).getByRole('button', { name: 'Sessions', exact: true }).click()
   await expect(page).toHaveURL(/\/g\/demo-work\/sessions/)
@@ -67,7 +67,7 @@ for (const width of [390, 320]) {
   test(`fits a phone at ${width} px and goes back to the list`, async ({ page }) => {
     await page.setViewportSize({ width, height: 700 })
     await page.goto('/g/demo-work')
-    await openFromApps(page)
+    await openFromMenu(page)
     await expect(activity(page).getByRole('heading', { name: /^Running/ })).toBeVisible()
     // Polled, as the page slides in from the right. Anything still past an edge once it's in place fails, by name.
     const outside = () =>

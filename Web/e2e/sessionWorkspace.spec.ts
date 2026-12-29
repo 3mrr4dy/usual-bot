@@ -16,11 +16,26 @@ function workspace(page: Page) {
     create: sidebar.getByRole('button', { name: 'New session', exact: true }),
     main,
     title: main.getByRole('button', { name: /^Session actions for / }),
+    first: main.getByRole('textbox', { name: 'First message' }),
     composer: main.getByRole('textbox')
   }
 }
 
-async function openSession(page: Page) {
+/** New session, then its first message: that's what makes one. Its scripted reply is stopped. */
+async function startSession(page: Page, text: string) {
+  const { create, main, first } = workspace(page)
+  const before = page.url()
+  await create.click()
+  await expect(first).toHaveValue('')
+  await first.fill(text)
+  await first.press('Enter')
+  await expect(page).toHaveURL(url => sessionPath.test(url.pathname) && url.href !== before)
+  const stop = main.getByRole('button', { name: 'Stop reply' })
+  await stop.click()
+  await expect(stop).toBeHidden()
+}
+
+async function openSessions(page: Page) {
   const ui = workspace(page)
   await page.goto('/g/demo-work/c/ops')
   await expect(page.getByRole('main', { name: 'Ops' })).toBeVisible()
@@ -32,8 +47,12 @@ async function openSession(page: Page) {
   await expect(ui.sessions).toHaveAttribute('aria-pressed', 'true')
   await expect(ui.bots).toHaveText('')
   await expect(ui.chats).toBeHidden()
-  await ui.create.click()
-  await expect(page).toHaveURL(url => sessionPath.test(url.pathname))
+  return ui
+}
+
+async function openSession(page: Page) {
+  const ui = await openSessions(page)
+  await startSession(page, 'مرحبا')
   await expect(ui.composer).toBeEditable()
   return ui
 }
@@ -50,15 +69,14 @@ async function renameSession(page: Page, name: string) {
 }
 
 test('two session URLs keep their own drafts and Bots still opens Ops', async ({ page }) => {
-  const { main, composer, create, sidebar, bots, chats } = await openSession(page)
+  const { main, composer, sidebar, bots, chats } = await openSession(page)
   await expect(main).not.toContainText(botNames)
   await expect(composer).not.toHaveAccessibleName(botNames)
   const first = page.url()
   await renameSession(page, 'Travel plans')
   await composer.fill('Check train times')
 
-  await create.click()
-  await expect(page).toHaveURL(url => sessionPath.test(url.pathname) && url.pathname !== new URL(first).pathname)
+  await startSession(page, 'مرحبا تاني')
   const second = page.url()
   await expect(composer).toHaveValue('')
   await renameSession(page, 'Shopping')
@@ -80,12 +98,14 @@ test('two session URLs keep their own drafts and Bots still opens Ops', async ({
 })
 
 test('an Arabic first message titles the session, survives mode switching and uses a neutral chat', async ({ page }) => {
-  const { composer, title, main, sidebar, bots, sessions } = await openSession(page)
+  const { create, first, composer, title, main, sidebar, bots, sessions } = await openSessions(page)
   const text = 'راجع مواعيد التجديد في يناير'
+  await create.click()
+  await expect(first).toBeFocused()
+  await first.fill(text)
+  await expect(first).toHaveAttribute('dir', 'rtl')
+  await first.press('Enter')
   await expect(composer).toHaveAccessibleName('Write a message')
-  await composer.fill(text)
-  await expect(composer).toHaveAttribute('dir', 'rtl')
-  await composer.press('Enter')
   await expect(title).toHaveAccessibleName('Session actions for ' + text)
   await expect(sidebar.getByTitle(text)).toBeVisible()
   await expect(main.locator('.bot-chat')).toHaveCount(0)
@@ -115,6 +135,34 @@ test('the start page keeps an unsent draft across modes and sends once on Enter'
   await expect(main.getByRole('article', { name: /^You,/ })).toHaveCount(1)
 })
 
+test('New session makes nothing until its first message, however often it is pressed', async ({ page }) => {
+  const { create, first, sidebar, main } = await openSessions(page)
+  const rows = sidebar.locator('[data-session-row]')
+  const strip = page.getByRole('navigation', { name: 'Session tabs' })
+  const send = main.getByRole('button', { name: 'Send first message' })
+  for (let press = 0; press < 4; press++) await create.click()
+  await expect(first).toBeFocused()
+  await expect(send).toHaveAttribute('aria-disabled', 'true')
+  await first.fill('   ')
+  await first.press('Enter')
+  await expect(rows).toHaveCount(0)
+  await expect(strip).toHaveCount(0)
+
+  // A whitespace-only Enter does not submit or discard the unfinished draft.
+  await expect(first).toHaveValue('   ')
+  await first.clear()
+  await startSession(page, 'خطة يناير')
+  await expect(rows).toHaveCount(1)
+  for (let press = 0; press < 3; press++) await create.click()
+  await expect(strip.locator('[data-session-tab]')).toHaveText(['خطة يناير', 'New tab'])
+  await first.fill('لسه بفكر')
+  await rows.click()
+  await expect(first).toHaveCount(0)
+  await page.goBack()
+  await expect(first).toHaveValue('لسه بفكر')
+  await expect(rows).toHaveCount(1)
+})
+
 test('pinning and archiving move the named session between sidebar sections', async ({ page }) => {
   const { sidebar, title } = await openSession(page)
   const name = 'Reading list'
@@ -136,14 +184,24 @@ test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
 
   test('the session controls fit and Back returns to the session list', async ({ page }) => {
-    const { chats, sessions, create, main, title, composer, bots } = workspace(page)
+    const { chats, sessions, create, first, main, title, composer, bots, sidebar } = workspace(page)
     await page.goto('/g/demo-work')
     await expect(chats).toBeVisible()
     await sessions.tap()
     await expect(create).toBeInViewport({ ratio: 1 })
-    await create.tap()
-    await expect(page).toHaveURL(url => sessionPath.test(url.pathname))
     const back = main.getByRole('button', { name: 'Back to sessions' })
+    // The new session page is over the list, and leaving it makes nothing and keeps the words.
+    await create.tap()
+    await first.fill('مسودة')
+    await expect(first).toBeInViewport({ ratio: 1 })
+    await expect(page).toHaveURL(/\/g\/demo-work\/sessions$/)
+    await back.tap()
+    await expect(first).toHaveCount(0)
+    await expect(sidebar.locator('[data-session-row]')).toHaveCount(0)
+    await create.tap()
+    await expect(first).toHaveValue('مسودة')
+    await main.getByRole('button', { name: 'Send first message' }).tap()
+    await expect(page).toHaveURL(url => sessionPath.test(url.pathname))
     await expect(composer).toBeEditable()
     for (const control of [back, title, composer]) await expect(control).toBeInViewport({ ratio: 1 })
     await back.tap()

@@ -12,7 +12,7 @@ import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuLabel, Con
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useChatPreferences } from '@/features/settings/chatPreferences'
 import { useInSight } from '@/features/thread/inSight'
-import { demoPreview, foundLinks, keptPreview, loadPreview, readableURL, siteOf } from '@/features/thread/linkPreviews'
+import { demoPreview, foundLinks, keptPreview, loadPreview, readableURL, shownAddress, siteOf } from '@/features/thread/linkPreviews'
 import { useMediaSource } from '@/features/thread/mediaSource'
 import { cn } from '@/lib/utils'
 import { GatewayStore } from '@/model/gateway/store'
@@ -83,7 +83,7 @@ function LinkPreviewCard({ url }: { url: string }) {
       </span>
       <span className="flex min-w-0 flex-1 flex-col pr-1">
         <span dir={textDirection(title ?? site)} className="truncate text-[14px] leading-5 font-medium text-ink">{title ?? site}</span>
-        <span dir="ltr" className="truncate text-[12.5px] leading-[18px] text-secondary-ink">{title === null ? readableURL(url) : site}</span>
+        <span dir="ltr" className="truncate text-[12.5px] leading-[18px] text-secondary-ink">{title === null ? shownAddress(url) : site}</span>
       </span>
     </a>
   )

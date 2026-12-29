@@ -80,7 +80,8 @@ export function CodeBlock({ code, language, alternative }: { code: string; langu
 
   return (
     <figure dir="ltr" className="thread-code group/code my-1 overflow-hidden rounded-[12px] border border-border bg-code-fill">
-      <figcaption className="flex h-8 items-center justify-between pr-1.5 pl-3 text-[12px] text-secondary-ink">
+      {/* Not the message’s words, so a selection across the block leaves them out. */}
+      <figcaption className="flex h-8 items-center justify-between pr-1.5 pl-3 text-[12px] text-secondary-ink select-none">
         <span>{languageName(language)}</span>
         {/* Out of the way until you point at the code; always there for a finger. */}
         <span className="flex items-center gap-1 transition-opacity duration-150 motion-reduce:transition-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/code:opacity-100 [@media(hover:hover)]:group-focus-within/code:opacity-100">

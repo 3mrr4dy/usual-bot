@@ -11,7 +11,7 @@ test.use({ viewport: { width: 1280, height: 800 } })
 test('answers an approval from Waiting on you', async ({ page }) => {
   await page.goto('/g/demo-work/c/ops')
   await expect(sidebar(page).getByRole('button', { name: /^Waiting on you/ })).toHaveCount(0)
-  await sidebar(page).getByRole('button', { name: 'Apps', exact: true }).click()
+  await sidebar(page).getByRole('button', { name: 'More', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Waiting on you', exact: true }).click()
   const sheet = page.getByRole('dialog', { name: 'Waiting on you' })
   await expect(sheet.getByText('Forge wants to run a command')).toBeVisible()

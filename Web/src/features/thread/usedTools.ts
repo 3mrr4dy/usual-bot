@@ -6,11 +6,24 @@
 import type { ToolStep, TranscriptItem } from '@/model/chat/transcriptItem'
 import { beginsTurn } from '@/features/thread/transcriptRows'
 
-export interface UsedTool {
-  /** What it did, as a line of its own: "Searched the web", or "Couldn’t search the web" when no call worked. */
-  label: string
+interface Calls {
   count: number
   failed: number
+}
+
+/** One thing a service was asked to do: "Search site catalog". */
+export interface ServiceAction extends Calls {
+  label: string
+}
+
+export interface UsedTool extends Calls {
+  /** What it did, as a line of its own: "Searched the web", or "Couldn’t search the web" when no call worked. */
+  label: string
+  /** The first of its calls by Hermes's name, for the icon. Never shown. */
+  tool: string
+  /** The service whose tools these are, with what it was asked to do: all of a server's tools are one. */
+  service: string | null
+  actions: ServiceAction[]
 }
 
 /** What a tool did, and the same when none of its calls worked. */
@@ -82,47 +95,62 @@ function wordsOf(name: string): string[] {
     .flatMap((part) => part.replace(/([a-z\d])([A-Z])/g, '$1 $2').toLowerCase().split(' '))
 }
 
-/** What to call a tool this app doesn't know: "Harkbook (search site catalog)" for a server's. */
-function nameOf(tool: string): string {
-  if (!plainName.test(tool)) return ''
-  const [, server, action] = serverTool.exec(tool) ?? []
-  if (server === undefined || action === undefined) return wordsOf(tool.replace(/^mcp_+/i, '')).join(' ')
-  const service = wordsOf(server)
-  let does = wordsOf(action)
-  // Many servers say their own name again in each tool's.
-  if (service.length > 0 && does.length > service.length && service.every((word, at) => word === does[at])) does = does.slice(service.length)
-  const title = service.map((word) => word[0].toUpperCase() + word.slice(1)).join(' ')
-  return title && does.length > 0 ? `${title} (${does.join(' ')})` : title || does.join(' ')
+const sentence = (words: readonly string[]) => words.join(' ').replace(/^./, (first) => first.toUpperCase())
+
+/** A tool in words: what its line says, and for a server's the service and what it does there. */
+interface Named {
+  words: Words
+  service: string | null
+  action: string | null
 }
 
-function wordsFor(tool: string): Words {
-  if (Object.hasOwn(known, tool)) return known[tool]
-  if (tool.startsWith('browser_')) return browser
-  const name = nameOf(tool)
-  return name ? [`Used ${name}`, `Couldn’t use ${name}`] : unknown
+const plain = (words: Words): Named => ({ words, service: null, action: null })
+const using = (name: string): Words => [`Used ${name}`, `Couldn’t use ${name}`]
+
+function named(tool: string): Named {
+  if (Object.hasOwn(known, tool)) return plain(known[tool])
+  if (tool.startsWith('browser_')) return plain(browser)
+  if (!plainName.test(tool)) return plain(unknown)
+  const [, server, action] = serverTool.exec(tool) ?? []
+  const does = wordsOf(action ?? tool.replace(/^mcp_+/i, ''))
+  const service = server === undefined ? [] : wordsOf(server)
+  if (service.length === 0) return plain(does.length > 0 ? using(does.join(' ')) : unknown)
+  // Many servers say their own name again in each tool's.
+  const repeats = does.length > service.length && service.every((word, at) => word === does[at])
+  const title = service.map((word) => word[0].toUpperCase() + word.slice(1)).join(' ')
+  return { words: using(title), service: title, action: sentence(repeats ? does.slice(service.length) : does) || null }
 }
 
 /** The steps worth telling: without reasoning, and without the search for a tool once one was used. */
 export function toldSteps(steps: readonly ToolStep[]): readonly ToolStep[] {
   const tools = steps.filter(({ name }) => !reasoning.test(name))
-  const used = tools.filter(({ name }) => wordsFor(name) !== discovery)
+  const used = tools.filter(({ name }) => named(name).words !== discovery)
   return used.length > 0 ? used : tools
 }
 
-/** Each kind of tool in `steps` once, in the order they were first used. */
+/** Each kind of tool in `steps` once, in the order they were first used; a service's tools are one kind. */
 export function usedTools(steps: readonly ToolStep[]): UsedTool[] {
-  const tools = new Map<string, { words: Words; count: number; failed: number }>()
+  const tools = new Map<string, Calls & { words: Words; tool: string; service: string | null; actions: Map<string, ServiceAction> }>()
   for (const { name, state } of toldSteps(steps)) {
-    const words = wordsFor(name)
-    const tool = tools.get(words[0]) ?? { words, count: 0, failed: 0 }
-    tool.count += 1
-    if (state === 'failed') tool.failed += 1
+    const { words, service, action } = named(name)
+    const tool = tools.get(words[0]) ?? { words, tool: name, service, actions: new Map(), count: 0, failed: 0 }
     tools.set(words[0], tool)
+    const counted: Calls[] = [tool]
+    if (action !== null) {
+      const asked = tool.actions.get(action) ?? { label: action, count: 0, failed: 0 }
+      tool.actions.set(action, asked)
+      counted.push(asked)
+    }
+    for (const calls of counted) {
+      calls.count += 1
+      if (state === 'failed') calls.failed += 1
+    }
   }
-  return [...tools.values()].map(({ words, count, failed }) => {
+  return [...tools.values()].map(({ words, tool, service, actions, count, failed }) => {
+    const none = failed === count
     // Looking for tools is one thing, however many looks it took.
-    if (words === discovery) return { label: words[failed === count ? 1 : 0], count: 1, failed: failed === count ? 1 : 0 }
-    return { label: words[failed === count ? 1 : 0], count, failed }
+    const calls = words === discovery ? { count: 1, failed: none ? 1 : 0 } : { count, failed }
+    return { label: words[none ? 1 : 0], tool, service, actions: [...actions.values()], ...calls }
   })
 }
 
@@ -145,33 +173,47 @@ export function receiptSteps(items: readonly TranscriptItem[], index: number): r
   return runs.flat()
 }
 
-/** Named in a session's line before the rest are counted. */
-const namedFirst = 2
+/** The closed line: what it says, and after it, quieter, how often or what didn't work. */
+export interface ReceiptLine {
+  title: string
+  note: string | null
+}
 
 /**
- * The line itself. One kind of tool says what it did. For more, a Bot keeps to a count, as a
- * messenger would; a session names the work first. Calls that failed are always said, once.
+ * One kind of tool says what it did, and two do in a session. For more, and in a Bot's chat, a count
+ * keeps the line short: what they were is a click away. Calls that failed are always said, once.
  */
-export function receiptLine(tools: readonly UsedTool[], session: boolean): string {
-  if (tools.length === 1) return onlyLine(tools[0])
+export function receiptLine(tools: readonly UsedTool[], session: boolean): ReceiptLine {
+  if (tools.length === 1) return { title: tools[0].label, note: callsNote(tools[0]) }
+  if (tools.every((tool) => tool.failed === tool.count)) return { title: `Tried ${tools.length} tools`, note: 'none worked' }
   const failed = tools.reduce((sum, tool) => sum + tool.failed, 0)
-  if (tools.every((tool) => tool.failed === tool.count)) return `Tried ${tools.length} tools · none worked`
-  if (!session) return `Used ${tools.length} tools${failedCalls(failed)}`
-  const first = tools.slice(0, namedFirst)
-  const rest = tools.length - first.length
-  const named = first.map(({ label }, at) => (at === 0 ? label : label[0].toLowerCase() + label.slice(1)))
+  if (!session || tools.length > 2) return { title: `Used ${tools.length} tools`, note: failedNote(failed) }
   // "Couldn’t …" has said its own already.
-  const told = first.reduce((sum, tool) => sum + (tool.failed === tool.count ? tool.failed : 0), 0)
-  return (rest > 0 ? `${named.join(', ')} and ${rest} more` : named.join(' and ')) + failedCalls(failed - told)
+  const told = tools.reduce((sum, tool) => sum + (tool.failed === tool.count ? tool.failed : 0), 0)
+  return { title: joined(tools[0].label, tools[1].label), note: failedNote(failed - told) }
 }
 
-function onlyLine({ label, count, failed }: UsedTool): string {
-  if (count === 1) return label
-  if (failed === count) return `${label} · tried ${count} times`
-  return failed > 0 ? `${label} · ${failed} of ${count} didn’t work` : `${label} · ${count} times`
+/** "Used a skill and Harbor", "Searched the web and ran commands". */
+function joined(first: string, second: string): string {
+  const both = 'Used '
+  if (first.startsWith(both) && second.startsWith(both)) return `${first} and ${second.slice(both.length)}`
+  return `${first} and ${second[0].toLowerCase()}${second.slice(1)}`
 }
 
-function failedCalls(count: number): string {
-  if (count === 0) return ''
-  return count === 1 ? ' · 1 call didn’t work' : ` · ${count} calls didn’t work`
+/** After a label that says "Couldn’t …" itself when no call worked. */
+export function callsNote({ count, failed }: Calls): string | null {
+  if (count === 1) return null
+  if (failed === count) return `tried ${count} times`
+  return failed > 0 ? `${failed} of ${count} didn’t work` : `${count} times`
+}
+
+/** After what a service was asked to do, which reads the same whether it worked or not. */
+export function actionNote(calls: Calls): string | null {
+  if (calls.failed < calls.count) return callsNote(calls)
+  return calls.count === 1 ? 'didn’t work' : `tried ${calls.count} times, none worked`
+}
+
+function failedNote(count: number): string | null {
+  if (count === 0) return null
+  return count === 1 ? '1 call didn’t work' : `${count} calls didn’t work`
 }

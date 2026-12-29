@@ -24,6 +24,7 @@ import { checkToolSwitches, setTool, switchesTools, toolAllowed, toolEffectWords
 import { cancelSignIn, signIn } from '@/model/apps/mcpSignIn'
 import { SheetForm, SheetSection } from '@/features/profile/SheetForm'
 import { appIcon } from '@/features/apps/AppsPage'
+import { ServiceIcon } from '@/features/apps/ServiceIcon'
 import { openSignInPage } from '@/features/apps/signInPage'
 
 export function AppDetail({ list: shared, server: opened, agentName, close }: { list: MCPServerList; server: MCPServer; agentName: string; close: () => void }) {
@@ -38,7 +39,6 @@ export function AppDetail({ list: shared, server: opened, agentName, close }: { 
     void checkToolSwitches(shared)
     if (opened.enabled && !shared.checks.has(opened.name)) void shared.test(opened)
   }, [shared, opened])
-  const Icon = appIcon(server)
   const plugin = isFromPlugin(server)
   const switches = switchesTools(list, server)
   return (
@@ -54,9 +54,7 @@ export function AppDetail({ list: shared, server: opened, agentName, close }: { 
       }
     >
       <div className="flex items-start gap-3">
-        <span className="grid size-9 shrink-0 place-items-center rounded-[9px] bg-selection text-secondary-ink" aria-hidden="true">
-          <Icon className="size-[18px]" />
-        </span>
+        <ServiceIcon service={server.name} icon={appIcon(server)} />
         <div className="flex min-w-0 flex-col gap-1 text-[12.5px] text-secondary-ink">
           <p className="break-all select-text">{server.url ?? [server.command ?? '', ...server.args].join(' ')}</p>
           {server.plugin &&

@@ -1,4 +1,17 @@
-import { expect, test } from '@playwright/test'
+import { expect, type Page, test } from '@playwright/test'
+
+/** New session, then its first message: that's what makes one. Its scripted reply is stopped. */
+async function startSession(page: Page, text: string) {
+  const before = page.url()
+  await page.getByRole('complementary', { name: 'Sessions', exact: true }).getByRole('button', { name: 'New session', exact: true }).click()
+  const first = page.getByRole('main').getByRole('textbox', { name: 'First message' })
+  await first.fill(text)
+  await first.press('Enter')
+  await expect(page).toHaveURL((url) => /\/sessions\/[^/]+$/.test(url.pathname) && url.href !== before)
+  const stop = page.getByRole('main').getByRole('button', { name: 'Stop reply' })
+  await stop.click()
+  await expect(stop).toBeHidden()
+}
 
 test('searches Arabic session messages and switches tabs without losing a draft', async ({ page }) => {
   await page.goto('/g/demo-work/sessions')
@@ -9,7 +22,7 @@ test('searches Arabic session messages and switches tabs without losing a draft'
   await start.press('Enter')
   await expect(main.getByRole('article', { name: /^You,/ })).toHaveCount(1)
   const first = page.url()
-  await side.getByRole('button', { name: 'New session', exact: true }).click()
+  await startSession(page, 'جلسة تانية')
   const nav = page.getByRole('navigation', { name: 'Session tabs' })
   const tabs = nav.locator('[data-session-tab]')
   await expect(tabs).toHaveCount(2)
@@ -42,12 +55,11 @@ test('searches Arabic session messages and switches tabs without losing a draft'
 test('the tab picker on narrow screens follows the active session and keeps both drafts', async ({ page }) => {
   await page.goto('/g/demo-work/sessions')
   const main = page.getByRole('main')
-  const create = page.getByRole('complementary', { name: 'Sessions', exact: true }).getByRole('button', { name: 'New session', exact: true })
-  await create.click()
+  await startSession(page, 'الأولى')
   const composer = main.getByRole('textbox', { name: 'Write a message' })
   await composer.fill('مسودة أولى')
   const first = page.url()
-  await create.click()
+  await startSession(page, 'التانية')
   await expect(page.locator('[data-session-tab]')).toHaveCount(2)
   await composer.fill('مسودة تانية')
   await page.setViewportSize({ width: 390, height: 844 })
@@ -65,7 +77,7 @@ test('the tab picker on narrow screens follows the active session and keeps both
 })
 
 test('hosted account lists capabilities before any edit and supports an Arabic alias', async ({ page }) => {
-  await page.goto('/settings/connections?view=accounts&bot=atlas')
+  await page.goto('/settings/connections?bot=atlas')
   await page.getByRole('button', { name: 'GitHub details' }).click()
   for (const name of ['Reads only', 'Can change things', 'Can delete or overwrite']) {
     await expect(page.getByRole('heading', { name: new RegExp('^' + name) })).toBeVisible()
@@ -82,8 +94,8 @@ test('hosted account lists capabilities before any edit and supports an Arabic a
 
 test('on mobile, disconnecting one account keeps the other available', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/settings/connections?view=accounts&bot=ledger')
-  await page.getByRole('button', { name: 'Manage GitHub' }).click()
+  await page.goto('/settings/connections?bot=ledger')
+  await page.getByRole('button', { name: 'GitHub details' }).click()
   const team = page.getByRole('button', { name: 'Disconnect Team' })
   await team.click()
   const confirm = page.getByRole('alertdialog')

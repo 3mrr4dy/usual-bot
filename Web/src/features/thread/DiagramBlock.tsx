@@ -75,7 +75,7 @@ function RenderedDiagram({ source, showCode }: { source: string; showCode: () =>
   return (
     <div ref={box} role="figure" aria-label="Diagram" className="flex w-full min-w-0 flex-col gap-1">
       {drawn && (
-        <div className="flex h-7 items-center justify-between text-[12px] text-secondary-ink">
+        <div className="flex h-7 items-center justify-between text-[12px] text-secondary-ink select-none">
           <span>diagram</span>
           <span className="flex items-center gap-1">
             <button type="button" onClick={copy} aria-label={copied ? 'Copied' : 'Copy diagram code'} className={button}>

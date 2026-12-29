@@ -1,7 +1,8 @@
 /**
- * The wide and phone lists share Apps with the rail’s gateway menu.
+ * Apps, one click from either sidebar, and More beside it: the other places that belong to the
+ * whole gateway. The rail has both in its gateway menu.
  */
-import { Activity, Cable, Clock, Hand, LayoutGrid, LibraryBig, Puzzle } from 'lucide-react'
+import { Activity, Clock, Ellipsis, Hand, LayoutGrid, LibraryBig, Puzzle } from 'lucide-react'
 import { useState } from 'react'
 import { IconButton, type IconButtonLook } from '@/components/IconButton'
 import { DropdownMenuEntries, type MenuEntry, separator } from '@/components/menu'
@@ -15,7 +16,7 @@ import type { GatewayModel } from '@/model/gateway/GatewayModel'
 import { useModel } from '@/model/observable'
 import { routineInbox } from '@/model/routines/inbox'
 
-export function useAppsMenu(gateway: GatewayModel) {
+export function useMoreMenu(gateway: GatewayModel) {
   const shell = useShell()
   const navigation = useShellNavigation()
   const place = useShellRoute().kind
@@ -42,7 +43,6 @@ export function useAppsMenu(gateway: GatewayModel) {
       checked: inRoutines,
       onSelect: () => (inRoutines ? navigation.closeRoutines() : navigation.openRoutines())
     },
-    { kind: 'item', label: 'Connections', icon: Cable, detail: 'Connectors and MCP servers', onSelect: () => navigation.openSettings('connections') },
     { kind: 'item', label: 'Plugins', icon: Puzzle, detail: needsUpdate ? 'Update available' : 'What Hermes adds to each Bot', onSelect: () => navigation.openSettings('plugins') },
     separator,
     {
@@ -52,38 +52,41 @@ export function useAppsMenu(gateway: GatewayModel) {
       onSelect: () => shell.showDialog((close) => <WaitingSheet gateway={gateway} openChat={(id) => navigation.openContact(id)} close={close} />)
     }
   ]
-  return { entries, news, unread, inPage: inRoutines || inActivity }
+  return { entries, news, unread, inPage: inRoutines || inActivity, openApps: () => navigation.openSettings('connections') }
 }
 
 export function AppsMenu({ gateway, look = 'plain', size = 36, side = 'top' }: { gateway: GatewayModel; look?: IconButtonLook; size?: number; side?: 'top' | 'right' | 'bottom' }) {
-  const { entries, news, unread, inPage } = useAppsMenu(gateway)
+  const { entries, news, unread, inPage, openApps } = useMoreMenu(gateway)
   const [open, setOpen] = useState(false)
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen}>
-      <DropdownMenuTrigger asChild>
-        <IconButton
-          look={look}
-          size={size}
-          label="Apps"
-          tip={news ? `Apps: ${news}` : 'Apps and approvals'}
-          tipSide={side}
-          icon={LayoutGrid}
-          pressed={inPage || undefined}
-          aria-description={news || undefined}
-          badge={
-            unread > 0 ? (
-              <span className="absolute top-1 right-1">
-                <InboxBadge count={unread} />
-              </span>
-            ) : undefined
-          }
-        />
-      </DropdownMenuTrigger>
-      {open && (
-        <DropdownMenuContent side={side} align={side === 'right' ? 'end' : 'center'} className="min-w-60 bg-floating shadow-float">
-          <DropdownMenuEntries entries={entries} />
-        </DropdownMenuContent>
-      )}
-    </DropdownMenu>
+    <>
+      <IconButton look={look} size={size} label="Apps" tip="Connect and manage apps" tipSide={side} icon={LayoutGrid} onClick={openApps} />
+      <DropdownMenu open={open} onOpenChange={setOpen}>
+        <DropdownMenuTrigger asChild>
+          <IconButton
+            look={look}
+            size={size}
+            label="More"
+            tip={news ? `More: ${news}` : 'Library, Activity, Routines and more'}
+            tipSide={side}
+            icon={Ellipsis}
+            pressed={inPage || undefined}
+            aria-description={news || undefined}
+            badge={
+              unread > 0 ? (
+                <span className="absolute top-1 right-1">
+                  <InboxBadge count={unread} />
+                </span>
+              ) : undefined
+            }
+          />
+        </DropdownMenuTrigger>
+        {open && (
+          <DropdownMenuContent side={side} align={side === 'right' ? 'end' : 'center'} className="min-w-60 bg-floating shadow-float">
+            <DropdownMenuEntries entries={entries} />
+          </DropdownMenuContent>
+        )}
+      </DropdownMenu>
+    </>
   )
 }

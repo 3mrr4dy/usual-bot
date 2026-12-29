@@ -11,11 +11,13 @@ export function modelName(id: string): string {
   const parts = short.split('-').filter((part) => part !== 'latest' && !/^\d{8}$/.test(part))
   const family = parts[0]
   if (family === undefined) return short
-  if (family === 'gpt') {
+  if (family === 'gpt' || family === 'glm') {
     // "gpt-5.1-codex-mini" reads "GPT-5.1 Codex Mini".
-    if (parts.length < 2) return 'GPT'
-    return [`GPT-${parts[1]}`, ...parts.slice(2).map(capitalized)].join(' ')
+    const letters = family.toUpperCase()
+    if (parts.length < 2) return letters
+    return [`${letters}-${parts[1]}`, ...parts.slice(2).map(capitalized)].join(' ')
   }
+  if (family === 'deepseek') return ['DeepSeek', words(parts.slice(1))].filter(Boolean).join(' ')
   if (['claude', 'gemini', 'grok', 'llama', 'mistral', 'kimi'].includes(family)) return words(parts)
   return short
 }

@@ -34,15 +34,17 @@ export function connectorStatus(list: ConnectorList, connector: Connector): { wo
   return { words: connector.statusReason ?? connector.summary, isProblem: connector.statusReason !== undefined }
 }
 
+const touch = 'pointer-coarse:h-9 pointer-coarse:px-3'
+
 /** Connect, Stop while the vendor's page is open, or a spinner while it's on its way. */
-export function ConnectButton({ connector, list, title = 'Connect', size = 'xs' }: { connector: Connector; list: ConnectorList; title?: string; size?: 'xs' | 'sm' }) {
+export function ConnectButton({ connector, list, title = 'Connect', size = 'xs', variant = 'default' }: { connector: Connector; list: ConnectorList; title?: string; size?: 'xs' | 'sm'; variant?: 'default' | 'secondary' }) {
   const connecting = list.connecting.get(connector.slug)
   if (connecting?.kind === 'starting') {
     return <LoaderCircle className="size-4 shrink-0 animate-spin text-secondary-ink" role="status" aria-label={`Connecting ${connector.name}`} />
   }
   if (connecting?.kind === 'waiting') {
     return (
-      <Button type="button" variant="outline" size={size} onClick={() => void list.cancelConnecting(connector)} aria-label={`Stop connecting ${connector.name}`}>
+      <Button type="button" variant="outline" size={size} className={touch} onClick={() => void list.cancelConnecting(connector)} aria-label={`Stop connecting ${connector.name}`}>
         Stop
       </Button>
     )
@@ -50,7 +52,9 @@ export function ConnectButton({ connector, list, title = 'Connect', size = 'xs' 
   return (
     <Button
       type="button"
+      variant={variant}
       size={size}
+      className={touch}
       aria-label={`${title} ${connector.name}`}
       onClick={() => {
         // The demo opens no page.

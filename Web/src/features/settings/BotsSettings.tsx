@@ -117,7 +117,7 @@ function Overview({ gateway, bot, online }: { gateway: GatewayModel; bot: Contac
         <ProfileButton icon={Blocks} opens value={onOf(apps.phase, apps.servers)} onClick={() => change({ bot: bot.id, section: 'apps' })}>
           Apps
         </ProfileButton>
-        <ProfileButton icon={Cable} opens value={accounts.phase === 'ready' ? (connected ? `${connected} connected` : 'None connected') : accounts.phase === 'unavailable' ? 'Not offered' : undefined} onClick={() => openPage('connections', bot.id, 'accounts')}>
+        <ProfileButton icon={Cable} opens value={accounts.phase === 'ready' ? (connected ? `${connected} connected` : 'None connected') : accounts.phase === 'unavailable' ? 'Not offered' : undefined} onClick={() => openPage('connections', bot.id)}>
           Accounts
         </ProfileButton>
         <ProfileButton icon={Sparkles} opens value={onOf(skills.phase, skills.skills)} onClick={() => openPage('skills', bot.id)}>

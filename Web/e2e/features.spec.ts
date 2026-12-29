@@ -51,7 +51,7 @@ test.describe('wide page', () => {
   test('shows every Bot’s routines, their week and the Inbox, and replies to a result', async ({ page }) => {
     await page.goto('/g/demo-work/c/ops')
     const footer = sidebar(page)
-    await footer.getByRole('button', { name: 'Apps' }).click()
+    await footer.getByRole('button', { name: 'More', exact: true }).click()
     await page.getByRole('menuitem', { name: /^Routines\b/ }).click()
     await expect(page).toHaveURL(/\/g\/demo-work\/routines$/)
     const routines = page.getByRole('main', { name: 'Routines' })
@@ -183,7 +183,7 @@ test.describe('phone', () => {
 
   test('opens every Bot’s routines from the list, and goes back', async ({ page }) => {
     await page.goto('/g/demo-work')
-    await page.getByRole('button', { name: 'Apps' }).click()
+    await page.getByRole('button', { name: 'More', exact: true }).click()
     await page.getByRole('menuitem', { name: /^Routines\b/ }).click()
     await expect(page).toHaveURL(/\/g\/demo-work\/routines$/)
     await expect(page.getByRole('heading', { level: 1, name: 'Routines' })).toBeVisible()

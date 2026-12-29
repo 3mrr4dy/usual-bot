@@ -41,6 +41,12 @@ test('a Bot’s chat puts an unconfirmed message back without sending it', async
 test('a session does the same on a phone', async ({ page }) => {
   await page.goto('/g/demo-work/sessions')
   await page.getByRole('complementary', { name: 'Sessions', exact: true }).getByRole('button', { name: 'New session', exact: true }).click()
+  const first = page.getByRole('main').getByRole('textbox', { name: 'First message' })
+  await first.fill('مرحبا')
+  await first.press('Enter')
+  const stop = page.getByRole('main').getByRole('button', { name: 'Stop reply' })
+  await stop.click()
+  await expect(stop).toBeHidden()
   await page.setViewportSize({ width: 390, height: 844 })
   await check(page, 'Write a message')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)

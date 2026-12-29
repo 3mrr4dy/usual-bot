@@ -10,6 +10,8 @@ describe('modelName', () => {
     expect(modelName('openai/gpt-5.1')).toBe('GPT-5.1')
     expect(modelName('gpt-5.1-codex-mini')).toBe('GPT-5.1 Codex Mini')
     expect(modelName('gemini-3-pro-latest')).toBe('Gemini 3 Pro')
+    expect(modelName('deepseek/deepseek-v4')).toBe('DeepSeek V4')
+    expect(modelName('glm-4.5-air')).toBe('GLM-4.5 Air')
   })
 
   it('leaves other IDs as they are, minus the vendor folder', () => {

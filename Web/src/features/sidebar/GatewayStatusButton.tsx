@@ -7,7 +7,7 @@
  * has the same in Settings, behind the gear.
  */
 import type { GatewaySummary } from '@shared/api'
-import { Check, LayoutGrid, ListFilter, LogOut, Pencil, Plus, RefreshCw, Search, Settings } from 'lucide-react'
+import { Check, Ellipsis, LayoutGrid, ListFilter, LogOut, Pencil, Plus, RefreshCw, Search, Settings } from 'lucide-react'
 import { useState } from 'react'
 import { DropdownMenuEntries } from '@/components/menu'
 import { Button } from '@/components/ui/button'
@@ -31,7 +31,7 @@ import { withShortcut } from '@/features/shell/keyboard'
 import { useShellNavigation } from '@/features/shell/navigation'
 import { useShell } from '@/features/shell/ShellContext'
 import type { UpdateWatch } from '@/features/shell/updates'
-import { useAppsMenu } from '@/features/sidebar/AppsMenu'
+import { useMoreMenu } from '@/features/sidebar/AppsMenu'
 import { filterEntries } from '@/features/sidebar/SidebarFilter'
 import { useModel } from '@/model/observable'
 import { useUnreadOnly } from '@/model/sidebar/unread'
@@ -68,8 +68,8 @@ function GatewayDisc({ name, state, size }: { name: string; state: LinkState; si
 }
 
 /**
- * Which gateway you're on and how it's doing, in words: its name over "Connected", or what's wrong,
- * or that the other gateway has something new. In the rail it's the disc alone and a tooltip.
+ * The status dot, accessible name and tooltip carry the healthy state. A second line
+ * draws attention only to a problem or news on another gateway.
  */
 export function GatewayStatusButton({ app, gateway, railWatch, worthDoing = 0 }: { app: AppModel; gateway: GatewayModel; railWatch?: UpdateWatch; worthDoing?: number }) {
   const rail = !!railWatch
@@ -81,7 +81,7 @@ export function GatewayStatusButton({ app, gateway, railWatch, worthDoing = 0 }:
   const withNews = app.gateways.filter((other) => other.id !== gateway.id && app.gatewaysWithNews.has(other.id))
   const news = withNews.length ? `New on ${gatewayName(withNews[0])}` : null
   const status = linkStatusText(state)
-  const line = state.kind === 'connecting' ? 'Connecting…' : state.kind === 'offline' ? 'Offline, retrying…' : (news ?? 'Connected')
+  const line = state.kind === 'connecting' ? 'Connecting…' : state.kind === 'offline' ? 'Offline, retrying…' : news
   const button = (
     <DropdownMenuTrigger asChild>
       <button
@@ -99,7 +99,7 @@ export function GatewayStatusButton({ app, gateway, railWatch, worthDoing = 0 }:
             <span dir={textDirection(name)} className="truncate text-[13.5px] leading-[18px] font-medium text-ink">
               {name}
             </span>
-            <span className={cn('truncate text-[11.5px] leading-[15px]', state.kind === 'online' && news ? 'text-ink' : 'text-secondary-ink')}>{line}</span>
+            {line && <span className={cn('truncate text-[11.5px] leading-[15px]', state.kind === 'online' ? 'text-ink' : 'text-secondary-ink')}>{line}</span>}
           </span>
         )}
       </button>
@@ -143,7 +143,7 @@ export function GatewayStatusButton({ app, gateway, railWatch, worthDoing = 0 }:
 function RailActions({ gateway, watch, worthDoing }: { gateway: GatewayModel; watch: UpdateWatch; worthDoing: number }) {
   const shell = useShell()
   const navigation = useShellNavigation()
-  const apps = useAppsMenu(gateway)
+  const more = useMoreMenu(gateway)
   const filtering = useUnreadOnly().on
   const stale = useModel(watch).isStale
   return (
@@ -152,7 +152,8 @@ function RailActions({ gateway, watch, worthDoing }: { gateway: GatewayModel; wa
         entries={[
           { kind: 'item', icon: Search, label: withShortcut('Search', 'search'), onSelect: () => shell.setPalette(true) },
           { kind: 'item', icon: Plus, label: 'New Bot or Room', onSelect: shell.newBot },
-          { kind: 'sub', icon: LayoutGrid, label: 'Apps', entries: apps.entries },
+          { kind: 'item', icon: LayoutGrid, label: 'Apps', onSelect: more.openApps },
+          { kind: 'sub', icon: Ellipsis, label: 'More', entries: more.entries },
           { kind: 'sub', icon: ListFilter, label: filtering ? 'Filter · Unread Only' : 'Filter', entries: filterEntries(gateway) },
           {
             kind: 'item',

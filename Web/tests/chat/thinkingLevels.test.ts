@@ -19,9 +19,9 @@ describe('thinking levels', () => {
   it('offers only the levels a model declares, with Off unless it always thinks', () => {
     expect(levelsFor(provider, 'gpt-5.1')).toEqual(['none', 'low', 'medium', 'high'])
     expect(levelsFor(provider, 'thinker')).toEqual(['medium', 'xhigh'])
-    // A list naming no known level, or none at all, means every level.
-    expect(levelsFor(provider, 'o5')).toHaveLength(8)
-    expect(levelsFor(provider, 'unlisted')).toHaveLength(8)
+    // An unknown list never implies a full ladder.
+    expect(levelsFor(provider, 'o5')).toHaveLength(0)
+    expect(levelsFor(provider, 'unlisted')).toHaveLength(0)
   })
 
   it('reads a level the model lacks as the one Hermes sends: the nearest weaker, else the weakest', () => {
@@ -34,11 +34,11 @@ describe('thinking levels', () => {
     expect(nearestLevel('ultra', [])).toBe('ultra')
   })
 
-  it('shows a saved level as the model takes it, and every level before the catalog loads', () => {
+  it('shows a saved level as the model takes it, and no slider before the catalog loads', () => {
     const model = { name: 'gpt-5.1', provider: 'openai', reasoning: 'max' as const }
     expect(shownReasoning([provider], model)).toBe('high')
     expect(shownReasoning([], model)).toBe('max')
-    expect(modelLevels([], model)).toHaveLength(8)
+    expect(modelLevels([], model)).toHaveLength(0)
     expect(shownReasoning([provider], { name: 'gpt-5.1', provider: 'openai' })).toBeUndefined()
   })
 

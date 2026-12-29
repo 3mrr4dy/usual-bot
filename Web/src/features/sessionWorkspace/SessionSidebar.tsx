@@ -45,7 +45,6 @@ interface SessionSidebarProps {
   error: string | null
   /** Why the gateway can't be reached, when it can't. */
   offline: string | null
-  creating: boolean
   /** Sessions older than the ones listed, a page at a time. Absent when these are all of them. */
   older?: OlderSessions
   onNew: () => void
@@ -145,7 +144,7 @@ const sessionRows = (list: Element | null | undefined) =>
   [...(list?.querySelectorAll<HTMLButtonElement>('[data-session-row], [data-session-hit]') ?? [])].filter(row => !row.closest('details:not([open])'))
 
 export function SessionSidebar(props: SessionSidebarProps) {
-  const { lead, collapse, profilePicker, phone, rows, selected, loading, error, offline, creating, older, onNew, onRetry } = props
+  const { lead, collapse, profilePicker, phone, rows, selected, loading, error, offline, older, onNew, onRetry } = props
   const [search, setSearch] = useState('')
   const field = useRef<HTMLInputElement>(null)
   const edges = useScrollEdges()
@@ -227,11 +226,10 @@ export function SessionSidebar(props: SessionSidebarProps) {
               type="button"
               aria-label="New session"
               title={phone ? undefined : 'New session'}
-              aria-busy={creating || undefined}
               onClick={() => { setSearch(''); onNew() }}
               className="ui-press flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-ink/6 ps-2.5 pe-3 text-[13px] font-medium text-ink outline-none hover:bg-ink/10 focus-visible:ring-[3px] focus-visible:ring-ring/50 motion-safe:transition-[background-color,scale] motion-safe:duration-150 pointer-coarse:h-11 pointer-coarse:ps-3.5 pointer-coarse:pe-4 pointer-coarse:text-[15px]"
             >
-              {creating ? <LoaderCircle size={15} aria-hidden="true" className="motion-safe:animate-spin" /> : <Plus size={15} aria-hidden="true" />}
+              <Plus size={15} aria-hidden="true" />
               {/* A narrow list keeps the icon alone. */}
               <span className={phone ? undefined : '@max-[264px]:hidden pointer-coarse:@max-[304px]:hidden'}>New session</span>
             </button>

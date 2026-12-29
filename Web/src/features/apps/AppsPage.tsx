@@ -14,6 +14,7 @@ import { ProfileFailure, ProfileForm, ProfileLoading, ProfileNote, ProfileSectio
 import { AppAdd } from '@/features/apps/AppAdd'
 import { AppDetail } from '@/features/apps/AppDetail'
 import { ConnectorsSection } from '@/features/apps/ConnectorsSection'
+import { ServiceIcon } from '@/features/apps/ServiceIcon'
 
 export function appIcon(server: MCPServer): LucideIcon {
   if (isFromPlugin(server)) return Puzzle
@@ -95,7 +96,7 @@ export function AppsPage({
 }
 
 /** Says a change hasn't reached running chats yet, and offers to apply it to the open one. */
-function ApplyNote({ list, agentName }: { list: MCPServerList; agentName: string }) {
+export function ApplyNote({ list, agentName }: { list: MCPServerList; agentName: string }) {
   const [applying, setApplying] = useState(false)
   return (
     <div className="flex flex-col items-start gap-2 px-3.5 py-2.5 text-[13.5px] text-ink">
@@ -126,7 +127,6 @@ function ApplyNote({ list, agentName }: { list: MCPServerList; agentName: string
 }
 
 function AppRow({ server, list, open }: { server: MCPServer; list: MCPServerList; open: () => void }) {
-  const Icon = appIcon(server)
   const status = serverStatus(list, server)
   const location = serverLocation(server)
   return (
@@ -138,7 +138,7 @@ function AppRow({ server, list, open }: { server: MCPServer; list: MCPServerList
         aria-description="Shows its tools and settings"
         className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-md text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
       >
-        <Icon className="size-[17px] shrink-0 text-secondary-ink" strokeWidth={1.75} aria-hidden="true" />
+        <ServiceIcon service={server.name} icon={appIcon(server)} size={32} />
         <span className="flex min-w-0 flex-col gap-0.5">
           <span className={`truncate text-[14px] ${server.enabled ? 'text-ink' : 'text-secondary-ink'}`}>{server.name}</span>
           {/* A problem shows whole: it says what to do next. */}

@@ -1,4 +1,4 @@
-import { ArrowUp, ChevronDown, ChevronLeft, ListTree, LoaderCircle, Plus, Search, Share, SlidersHorizontal, SquarePen, SquarePlus, Wrench, X } from 'lucide-react'
+import { ArrowUp, ChevronDown, ChevronLeft, ListTree, LoaderCircle, Search, Share, SlidersHorizontal, SquarePen, SquarePlus, Wrench, X } from 'lucide-react'
 import { type ReactNode, useRef, useState } from 'react'
 import { IconButton } from '@/components/IconButton'
 import { DropdownMenuEntries, type MenuEntry, separator } from '@/components/menu'
@@ -28,7 +28,7 @@ interface SessionPaneProps {
   onSelect: (id: string) => void
   /** Opens a recent session beside the open ones. */
   onOpenTab: (id: string) => void
-  /** Keeps this session's tab and starts another. */
+  /** Keeps this session's tab and goes to the new session page. */
   onNewTab: () => void
   /** While there is another tab to go to. */
   onCloseTab?: () => void
@@ -57,7 +57,7 @@ interface SessionPaneProps {
 export function SessionPane({ row, recent, phone, onSelect, onOpenTab, onNewTab, onCloseTab, tabs, onBack, onNew, firstMessage, onFirstMessage, onStart, creating, startError, offline, profilePicker, onRename, onPin, onArchive, duplicate, children }: SessionPaneProps) {
   const writing = firstMessage.trim().length > 0
   return (
-    <section aria-label={row?.title || 'Sessions'} className="session-pane flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-clip bg-pane text-ink">
+    <section aria-label={row?.title || 'New session'} className="session-pane flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-clip bg-pane text-ink">
       {(row || phone) && (
         <header className={cn('relative z-[5] flex shrink-0 items-center gap-1 px-3', phone ? 'h-[60px]' : 'h-[58px]')}>
           {phone && <IconButton label="Back to sessions" icon={ChevronLeft} size={44} look="plain" className="-ms-1.5 text-ink rtl:[&_svg]:scale-x-[-1]" onClick={onBack} />}
@@ -81,7 +81,7 @@ export function SessionPane({ row, recent, phone, onSelect, onOpenTab, onNewTab,
               className={cn('mt-6 flex w-full items-end gap-2 rounded-[26px] bg-surface p-2 shadow-float ring-1 ring-ink/10 ring-inset focus-within:ring-ink/30 motion-safe:transition-shadow motion-safe:duration-150', profilePicker ? 'flex-wrap' : 'ps-5')}
               onSubmit={event => {
                 event.preventDefault()
-                if (!creating) onStart()
+                if (writing && !creating) onStart()
               }}
             >
               <textarea
@@ -102,9 +102,11 @@ export function SessionPane({ row, recent, phone, onSelect, onOpenTab, onNewTab,
                 className={cn('thin-scroll max-h-44 min-h-9 min-w-0 resize-none bg-transparent py-1.5 text-start text-base leading-6 text-ink outline-none [field-sizing:content] placeholder:text-secondary-ink', profilePicker ? 'basis-full px-3' : 'flex-1')}
               />
               {profilePicker && <div className="flex h-9 min-w-0 items-center ps-1 pointer-coarse:h-11">{profilePicker}</div>}
-              <button type="submit" disabled={creating} aria-busy={creating} aria-label={writing ? 'Send first message' : 'New session'}
-                className="ui-press ms-auto grid size-9 shrink-0 cursor-pointer place-items-center rounded-full bg-primary text-primary-foreground outline-none hover:bg-primary/85 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface motion-safe:transition-[background-color,scale,opacity] motion-safe:duration-150 disabled:opacity-60 pointer-coarse:size-11">
-                {creating ? <LoaderCircle className="size-4 motion-safe:animate-spin" /> : writing ? <ArrowUp size={18} /> : <Plus size={18} />}
+              {/* Off but still reachable, so sending doesn't drop the focus. */}
+              <button type="submit" aria-disabled={!writing || creating || undefined} aria-busy={creating || undefined} aria-label="Send first message"
+                className={cn('ui-press ms-auto grid size-9 shrink-0 place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface motion-safe:transition-[background-color,color,scale] motion-safe:duration-150 pointer-coarse:size-11',
+                  creating ? 'cursor-default bg-primary/60 text-primary-foreground' : writing ? 'cursor-pointer bg-primary text-primary-foreground hover:bg-primary/85' : 'cursor-default bg-ink/8 text-secondary-ink')}>
+                {creating ? <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" /> : <ArrowUp size={18} aria-hidden="true" />}
               </button>
             </form>
             {startError ? (
@@ -112,7 +114,8 @@ export function SessionPane({ row, recent, phone, onSelect, onOpenTab, onNewTab,
             ) : offline && (
               <p id="session-start-note" role="status" dir="auto" className="session-fade px-3 pt-3 text-[13px] leading-[18px] text-secondary-ink">You’re offline. What you write is kept until you can send it.</p>
             )}
-            {recent.length > 0 && (
+            {/* A phone's list is one step back, with all of them. */}
+            {!phone && recent.length > 0 && (
               <section aria-label="Recent sessions" className="session-fade mt-8">
                 <h2 className="px-3 pb-1.5 text-[13px] text-secondary-ink">Pick up where you left off</h2>
                 {recent.map((item) => {

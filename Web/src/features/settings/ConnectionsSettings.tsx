@@ -1,18 +1,18 @@
 /**
- * Settings › Connections, the three kinds kept apart: the gateway this page talks to, each Bot's
- * apps (its profile's MCP servers), and the accounts Hermes hosts through the Nous Portal.
+ * Settings › Apps, which Apps in the sidebar opens: one Bot's apps to use, connect and discover
+ * (`AppsHub`), or All Bots, with the gateway they run on.
  *
- * By Bot has one row for each; searching, or Needs Attention, shows the connections themselves.
- * An app opens its own sheet in Settings › Bots, and an account is looked up in Accounts, where a
- * search also finds the ones not connected yet.
- * Accounts is one Bot's `ConnectorsSection`, the same as on its profile.
+ * All Bots has one row for each; searching, or Needs Attention, shows the connections themselves.
+ * An MCP server opens its own sheet in Settings › Bots, and an account is looked up in its Bot's
+ * apps, where a search also finds the ones not connected yet.
  */
 import { ChevronRight, Network, TriangleAlert } from 'lucide-react'
 import { type ReactNode, useCallback, useEffect, useReducer, useState } from 'react'
 import { AgentAvatar } from '@/components/avatar/AgentAvatar'
 import { Button } from '@/components/ui/button'
 import { activeAccounts } from '@/features/apps/ConnectorConnect'
-import { ConnectorsSection } from '@/features/apps/ConnectorsSection'
+import { AppsHub } from '@/features/apps/AppsHub'
+import { ServiceIcon } from '@/features/apps/ServiceIcon'
 import { BotPicker, PartPicker } from '@/features/settings/BotPicker'
 import { botsOf, useSettingsQuery } from '@/features/settings/botSettings'
 import { connectionStatus } from '@/features/settings/ConnectionSettings'
@@ -35,7 +35,7 @@ export function ConnectionsSettings() {
   const gateway = useActiveGateway()
   if (!gateway) {
     return (
-      <SettingsSection title="By Bot">
+      <SettingsSection title="Apps">
         <SettingsNote>You’re not connected to Hermes. Sign in from the main window.</SettingsNote>
       </SettingsSection>
     )
@@ -44,58 +44,36 @@ export function ConnectionsSettings() {
 }
 
 const views = [
-  { id: 'bots', title: 'Apps by Bot' },
-  { id: 'accounts', title: 'Accounts' }
+  { id: 'apps', title: 'One Bot' },
+  { id: 'bots', title: 'All Bots' }
 ] as const
 
 function GatewayConnections({ gateway }: { gateway: GatewayModel }) {
   useModel(gateway)
-  const navigation = useShellNavigation()
   const { view, change } = useSettingsQuery()
   return (
     <div className="flex flex-col gap-5">
-      <SettingsSection title="Gateway" footer="The Hermes server your Bots run on. Switch or add one on its page.">
-        <LinkRow leading={<Network aria-hidden="true" className="size-[18px] shrink-0 text-secondary-ink" />} title={gatewayName(gateway.summary)} onClick={() => navigation.openSettings('gateway')}>
-          {connectionStatus(gateway)}
-        </LinkRow>
-      </SettingsSection>
-      <PartPicker label="Connections" parts={views} value={view} onChange={(next) => change({ view: next })} />
+      <PartPicker label="Show apps for" parts={views} value={view} onChange={(next) => change({ view: next })} />
       <div key={view} className="settings-arrive">
-        {view === 'accounts' ? <Accounts gateway={gateway} /> : <ByBot gateway={gateway} />}
+        {view === 'bots' ? <ByBot gateway={gateway} /> : <BotApps gateway={gateway} />}
       </div>
     </div>
   )
 }
 
-/** The accounts one Bot's profile reaches through the Nous Portal. */
-function Accounts({ gateway }: { gateway: GatewayModel }) {
+/** What one Bot has and could have. */
+function BotApps({ gateway }: { gateway: GatewayModel }) {
   const { pick, change, find } = useSettingsQuery()
   const bots = botsOf(gateway)
   const bot = pick(bots)
-  const list = useModel(bot ? profileFeatures(gateway).connectors(bot) : null)
   const online = gateway.linkState.kind === 'online'
-  useEffect(() => {
-    if (online) void list?.refresh()
-  }, [list, online])
-  if (!bot || !list) return <SettingsNote>{online ? 'No Bots to show. Hidden ones are in General.' : 'Bots show here once the gateway is back online.'}</SettingsNote>
+  if (!bot) return <SettingsNote>{online ? 'No Bots to show. Hidden ones are in General.' : 'Bots show here once the gateway is back online.'}</SettingsNote>
+  const features = profileFeatures(gateway)
   return (
     <div className="flex flex-col gap-5">
       <BotPicker bots={bots} bot={bot} onChange={(id) => change({ bot: id })} />
-      {!online && <SettingsNote role="status">The gateway is offline. Accounts can be changed once it’s back.</SettingsNote>}
-      {list.phase === 'loading' && online && (
-        <SettingsSection title="Connected accounts">
-          <SettingsSkeleton label="Loading accounts" rows={5} />
-        </SettingsSection>
-      )}
-      {list.phase === 'unavailable' && (
-        <SettingsSection title="Connected accounts">
-          <SettingsNote>Hermes offers no hosted accounts for {bot.name}. They need a Nous Portal sign-in on the gateway. You can still add an app to {bot.name} under Apps by Bot.</SettingsNote>
-        </SettingsSection>
-      )}
-      <div inert={!online}>
-        {/* Not keyed by `find`: dropping it from the address mustn't remount the field being typed in. */}
-        <ConnectorsSection key={bot.id} list={list} agentName={bot.name} initialQuery={find ?? ''} onQueryEdited={() => find !== null && change({ view: 'accounts' })} />
-      </div>
+      {/* Not keyed by `find`: dropping it from the address mustn't remount the field being typed in. */}
+      <AppsHub key={bot.id} accounts={features.connectors(bot)} apps={features.apps(bot)} botName={bot.name} online={online} initialQuery={find ?? ''} onQueryEdited={() => find !== null && change({})} />
     </div>
   )
 }
@@ -145,6 +123,7 @@ const offersAtFirst = 5
 
 function ByBot({ gateway }: { gateway: GatewayModel }) {
   const { openBot, pick, change } = useSettingsQuery()
+  const navigation = useShellNavigation()
   const [query, setQuery] = useState('')
   const [showsAll, setShowsAll] = useState(false)
   const [onlyProblems, setOnlyProblems] = useState(false)
@@ -197,7 +176,7 @@ function ByBot({ gateway }: { gateway: GatewayModel }) {
   // A Bot with no apps is found by its name too: its page is where to add one.
   const bare = searching && !filtered ? rows.filter((row) => matchesSearch(query, row.bot.name) && !found.some((item) => item.bot.id === row.bot.id)) : []
 
-  const openItem = (item: Item) => (item.kind === 'app' ? openBot(item.bot.id, 'apps', item.name) : change({ view: 'accounts', bot: item.bot.id, find: item.name }))
+  const openItem = (item: Item) => (item.kind === 'app' ? openBot(item.bot.id, 'apps', item.name) : change({ view: 'apps', bot: item.bot.id, find: item.name }))
   const shown = showsAll ? found : found.slice(0, shownAtFirst)
   // What could be connected, for the Bot in hand: every Bot is offered much the same.
   const chosen = searching && !filtered ? rows.find((row) => row.bot.id === pick(rows.map((item) => item.bot))?.id) : undefined
@@ -250,7 +229,7 @@ function ByBot({ gateway }: { gateway: GatewayModel }) {
             failed
               .filter((row) => matchesSearch(query, row.bot.name))
               .map((row) => (
-                <BotRow key={`${row.bot.id}/failed`} bot={row.bot} title={row.bot.name} onClick={() => (row.apps.phase === 'failed' ? openBot(row.bot.id, 'apps') : change({ view: 'accounts', bot: row.bot.id }))}>
+                <BotRow key={`${row.bot.id}/failed`} bot={row.bot} title={row.bot.name} onClick={() => (row.apps.phase === 'failed' ? openBot(row.bot.id, 'apps') : change({ view: 'apps', bot: row.bot.id }))}>
                   <span className="text-danger">{row.apps.failure ?? row.accounts.failure ?? 'Its connections didn’t load.'}</span>
                 </BotRow>
               ))}
@@ -275,26 +254,27 @@ function ByBot({ gateway }: { gateway: GatewayModel }) {
           {offers.slice(0, offersAtFirst).map((connector) => (
             <LinkRow
               key={connector.slug}
-              leading={
-                <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-lg bg-selection text-[13px] font-semibold text-ink">
-                  {connector.name.charAt(0)}
-                </span>
-              }
+              leading={<ServiceIcon service={connector.slug} name={connector.name} size={32} />}
               title={connector.name}
-              onClick={() => change({ view: 'accounts', bot: chosen.bot.id, find: connector.name })}
+              onClick={() => change({ view: 'apps', bot: chosen.bot.id, find: connector.name })}
             >
               {connector.summary ?? 'Not connected'}
             </LinkRow>
           ))}
           {offers.length > offersAtFirst && (
             <SettingsActions>
-              <Button type="button" variant="ghost" size="sm" onClick={() => change({ view: 'accounts', bot: chosen.bot.id, find: query.trim() })}>
-                Show All {offers.length} in Accounts
+              <Button type="button" variant="ghost" size="sm" onClick={() => change({ view: 'apps', bot: chosen.bot.id, find: query.trim() })}>
+                Show All {offers.length} for {chosen.bot.name}
               </Button>
             </SettingsActions>
           )}
         </SettingsSection>
       )}
+      <SettingsSection title="Gateway" footer="The Hermes server your Bots run on. Switch or add one on its page.">
+        <LinkRow leading={<Network aria-hidden="true" className="size-[18px] shrink-0 text-secondary-ink" />} title={gatewayName(gateway.summary)} onClick={() => navigation.openSettings('gateway')}>
+          {connectionStatus(gateway)}
+        </LinkRow>
+      </SettingsSection>
       <SettingsActions>
         <Button
           type="button"

@@ -1,6 +1,6 @@
 /**
- * What an address in Settings says beyond its page: the Bot (`?bot=`, on Bots, Connections,
- * Skills and Plugins), the part of it Bots shows (`?section=`), Connections' view (`?view=`), and what a search
+ * What an address in Settings says beyond its page: the Bot (`?bot=`, on Bots, Apps,
+ * Skills and Plugins), the part of it Bots shows (`?section=`), Apps' view (`?view=`), and what a search
  * chose there: the app to open (`?app=`) or the account to look up (`?find=`). Replaced
  * rather than pushed: Settings' close goes back to where it opened from.
  */
@@ -22,7 +22,7 @@ export function botsOf(gateway: GatewayModel): Contact[] {
   return gateway.contacts.filter((contact) => contact.kind === 'agent').sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
 }
 
-/** The Bot last picked, so Bots, Connections and Plugins stay on it from one to the next. */
+/** The Bot last picked, so Bots, Apps and Plugins stay on it from one to the next. */
 const lastPicked = new WeakMap<GatewayModel, { id: string; origin: string }>()
 
 export function useSettingsQuery() {
@@ -40,7 +40,8 @@ export function useSettingsQuery() {
   const named = search.get('section')
   return {
     section: (named === 'apps' || search.get('app') ? 'apps' : named === 'model' ? 'model' : 'overview') as BotSection,
-    view: search.get('view') === 'accounts' ? ('accounts' as const) : ('bots' as const),
+    /** One Bot's apps, or every Bot's. An older link's `accounts` is the first. */
+    view: search.get('view') === 'bots' ? ('bots' as const) : ('apps' as const),
     app: search.get('app'),
     find: search.get('find'),
     /** The Bot the address names, the last one picked, or the main one. */
@@ -48,7 +49,7 @@ export function useSettingsQuery() {
       ?? (contact ? bots.find(bot => profileOf(bot) === profileOf(contact)) : undefined)
       ?? bots.find(isMainBot) ?? bots[0],
     /** Changes this page's address, keeping the rest of it. */
-    change: (values: { bot?: string; section?: BotSection; view?: 'bots' | 'accounts'; find?: string }) => {
+    change: (values: { bot?: string; section?: BotSection; view?: 'bots' | 'apps'; find?: string }) => {
       if (values.bot) remember(values.bot)
       const next = new URLSearchParams(location.search)
       // What a search chose is spent once you move on.
@@ -58,9 +59,9 @@ export function useSettingsQuery() {
       navigate({ pathname: location.pathname, search: `?${next}` }, { replace: true, state: location.state })
     },
     /** Another page, about the same Bot. */
-    openPage: (page: SettingsPage, bot: string, view?: 'accounts') => {
+    openPage: (page: SettingsPage, bot: string) => {
       remember(bot)
-      navigate({ pathname: settingsPath(page), search: `?${new URLSearchParams({ bot, ...(view ? { view } : {}) })}` }, { replace: true, state: location.state })
+      navigate({ pathname: settingsPath(page), search: `?${new URLSearchParams({ bot })}` }, { replace: true, state: location.state })
     },
     openBot: (bot: string, section: BotSection, app?: string) => {
       remember(bot)

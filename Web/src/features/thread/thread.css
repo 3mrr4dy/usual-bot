@@ -103,6 +103,19 @@
  * Only the newest messages are built (TranscriptWindow), which keeps long chats quick instead.
  */
 
+/* Quote, beside picked words (SelectionQuote.tsx). */
+@keyframes quote-appear {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+@media (prefers-reduced-motion: no-preference) and (pointer: fine) {
+  .selection-quote {
+    animation: quote-appear 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
 /* The top and bottom of the conversation fade under the bar and the message box (EdgeScrim.swift). */
 .edge-scrim-top {
   background: linear-gradient(to bottom, var(--pane), transparent);
@@ -202,6 +215,44 @@
   text-decoration: underline;
   text-underline-offset: 2px;
   text-decoration-thickness: 1px;
+}
+/* A link with its site's icon (PreviewLink.tsx). The icon's room is there from the start, so nothing
+   moves as it loads; out of the line, it can't be left at a line's end without its words. */
+.marked-link {
+  position: relative;
+  padding-inline-start: 1.3em;
+}
+.link-mark {
+  position: absolute;
+  top: 0;
+  inset-inline-start: 0;
+  display: flex;
+  width: 1em;
+  height: 1.2em;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+}
+.link-mark svg {
+  width: 0.95em;
+  height: 0.95em;
+  opacity: 0.6;
+}
+.link-mark img {
+  width: 1em;
+  height: 1em;
+  border-radius: 3px;
+  object-fit: contain;
+  animation: link-icon-in 0.16s ease-out;
+}
+/* Many icons are black on nothing. */
+.dark .link-mark img {
+  background-color: color-mix(in srgb, var(--ink) 88%, transparent);
+}
+@keyframes link-icon-in {
+  from {
+    opacity: 0;
+  }
 }
 .message-markdown :not(pre) > code {
   font-family: var(--font-mono);

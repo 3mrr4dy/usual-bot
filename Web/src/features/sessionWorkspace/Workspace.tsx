@@ -12,6 +12,7 @@ import { useModel } from '@/model/observable'
 import type { GatewayModel } from '@/model/gateway/GatewayModel'
 import { draftSyncOf } from '@/model/chat/draftSync'
 import { copyBlock, copySession } from '@/model/chat/sessionCopy'
+import { newSessionDraft, sendFirstMessage } from '@/model/chat/newSession'
 import { sessionContact, workspaceOf, type SessionWorkspace, type WorkspaceRow } from '@/model/chat/workspace'
 import { gatewayPath } from '@/features/shell/routes'
 import { chatNumber, withShortcut } from '@/features/shell/keyboard'
@@ -42,6 +43,16 @@ const path = (gateway: GatewayModel, session?: string | null) =>
 /** The browser's own history entry, which moves before the router has drawn it. */
 const entryKey = () => (window.history.state as { key?: string } | null)?.key
 
+/** The new session page's name among a phone's pages. No session has it: an ID is never empty. */
+const newPage = ''
+
+/** To the message box, unless you're in another field. A touch screen's keyboard waits for a tap. */
+function focusBox() {
+  const focused = document.activeElement
+  if (!window.matchMedia('(pointer: fine)').matches || focused instanceof HTMLInputElement || focused instanceof HTMLTextAreaElement) return
+  document.querySelector<HTMLElement>('main [data-typing-target]')?.focus({ preventScroll: true })
+}
+
 /** Bots or Sessions, as two icons for a sidebar's top row: 68 px wide (78 for touch, 62 in the rail), with no margins of its own. */
 export function ModeSwitch({ gateway, rail = false, active = false, phone = false }: { gateway: GatewayModel; rail?: boolean; active?: boolean; phone?: boolean }) {
   const navigate = useNavigate()
@@ -60,7 +71,8 @@ export function ModeSwitch({ gateway, rail = false, active = false, phone = fals
     }
     if (sessions) {
       const from = location.pathname.startsWith(base + '/') ? location.pathname + location.search : base
-      navigate(path(gateway, phone ? null : workspaceOf(gateway).last), { state: { bots: from } })
+      const { last } = workspaceOf(gateway)
+      navigate(path(gateway, phone ? null : last), { state: { bots: from, newTab: !phone && last === null && sessionTabsOf(gateway).blank } })
     } else {
       const previous: unknown = location.state?.bots
       navigate(typeof previous === 'string' && (previous === base || previous.startsWith(base + '/c/') || previous.startsWith(base + '/r/')) ? previous : base)
@@ -124,7 +136,7 @@ export function Workspace({ gateway, selected: routed, phone, watch }: { gateway
   const pending = !gateway.isDemo && (link.kind === 'connecting' || (!!live && workspace.loadedOn !== gateway.connection && !workspace.listError))
   const loading = workspace.loading || pending
   const offline = link.kind === 'offline' ? emptyListText(link) : null
-  // A failed start stays until you write, go elsewhere or start again.
+  // A failed start stays until you write, go elsewhere or send again.
   const [dismissed, setDismissed] = useState(false)
   const createError = dismissed ? null : workspace.createError
   const here = useRef(true)
@@ -198,7 +210,9 @@ export function Workspace({ gateway, selected: routed, phone, watch }: { gateway
   // Left as it is while a session opens: that's when it decides where the session goes.
   useEffect(() => {
     if (selected === null) tabs.setBlank(blankPage)
-  }, [tabs, selected, blankPage])
+    // Coming back from Bots, it's this page again and not the session before it.
+    if (blankPage) workspace.last = null
+  }, [tabs, selected, blankPage, workspace])
   // Nor is one missing from a list that has older pages to read, or that was read in part.
   const listed = !gateway.isDemo && !!live && workspace.loadedOn === gateway.connection && !loading && !workspace.listError && !workspace.hasMore
   // A profile the roster hasn't named yet wasn't read, so its tabs aren't gone, only waiting.
@@ -212,8 +226,13 @@ export function Workspace({ gateway, selected: routed, phone, watch }: { gateway
     tabs.add(id)
     select(id)
   }
-  const newTab = () => {
-    if (!blankPage) select(null, selected === null, true)
+  /** New session, however it's asked for: the one page to write on. Asked again there, nothing changes. */
+  const newSession = () => {
+    // Over a phone's list it's a page of its own, which Back leaves.
+    if (!blankPage) select(null, selected === null && !phone, true)
+    focusBox()
+    // A menu that asked for it gives the focus back as it closes.
+    setTimeout(() => document.activeElement === document.body && focusBox(), 50)
   }
   const closeTab = (id: string) => {
     const next = tabs.before(id, tabIds)
@@ -231,36 +250,33 @@ export function Workspace({ gateway, selected: routed, phone, watch }: { gateway
     setFinding({ id, query })
     if (id !== selected) select(id)
   }
-  const draft = useModel(gateway.drafts.entry(workspace.newProfile === 'default' ? 'workspace:new' : 'workspace:new:' + workspace.newProfile))
-  const start = (send: boolean) => {
-    const first = !selected ? draft.text : ''
-    if (workspace.creating) return
+  const draft = useModel(newSessionDraft(gateway))
+  // The new session page is on screen: on a phone, over the list.
+  const writing = useRef(false)
+  writing.current = selected === null && (!phone || blankPage)
+  const start = () => {
+    if (!draft.text.trim() || workspace.creating) return
     setDismissed(false)
-    // The address itself: the router's copy can still be a step behind.
-    const from = window.location.pathname
-    void workspace.create().then((id) => {
-      if (!id || !here.current || from !== window.location.pathname) return
-      if (first.trim()) {
-        const key = sessionContact(id)
-        const thread = gateway.thread(key)
-        if (send && thread.canSend) thread.send(first)
-        else gateway.drafts.setText(key, first)
-        if (draft.text === first) draft.setText('')
-        gateway.drafts.save()
+    const base = path(gateway)
+    void sendFirstMessage(gateway).then((sent) => {
+      if (!sent) return
+      // Gone elsewhere, you stay there: the session is in the list, or its message is still in the draft.
+      const shown = here.current && writing.current && window.location.pathname === base
+      if ('problem' in sent) {
+        if (!shown) toast.error('Couldn’t start the session. Your message is still in New session.')
+        return
       }
-      tabs.add(id)
-      select(id)
-      // Ready to type in the new session, unless you're in another field. A touch screen's keyboard waits for a tap.
-      const focused = document.activeElement
-      if (window.matchMedia('(pointer: fine)').matches && !(focused instanceof HTMLInputElement || focused instanceof HTMLTextAreaElement)) {
-        document.querySelector<HTMLElement>('main [data-typing-target]')?.focus({ preventScroll: true })
-      }
+      tabs.add(sent.id)
+      if (!shown) return
+      // In the page's place, so Back goes to what was before it.
+      latestSelect.current(sent.id, true)
+      // Ready to type in the new session, unless you're in another field.
+      focusBox()
     })
   }
-  const create = () => start(false)
   const branch: StartBranch = async (from, text) => {
     if (workspace.creating) return 'Another session is starting. Try again in a moment.'
-    // The sheet says what went wrong; the list's Try Again would start on another profile.
+    // The sheet says what went wrong, not the new session page.
     setDismissed(true)
     const page = window.location.pathname
     const id = await workspace.create(from.profile)
@@ -293,7 +309,7 @@ export function Workspace({ gateway, selected: routed, phone, watch }: { gateway
     }
     return { blocked, run: () => showDialog((close) => <DuplicateSheet row={from} onDuplicate={copy} close={close} />) }
   }
-  useShortcut('newChat', create)
+  useShortcut('newChat', newSession)
   const size = useSessionSidebarSize()
   const rail = !phone && size.isRail
   const aside = useRef<HTMLElement>(null)
@@ -352,14 +368,13 @@ export function Workspace({ gateway, selected: routed, phone, watch }: { gateway
   // A list that couldn't be read is read again first, by the Try again above it.
   const failedOlder = olderFailed && !loading && !!workspace.listError
   const older = workspace.hasMore ? { loading: readingOlder, failed: failedOlder, disabled: !live || loading || workspace.creating || (!!workspace.listError && !failedOlder), load: loadOlder } : undefined
-  // Offline, the gateway button already says so. A failed start is said once: under the message on the start page, else in the list.
+  // Offline, the gateway button already says so.
   const listError = pending || !link.isOnline ? null : workspace.listError
-  const failedInList = phone || selected ? createError : null
   const picker = workspace.profiles.size > 1
   const lead = <ModeSwitch active gateway={gateway} phone={phone} rail={rail} />
   const list = () => (
     <aside ref={aside} aria-label="Sessions" data-mode={rail ? 'rail' : 'list'} className="sidebar-shell group/sidebar relative flex h-full min-h-0 w-full flex-col border-e border-border bg-window text-ink">
-      {rail ? <SessionRail gateway={gateway} watch={watch} lead={lead} creating={workspace.creating} onNew={create} onExpand={toggle} /> : (
+      {rail ? <SessionRail gateway={gateway} watch={watch} lead={lead} onNew={newSession} onExpand={toggle} /> : (
         <>
           <SessionSidebar
             lead={lead} phone={phone}
@@ -368,8 +383,8 @@ export function Workspace({ gateway, selected: routed, phone, watch }: { gateway
                 className="pointer-fine:opacity-0 group-hover/sidebar:opacity-100 group-focus-within/sidebar:opacity-100" />
             )}
             profilePicker={picker && <ProfilePicker workspace={workspace} compact />}
-            rows={rows} selected={selected} loading={loading} error={failedInList ?? listError} offline={offline} creating={workspace.creating} older={older}
-            onNew={create} onSelect={select} onOpenTab={openTab} onFind={find} onRetry={() => (failedInList ? create() : retry(selected))}
+            rows={rows} selected={selected} loading={loading} error={listError} offline={offline} older={older}
+            onNew={newSession} onSelect={select} onOpenTab={openTab} onFind={find} onRetry={() => retry(selected)}
             onRename={(id, title) => workspace.change(id, { title })} onPin={(id, pinned) => workspace.change(id, { pinned })}
             onArchive={archive} duplicate={duplicate}
           />
@@ -393,10 +408,10 @@ export function Workspace({ gateway, selected: routed, phone, watch }: { gateway
     }
     return (
       <main className="h-full min-w-0 flex-1 bg-pane" aria-label={item?.title ?? 'Sessions'}>
-        <SessionPane row={item} recent={recent} phone={phone} onSelect={select} onOpenTab={openTab} onNewTab={newTab} onCloseTab={item && tabIds.length > 1 ? () => closeTab(item.id) : undefined}
-          tabs={phone && item && tabRows.length > 1 && <SessionTabCount rows={tabRows} current={item.id} onSelect={select} onClose={closeTab} onNew={newTab} />} onBack={() => select(null)} onNew={create}
+        <SessionPane row={item} recent={recent} phone={phone} onSelect={select} onOpenTab={openTab} onNewTab={newSession} onCloseTab={item && tabIds.length > 1 ? () => closeTab(item.id) : undefined}
+          tabs={phone && item && tabRows.length > 1 && <SessionTabCount rows={tabRows} current={item.id} onSelect={select} onClose={closeTab} onNew={newSession} />} onBack={() => select(null)} onNew={newSession}
           profilePicker={picker && <ProfilePicker workspace={workspace} />}
-          firstMessage={draft.text} onFirstMessage={(value) => { draft.setText(value); setDismissed(true) }} onStart={() => start(true)} creating={workspace.creating} startError={createError} offline={offline}
+          firstMessage={draft.text} onFirstMessage={(value) => { draft.setText(value); setDismissed(true) }} onStart={start} creating={workspace.creating} startError={createError} offline={offline}
           onRename={(title) => item && workspace.change(item.id, { title })}
           onPin={(pinned) => item && workspace.change(item.id, { pinned })}
           onArchive={() => item && archive(item.id, !item.archived)}
@@ -420,11 +435,11 @@ export function Workspace({ gateway, selected: routed, phone, watch }: { gateway
     const blank = blankPage && id === null
     return (
       <div className="flex h-full min-w-0 flex-1 flex-col">
-        {!phone && tabRows.length + (blank ? 1 : 0) > 1 && <SessionTabStrip rows={tabRows} current={id} blank={blank} onSelect={select} onClose={closeTab} onNew={newTab} onCloseBlank={closeBlank} />}
+        {!phone && tabRows.length + (blank ? 1 : 0) > 1 && <SessionTabStrip rows={tabRows} current={id} blank={blank} onSelect={select} onClose={closeTab} onNew={newSession} onCloseBlank={closeBlank} />}
         <div className="flex min-h-0 flex-1">{conversation(id)}</div>
         {finding && finding.id === id && <SessionFindRequest contactId={sessionContact(finding.id)} query={finding.query} onDone={() => setFinding(null)} />}
       </div>
     )
   }
-  return <ShellPages isPhone={phone} open={selected} list={list} sidebar={list} sidebarWidth={size.width} render={pane} empty={pane(null)} onBack={() => select(null)} />
+  return <ShellPages isPhone={phone} open={selected ?? (phone && blankPage ? newPage : null)} list={list} sidebar={list} sidebarWidth={size.width} render={(key) => pane(key || null)} empty={pane(null)} onBack={() => select(null)} />
 }

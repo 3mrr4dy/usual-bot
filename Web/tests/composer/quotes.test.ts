@@ -15,13 +15,23 @@ describe('quoteOfMessage', () => {
 
 describe('quoteOfSelection', () => {
   it('keeps the words picked, line by line', () => {
-    expect(quoteOfSelection('Scout', '  first line\n\nsecond line \n', 'scout', ' Why? ')).toEqual({
+    expect(quoteOfSelection('Scout', '\nfirst line\n\nsecond line \n', 'scout', ' Why? ')).toEqual({
       author: 'Scout',
       excerpt: 'first line second line',
       mention: 'scout',
-      lines: ['first line', 'second line'],
+      lines: ['first line', '', 'second line'],
       note: 'Why?'
     })
+    expect(quoteOfSelection('Scout', '  disk ').lines).toEqual(['disk'])
+  })
+
+  it('sends code and mixed Arabic exactly, and reads them back as one quote', () => {
+    const code = '    if full:\n        clean()\n\n    شغّل deploy.sh بعد 5 دقائق'
+    const sent = quotedMessage([quoteOfSelection('Forge', code)], 'ليه؟')
+    expect(sent).toBe('> Forge:     if full:\n>         clean()\n> \n>     شغّل deploy.sh بعد 5 دقائق\n\nليه؟')
+    const read = { quotes: ['Forge: if full: clean() شغّل deploy.sh بعد 5 دقائق'], text: 'ليه؟' }
+    expect(splitQuotes(sent)).toEqual(read)
+    expect(splitQuotes(sent.replace('\n> \n', '\n>\n'))).toEqual(read)
   })
 })
 
