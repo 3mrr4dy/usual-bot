@@ -24,8 +24,7 @@ final class SetupController: UIViewController, UITextFieldDelegate {
 
         let title = label("Connect to Usual Bot", .title1)
         title.accessibilityTraits = .header
-        var hint =
-            "Enter the private address where you run Usual Bot for the web. Tailscale must be connected on this device."
+        var hint = "Connect to Tailscale, then enter your server’s private address."
         if current != nil {
             hint += " Changing it signs this app out and removes the drafts and offline chats kept here."
         }
@@ -33,7 +32,7 @@ final class SetupController: UIViewController, UITextFieldDelegate {
         about.textColor = .secondaryLabel
 
         field.text = current?.origin
-        field.placeholder = "https://usual-bot.your-tailnet.ts.net"
+        field.placeholder = "https://bot.example.ts.net"
         field.accessibilityLabel = "Server address"
         field.font = .preferredFont(forTextStyle: .body)
         field.adjustsFontForContentSizeCategory = true
@@ -73,8 +72,11 @@ final class SetupController: UIViewController, UITextFieldDelegate {
         scroll.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(scroll)
         scroll.addSubview(stack)
+        // Constrain the wrapping width before measuring the labels. A placeholder
+        // wider than the viewport must never compress a multi-line explanation.
         let width = stack.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -48)
-        width.priority = .defaultHigh
+        width.priority = UILayoutPriority(999)
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         NSLayoutConstraint.activate([
             scroll.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
             scroll.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
@@ -83,6 +85,7 @@ final class SetupController: UIViewController, UITextFieldDelegate {
             stack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 40),
             stack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -24),
             stack.centerXAnchor.constraint(equalTo: scroll.frameLayoutGuide.centerXAnchor),
+            scroll.contentLayoutGuide.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor),
             width,
             stack.widthAnchor.constraint(lessThanOrEqualToConstant: 480),
         ])
@@ -126,6 +129,8 @@ final class SetupController: UIViewController, UITextFieldDelegate {
         label.font = .preferredFont(forTextStyle: style)
         label.adjustsFontForContentSizeCategory = true
         label.numberOfLines = 0
+        label.lineBreakMode = .byWordWrapping
+        label.setContentCompressionResistancePriority(.required, for: .vertical)
         return label
     }
 }
