@@ -131,6 +131,8 @@
             close()
             // The main window's sidebar keeps its selection here.
             UserDefaults.standard.set(id, forKey: "selectedContact")
+            // The window may be on Sessions, which this chat isn't in.
+            UserDefaults.standard.set(false, forKey: AppModel.showsSessionsKey)
             showMainWindow()
         }
 

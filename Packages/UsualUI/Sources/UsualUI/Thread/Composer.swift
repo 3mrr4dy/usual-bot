@@ -35,6 +35,7 @@ struct Composer: View {
     /// The text while you rewrite a message. Your draft waits meanwhile, and is back in
     /// the box once the edit is sent or stopped.
     @State private var edit = ""
+    @State private var quoteTokens = QuoteTokens()
     /// The link has been down long enough for the connection note.
     @State private var connectionNoted = false
     /// iPhone: "+N" shows every bar, not only the first.
@@ -175,9 +176,7 @@ struct Composer: View {
     private var box: some View {
         MessageBox(
             conversation: chatID,
-            text: Binding(
-                get: { editing != nil ? edit : drafts?[chatID] ?? "" },
-                set: { if editing != nil { edit = $0 } else { drafts?[chatID] = $0 } }),
+            text: editing != nil ? $edit : draft,
             // Offline or reconnecting, a message waits in the chat and goes once it's back.
             placeholder: placeholder, isRunning: thread.state.isRunning, canSend: thread.canSend || thread.canHold,
             stopLabel: stopLabel,
@@ -185,20 +184,28 @@ struct Composer: View {
                 attachments: $attachments, notice: $attachmentNotice, canSend: thread.takesAttachments,
                 isUploading: thread.isUploading,
                 send: { await thread.send($0, attachments: $1) }, takesVoiceNotes: true),
-            quotes: $quotes, editing: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } }),
+            // Words quoted in your draft wait with it while you edit.
+            quotes: editing != nil ? $quotes.aboveTheBox : $quotes, quoteTokens: quoteTokens,
+            editing: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } }),
             // The reason an earlier message can't be replaced yet, in place of what would go.
             editingLabel: edited.map {
                 (isLast($0) ? nil : thread.rewindUnavailable)
                     ?? RewindRequest.editingLabel(for: thread.rewindCost(of: $0))
             },
             startCall: thread.isAttached ? startCall : nil, inCall: inCall, tray: callTray,
-            transcriptionProfile: thread.contactID,
+            transcriptionProfile: thread.profile,
             commands: SlashCommands(
                 list: thread.commands, load: { Task { await thread.loadCommands() } },
                 prefill: Binding(get: { thread.prefill }, set: { thread.prefill = $0 })),
             opensForTyping: true,
             queue: queue, approvalKeys: approvalKeys, send: send, stop: thread.stop,
             stopsInCorner: true)
+    }
+
+    /// Your draft as the field shows it, with the quotes among its words.
+    private var draft: Binding<String> {
+        quoteTokens.field(
+            text: Binding(get: { drafts?[chatID] ?? "" }, set: { drafts?[chatID] = $0 }), quotes: $quotes)
     }
 
     /// Mac: the oldest approval waiting takes Return, 1 and 2 while the box is empty.

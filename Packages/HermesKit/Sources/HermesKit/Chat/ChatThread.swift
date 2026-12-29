@@ -14,6 +14,15 @@ public final class ChatThread {
     }
 
     public let contactID: Contact.ID
+    /// The Hermes profile this chat is with: the Bot's ID, or for a session its Bot's.
+    public internal(set) var profile: String
+    /// An independent session (`SessionRef`), not the Bot's one Bot Chat.
+    public let isWorkspaceSession: Bool
+    /// New Session: nothing on the gateway until its first message makes the session.
+    public let isNewSession: Bool
+    /// Set by the app on New Session.
+    @ObservationIgnored var sessionStart: SessionStart?
+    public let commandApproval = CommandApproval()
     public internal(set) var state = ThreadState() {
         didSet { summarize() }
     }
@@ -237,6 +246,8 @@ public final class ChatThread {
     /// Goes up each time a turn ends, when an inline widget reads its page again: its agent may
     /// have rewritten it (`ChatThread+Widgets.swift`).
     public private(set) var turnsEnded = 0
+    private var stoppingTurn: Int?
+    public var isStopping: Bool { stoppingTurn == turnsEnded && state.isRunning }
     /// The running turn is a widget's prompt, which you're looking at the widget for: its reply
     /// doesn't alert.
     var widgetTurnRunning = false
@@ -362,12 +373,13 @@ public final class ChatThread {
     /// Not attached, though nothing went wrong: opening, or waiting for the link.
     public var isCatchingUp: Bool {
         if case .failed = phase { return false }
+        if isNewSession { return !canStartSession }
         return sessionID == nil
     }
     /// Opening is under way: the gateway's copy of the transcript may be on its way.
     public var isOpening: Bool { openTask != nil }
     /// `open` would start opening: not attached and not already opening.
-    var needsOpening: Bool { sessionID == nil && openTask == nil }
+    var needsOpening: Bool { sessionID == nil && openTask == nil && !isNewSession }
     /// Set by the app: an open finished, either way, so another chat can start opening.
     var openEnded: (() -> Void)?
     /// Set by the app: takes the events for a session that came before this chat attached to it.
@@ -381,6 +393,9 @@ public final class ChatThread {
     init(contactID: Contact.ID, cached: CachedThread? = nil, channel: @escaping @MainActor () -> JSONRPCChannel?) {
         self.contactID = contactID
         self.channel = channel
+        profile = SessionRef(id: contactID)?.profile ?? contactID
+        isWorkspaceSession = SessionRef.isSession(contactID)
+        isNewSession = contactID == SessionRef.newID
         if let cached {
             // Show the last known transcript straight away; it is replaced once the gateway answers.
             state = cached.state
@@ -400,8 +415,23 @@ public final class ChatThread {
         }
     }
 
-    /// Attached to the gateway, so messages can be sent.
-    public var isAttached: Bool { sessionID != nil }
+    /// Attached to the gateway, so messages can be sent; New Session is once one can be made.
+    public var isAttached: Bool { sessionID != nil || canStartSession }
+
+    private var canStartSession: Bool { isNewSession && sessionStart?.isAvailable() == true }
+
+    /// New Session, ready to write in, or on its way to being a session.
+    func showNewSession(starting: Bool) {
+        phase = starting ? .loading : .ready
+        loadingSince = starting ? .now : nil
+    }
+
+    /// A session just made: shows the snapshot it was made with.
+    func begin(with opened: BotChat.Opened) {
+        queuesOnGateway = true
+        servesWebapp = true
+        attach(opened)
+    }
 
     /// What the sidebar shows for this agent.
     public var activity: Contact.Activity {
@@ -429,7 +459,9 @@ public final class ChatThread {
     /// short drop takes in only what it missed (`BotChat.catchUp`). One that times out or loses
     /// the link while opening keeps what it shows and tries again (`openFailed`).
     func open(knownID: String?, dialect: GatewayReady.Dialect) {
-        guard sessionID == nil, openTask == nil else { return }
+        guard sessionID == nil, openTask == nil, !isNewSession else { return }
+        // A session is resumed, never looked for or made here.
+        guard !isWorkspaceSession || knownID != nil else { return }
         guard let channel = channel(), channel !== lostChannel else { return }
         queuesOnGateway = dialect == .canonical
         // The gateway may have been updated since it said it had no export.
@@ -457,14 +489,14 @@ public final class ChatThread {
                 // Anything wrong catching up, the full load below is what the chat did before.
                 if let point,
                     let (opened, missed) = try? await BotChat.catchUp(
-                        profile: contactID, from: point, on: channel)
+                        profile: profile, from: point, on: channel)
                 {
                     rejoin(opened, missed: missed)
                     traced.end("missed=\(missed.count) running=\(opened.running) caught_up=true")
                     return
                 }
                 let opened = try await BotChat.open(
-                    profile: contactID, knownID: knownID, dialect: dialect, on: channel)
+                    profile: profile, knownID: knownID, dialect: dialect, on: channel)
                 let rejoining = opened.sessionID == lastSessionID
                 attach(opened)
                 Self.log.notice("Chat ready: \(opened.history.count, privacy: .public) messages")
@@ -489,7 +521,7 @@ public final class ChatThread {
     /// Where this chat will catch up from when it opens on the next link, for `client.hello`.
     var replayCursor: ReplayCursor? {
         guard phase == .ready, let rejoinPoint else { return nil }
-        return ReplayCursor(profile: contactID, point: rejoinPoint)
+        return ReplayCursor(profile: profile, point: rejoinPoint)
     }
 
     /// A slow gateway or a lost link isn't a reason to take the chat away: the one on screen
@@ -682,6 +714,7 @@ public final class ChatThread {
     /// Forgets the live session after the socket drops; the transcript stays on screen.
     /// The next `open` attaches again and reloads it, so nothing missed while offline is lost.
     func detach() {
+        stoppingTurn = nil
         if sessionID != nil { detachedAt = .now }
         openTask?.cancel()
         openTask = nil
@@ -825,6 +858,7 @@ public final class ChatThread {
         if event.type == "message.complete", event.payload["status"] != nil || event.payload["outcome"] != "cancelled" {
             widgetTurnRunning = false
             turnsEnded += 1
+            stoppingTurn = nil
             stopFailure = nil
         }
         if event.type == "message.start" { isCheckingGoal = false }
@@ -881,7 +915,7 @@ public final class ChatThread {
 
     // MARK: - Your actions
 
-    public var canSend: Bool { phase == .ready && sessionID != nil }
+    public var canSend: Bool { phase == .ready && isAttached }
 
     /// Sends a message. While the agent works, the message steers the running turn instead.
     /// `spoken` marks a call's turn `voice_turn`, as Hermes's own app does: from Hermes 1.0.3 the
@@ -893,6 +927,11 @@ public final class ChatThread {
         restartArmedAt = nil
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         Trace.verbose("ui.send", "chat=\(Trace.tag(contactID)) chars=\(text.count) files=0")
+        if isNewSession {
+            guard canSend, !text.isEmpty, let sessionStart else { return }
+            Task { _ = await sessionStart.send(text, []) }
+            return
+        }
         if canSend, let notice = Self.leftOutNotice(for: text) {
             state.addNotice(notice)
             return
@@ -975,6 +1014,7 @@ public final class ChatThread {
         }
         let queueing = state.isRunning
         guard queueing ? takesAttachments : canSendAttachments else { return false }
+        if isNewSession { return await sessionStart?.send(text, attachments) ?? false }
         Trace.verbose("ui.send", "chat=\(Trace.tag(contactID)) chars=\(text.count) files=\(attachments.count)")
         #if DEBUG
             // No gateway to upload to: the files show by name, and queued ones wait as on one.
@@ -1234,6 +1274,9 @@ public final class ChatThread {
             }
         #endif
         guard state.isRunning, let sessionID, let channel = channel() else { return }
+        let ending = turnsEnded
+        guard stoppingTurn != ending else { return }
+        stoppingTurn = ending
         stopFailure = nil
         Task {
             var params: [String: JSONValue] = ["session_id": .string(sessionID)]
@@ -1244,13 +1287,24 @@ public final class ChatThread {
             } else {
                 await holdQueue()
             }
+            guard self.sessionID == sessionID, turnsEnded == ending, state.isRunning, self.channel() === channel else {
+                if stoppingTurn == ending { stoppingTurn = nil }
+                return
+            }
             do {
                 _ = try await channel.call("session.interrupt", params: .object(params))
+                guard self.sessionID == sessionID, turnsEnded == ending, state.isRunning else { return }
                 if goal?.status == .active {
                     state.addNotice(String(localized: "The goal carries on after this reply. Stop Goal ends it."))
                 }
+                try await Task.sleep(for: .seconds(12))
+                guard stoppingTurn == ending, turnsEnded == ending, self.sessionID == sessionID else { return }
+                stoppingTurn = nil
+                if state.isRunning { stopFailure = String(localized: "Hermes hasn’t confirmed that the reply stopped.") }
             } catch {
                 // Still running: the bar over the message box says so, with Retry.
+                guard stoppingTurn == ending, turnsEnded == ending, self.sessionID == sessionID else { return }
+                stoppingTurn = nil
                 if state.isRunning { stopFailure = AppModel.describe(error) }
             }
         }

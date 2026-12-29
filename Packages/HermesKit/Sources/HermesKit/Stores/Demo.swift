@@ -145,6 +145,7 @@
                 media?.demoFiles[DemoWidget.diskPath] = DemoWidget.diskAfterCleanup
             }
             addDemoPins()
+            showDemoSessions(now: now)
         }
     }
 
@@ -176,7 +177,7 @@
         /// non-zero does), then a reply as it streams.
         func playDemoReply() {
             if playDemoAskHermesReply() { return }
-            let chunks = Demo.demoReplyChunks(for: contactID)
+            let chunks = Demo.demoReplyChunks(for: profile)
             func todos(_ read: String, _ check: String) -> JSONValue {
                 let list: JSONValue = [
                     ["id": "read", "content": "Read the notes", "status": .string(read)],
@@ -186,6 +187,7 @@
             }
             let helper: JSONValue = ["subagent_id": "demo-helper", "goal": "Look through the logs"]
             var script: [(pause: Double, type: String, payload: JSONValue)] = [
+                (0, "message.start", [:]),
                 (0.3, "thinking.delta", ["text": "(¬‿¬) pondering..."]),
                 (0.5, "todo.updated", todos("in_progress", "pending")),
                 (1.0, "tool.start", ["tool_id": "demo-1", "name": "read_file", "context": "notes.md"]),

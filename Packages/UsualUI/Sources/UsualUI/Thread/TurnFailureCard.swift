@@ -172,7 +172,7 @@ struct TurnFailureCard: View {
         guard let modelSetup, modelSetup.phase != .unsupported else { return nil }
         switch action {
         case .signInAgain, .setUpModel: return modelSetup
-        case .updateKey: return thread.contactID == "default" ? modelSetup : nil
+        case .updateKey: return thread.profile == "default" ? modelSetup : nil
         default: return nil
         }
     }

@@ -597,11 +597,15 @@ sending also puts the keyboard away; tap the message box to write again.
   chat is not leaving: the line stays, and moves only if more replies came meanwhile. Open the
   chat again with nothing new and it's gone. Mark as Unread's line stays until you open the chat
   again. A window of its own keeps the line it had.
-- **Reply to part of a message.** Select some words and choose **Reply**: on the Mac from the
-  button over the selection, by right-clicking it, or with ⌘L; on iPhone from the selection's menu
-  in **Select Text**, which stays open so you can pick more. Type what you want to say to those
-  words and press Return, or press Return straight away to quote them without a reply. Each quote
-  waits above the message box with your reply under it; click or tap one to change what you said.
+- **Quote part of a message.** On the Mac, select some words and choose **Add to chat**: the button
+  over the selection, by right-clicking it, or with ⌘L. They go in the message box at your cursor,
+  as a small pill showing the first few. Write before, between and after them. Click a pill, or
+  press ⌥↓ beside it, to read all of it or remove it; Delete takes a whole one out and ⌘Z brings it
+  back. The Bot gets every word you selected.
+- **Reply to part of a message.** On iPhone, select some words in **Select Text** and choose
+  **Reply**; it stays open so you can pick more. Type what you want to say to those words, or leave
+  it empty to quote them without a reply. Each quote waits above the message box with your reply
+  under it; tap one to change what you said.
   Add as many as you like, from any messages, and Reply on a whole message adds to them too. They
   go as one message: each quote with your reply under it, then whatever you type in the box. The ✕
   beside each drops it, and on the Mac Escape drops the newest. In a room, quoting a Bot's words
@@ -743,7 +747,26 @@ notifies you as usual.
 With the Usual Bot plugin installed, a Bot answering another Bot is also told that its reply goes
 back to that Bot, so it writes to it rather than to you.
 
+### Sessions on the Mac
+
+Use the two icons in the sidebar header to switch between Bots and Sessions.
+**New Session** opens a draft. The first send starts the session on the
+selected profile. Use the Bot menu to check the profile before sending.
+
+In Sessions, **Worked for** appears above the answer when the app saw the
+whole turn and it lasted at least five seconds. Click to see the steps.
+A Bot chat keeps the time of the message. Click its small tool icons to see
+what it used. A warning marks any calls that failed.
+
 ## Approvals and questions
+
+On the Mac, right-click the Bot name or use **View → Approvals**. You can
+also open **Approval Settings** on a request. **Run without asking** applies
+to the current chat. **Ask as usual** returns it to the profile's policy.
+**Smart** delegates some command decisions to a model. **Never ask** lets
+commands run without prompting across that profile, including destructive
+commands. A request already waiting still needs your answer.
+
 
 When a Bot wants to do something that needs your OK, such as running a command, a card appears
 in the chat with what it wants to run and why:
@@ -1913,7 +1936,7 @@ On the Mac these are also in the menu bar (File, View, Go and Window), and **Hel
 | Shift-Return | Message box | New line |
 | ⌘Z, right after a long paste | Message box | Put the pasted text back in the box instead of attaching it |
 | ⌘. | Chat or room, while a reply runs | Stop the reply |
-| ⌘L | Mac, words selected in a message | Reply to them |
+| ⌘L | Mac, words selected in a message | Add them to your message |
 | ↑ / ↓, Tab | `/` or `@` menu | Move, pick |
 | Esc | Search, `/` or `@` menu, reply, edit, find bar | Close Search, the menu, cancel or stop finding |
 | ⇧⌘H | Voice call | End the call |

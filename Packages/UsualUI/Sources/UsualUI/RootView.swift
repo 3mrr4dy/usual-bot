@@ -196,16 +196,19 @@ public struct RootView<ConnectOptions: View, GatewayMenu: View>: View {
                 library: LibraryReading(model),
                 profile: { contact, close in
                     guard contact.kind == .agent else { return nil }
+                    // A session's is its Bot's, with the session as its chat.
+                    let bot = model.owner(of: contact)
                     return ProfilePanel(
-                        contact: contact, routines: model.routines(for: contact), skills: model.skills(for: contact),
-                        apps: model.apps(for: contact), connectors: model.connectors(for: contact),
-                        vault: model.vault(for: contact), allowed: model.allowed(for: contact),
+                        contact: bot, routines: model.routines(for: bot), skills: model.skills(for: bot),
+                        apps: model.apps(for: bot), connectors: model.connectors(for: bot),
+                        vault: model.vault(for: bot), allowed: model.allowed(for: bot),
                         phone: model.phone, askHermes: { model.askHermes($0) }, gateway: gateway,
                         link: model.link,
                         gatewayDetails: model.gatewayDetails, loadGatewayDetails: { await model.loadGatewayDetails() },
-                        thread: model.thread(for: contact), library: LibraryReading(model), close: close)
+                        thread: contact.id == SessionRef.newID ? nil : model.thread(for: contact),
+                        library: LibraryReading(model), close: close)
                 },
-                update: model.update, planLimits: model.planLimits
+                update: model.update, planLimits: model.planLimits, sessions: model
             ) { compact in
                 #if os(macOS)
                     SidebarFooter(model: model, gateway: gateway, compact: compact, showSettings: showSettings)
@@ -425,6 +428,8 @@ struct ContactsSplitView<Footer: View>: View {
     var update: AppUpdate?
     /// Each Bot's subscription limits, for rooms' warnings.
     var planLimits: PlanLimitOverview?
+    /// Mac: the sidebar's Sessions side (`SessionListView`); `nil` hides the switch to it.
+    var sessions: AppModel?
     /// Below the list; told whether the sidebar is the narrow window's rail.
     @ViewBuilder let footer: (_ compact: Bool) -> Footer
 
@@ -471,7 +476,9 @@ struct ContactsSplitView<Footer: View>: View {
         /// A call's settings are open, and may reach over the sidebar (`TrayPopUpShown`).
         @State private var trayPopUpShown = false
         /// The open chat, reopened at the next launch.
-        @AppStorage(AppModel.selectedContactKey) private var selection: Contact.ID?
+        @AppStorage(AppModel.selectedContactKey) private var botSelection: Contact.ID?
+        /// The sidebar is on Sessions, which keeps its own open chat (`SessionList.selectedID`).
+        @AppStorage(AppModel.showsSessionsKey) private var sessionsSide = false
     #else
         @State private var selection: Contact.ID?
         @State private var showsProfile = false
@@ -495,6 +502,42 @@ struct ContactsSplitView<Footer: View>: View {
     @State private var finding: FindingNotice.State?
     @State private var findingTask: Task<Void, Never>?
     @State private var findingContact: Contact.ID?
+
+    #if os(macOS)
+        private var showsSessions: Bool { sessions != nil && sessionsSide }
+
+        /// The chat open on the side shown. Opening one, from wherever, goes to its side.
+        private var selection: Contact.ID? {
+            get { showsSessions ? sessions?.sessions.selectedID : botSelection }
+            nonmutating set {
+                if let newValue, let sessions, SessionRef.isSession(newValue) {
+                    sessions.sessions.selectedID = newValue
+                    sessionsSide = true
+                } else {
+                    botSelection = newValue
+                    sessionsSide = false
+                }
+            }
+        }
+    #endif
+
+    /// A Bot, a room or a session.
+    private func chatContact(_ id: Contact.ID?) -> Contact? {
+        guard let id else { return nil }
+        return contacts.first { $0.id == id } ?? sessions?.sessionContact(for: id)
+    }
+
+    /// A Bot renamed on the gateway keeps its chat open under its new ID.
+    private func followRename() {
+        #if os(macOS)
+            // Set by itself: a rename doesn't leave Sessions.
+            if let botSelection, currentID(botSelection) != botSelection {
+                self.botSelection = currentID(botSelection)
+            }
+        #else
+            if let selection, currentID(selection) != selection { self.selection = currentID(selection) }
+        #endif
+    }
 
     var body: some View {
         content
@@ -542,10 +585,7 @@ struct ContactsSplitView<Footer: View>: View {
                     }
                 }
             #endif
-            // A Bot renamed on the gateway keeps its chat open under its new ID.
-            .onChange(of: contacts.map(\.id)) {
-                if let selection, currentID(selection) != selection { self.selection = currentID(selection) }
-            }
+            .onChange(of: contacts.map(\.id)) { followRename() }
             .tracksLooking(Binding(get: { looking.value }, set: lookingChanged))
             .onChange(of: selection, initial: true) { old, selected in
                 if old != selected { FrameMark.untilFrame("chat.switch") }
@@ -674,9 +714,9 @@ struct ContactsSplitView<Footer: View>: View {
 
     /// The list's selection, where picking the chat already open opens it again (`ChatPicking`).
     private var picking: Binding<Contact.ID?> {
-        ChatPicking.binding($selection) { id in
+        ChatPicking.binding(Binding(get: { selection }, set: { selection = $0 })) { id in
             select(looking.value ? id : nil)
-            if let contact = contacts.first(where: { $0.id == id }) { thread(contact)?.openedAgain() }
+            if let contact = chatContact(id) { thread(contact)?.openedAgain() }
         }
     }
 
@@ -704,6 +744,7 @@ struct ContactsSplitView<Footer: View>: View {
             // also gives the title area its height. Anything drawn under it is hidden.
             .sidebarToolbar(
                 leading: max(0, sidebarWidth - (showsToggleInToolbar ? Self.toolbarGroupWidth : Self.toolbarPairWidth)),
+                mode: sessions != nil && fitsModeSwitch ? $sessionsSide : nil,
                 search: searchButton, newRoom: newButton,
                 toggle: showsToggleInToolbar
                     ? sidebarToggle.systemTip(showsRail ? "Expand Sidebar" : "Collapse Sidebar", shortcut: .sidebar)
@@ -781,8 +822,42 @@ struct ContactsSplitView<Footer: View>: View {
         #endif
     }
 
+    /// The sidebar's list: the Bots and rooms, or on the Mac's other side the sessions.
+    @ViewBuilder private func chatList(compact: Bool) -> some View {
+        #if os(macOS)
+            if showsSessions, let sessions {
+                SessionListView(model: sessions, compact: compact, selection: picking)
+            } else {
+                botList(compact: compact)
+            }
+        #else
+            botList(compact: compact)
+        #endif
+    }
+
     /// The list, or in the rail (`compact`) avatars only.
     private func sidebar(compact: Bool) -> some View {
+        chatList(compact: compact)
+        #if os(macOS)
+            // The list scrolls under the window buttons and the toolbar, on the chat header's glass,
+            // and under the footer, which floats in glass like the chat's message box.
+            .safeAreaBar(edge: .top, spacing: 0) {
+                if sessions != nil && (compact || !fitsModeSwitch) {
+                    SidebarModeSwitch(showsSessions: $sessionsSide, compact: compact)
+                }
+            }
+            .overlay(alignment: .top) { HeaderGlass(ground: Theme.window).frame(height: 0) }
+            .safeAreaBar(edge: .bottom, spacing: 0) { sidebarFooter(compact: compact) }
+            .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
+            .background(Theme.window)
+        #else
+            .safeAreaInset(edge: .bottom) {
+                if let update { UpdateBanner(update: update).padding(.horizontal, 16).padding(.bottom, 8) }
+            }
+        #endif
+    }
+
+    private func botList(compact: Bool) -> some View {
         VStack(spacing: 0) {
             if contacts.isEmpty {
                 ContentUnavailableView {
@@ -802,18 +877,6 @@ struct ContactsSplitView<Footer: View>: View {
                     unreadOnly: $unreadOnly)
             }
         }
-        #if os(macOS)
-            // The list scrolls under the window buttons and the toolbar, on the chat header's glass,
-            // and under the footer, which floats in glass like the chat's message box.
-            .overlay(alignment: .top) { HeaderGlass(ground: Theme.window).frame(height: 0) }
-            .safeAreaBar(edge: .bottom, spacing: 0) { sidebarFooter(compact: compact) }
-            .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
-            .background(Theme.window)
-        #else
-            .safeAreaInset(edge: .bottom) {
-                if let update { UpdateBanner(update: update).padding(.horizontal, 16).padding(.bottom, 8) }
-            }
-        #endif
     }
 
     #if os(macOS)
@@ -879,7 +942,7 @@ struct ContactsSplitView<Footer: View>: View {
             commands.unreadOnly = $unreadOnly
             commands.markAllRead = markAllRead
             commands.showShortcuts = { showsShortcuts = true }
-            let all = Set(contacts.map(\.id))
+            let all = Set(contacts.map(\.id) + [SessionRef.newID] + (sessions?.sessions.rows.map(\.id) ?? []))
             var visited = history.value
             visited.visit(selection)
             if visited.canGoBack(among: all) {
@@ -923,6 +986,13 @@ struct ContactsSplitView<Footer: View>: View {
         /// The sidebar's chats in order, without those in folded sections or snoozed, and with the
         /// Unread filter on, only those it keeps. The rail folds nothing.
         private var shownChats: [Contact] {
+            if showsSessions, let sessions {
+                return sessions.sessionRows.compactMap { row in
+                    var contact = sessions.sessionContact(for: row.id)
+                    contact?.name = row.name
+                    return contact
+                }
+            }
             let listed = unreadOnly ? contacts.filter { UnreadFilter.shows($0, selection: selection) } : contacts
             let blocks = SidebarBlock.blocks(
                 for: listed, in: sections?.sections ?? [], pinOrder: sections?.pinOrder ?? [])
@@ -945,7 +1015,10 @@ struct ContactsSplitView<Footer: View>: View {
         private var canLeaveRail: Bool { windowRoom.fitsFullList }
 
         /// The toolbar's row doesn't fit it in the narrowest list.
-        private var showsToggleInToolbar: Bool { sidebarWidth >= Self.toolbarGroupWidth }
+        private var fitsModeSwitch: Bool { sidebarWidth >= 258 }
+        private var showsToggleInToolbar: Bool {
+            sidebarWidth >= (sessions != nil && fitsModeSwitch ? 292 : Self.toolbarGroupWidth)
+        }
 
         /// What the window buttons and the toolbar's glass group take from the list's width, with
         /// and without the sidebar toggle. Measured from screenshots.
@@ -1038,7 +1111,7 @@ struct ContactsSplitView<Footer: View>: View {
                 hidden: Set(hiddenBots.map(\.id)),
                 skills: skills, planLimits: planLimits, jump: jump(in: contact), jumped: { jump = nil },
                 requestedFile: requestedFile, openedRequestedFile: openedRequestedFile)
-        } else if let contact = contacts.first(where: { $0.id == selection }) {
+        } else if let contact = chatContact(selection) {
             #if os(macOS)
                 ProfileSide(profile: { profile(contact, $0) }) { showsProfile, toggle in
                     chat(contact, toggleProfile: toggle, showsProfile: showsProfile)
@@ -1066,11 +1139,12 @@ struct ContactsSplitView<Footer: View>: View {
     /// A Bot's chat, and the file it has open beside it.
     private func chat(_ contact: Contact, toggleProfile: (() -> Void)?, showsProfile: Binding<Bool>) -> some View {
         ThreadPane(
-            contact: contact, members: members(of: contact), thread: thread(contact),
+            contact: contact, members: members(of: contact), sessionTitle: sessionTitle(contact.id),
+            thread: thread(contact),
             open: { open(contact) }, toggleProfile: toggleProfile,
             jump: jump(in: contact), jumped: { jump = nil },
             kept: { id in
-                contacts.first { $0.id == id && $0.kind == .agent }.flatMap { kept in
+                chatContact(id).flatMap { $0.kind == .agent ? $0 : nil }.flatMap { kept in
                     thread(kept).map { KeptChat(contact: kept, thread: $0) }
                 }
             }
@@ -1079,6 +1153,16 @@ struct ContactsSplitView<Footer: View>: View {
             in: contact.id, otherPanel: showsProfile, requested: requestedFile,
             openedRequested: openedRequestedFile
         )
+        #if os(macOS)
+            .overlay(alignment: .topTrailing) {
+                if let sessions, contact.id == SessionRef.newID { SessionBotMenu(model: sessions) }
+            }
+        #endif
+    }
+
+    private func sessionTitle(_ id: Contact.ID) -> String? {
+        guard let sessions, SessionRef.isSession(id) else { return nil }
+        return sessions.sessionRows.first { $0.id == id }?.name ?? String(localized: "New Session")
     }
 
     private func show(_ hit: MessageHit) {
@@ -1192,6 +1276,19 @@ struct ContactsSplitView<Footer: View>: View {
     #endif
 
     @ViewBuilder private var newButton: some View {
+        #if os(macOS)
+            if showsSessions {
+                Button("New Session", systemImage: "square.and.pencil") { selection = SessionRef.newID }
+                    .systemTip("New Session")
+            } else {
+                newBotButton
+            }
+        #else
+            newBotButton
+        #endif
+    }
+
+    @ViewBuilder private var newBotButton: some View {
         if botEditing != nil {
             Menu {
                 Button("New Bot", systemImage: "person.crop.circle.badge.plus") { showsNewBot = true }
@@ -1226,11 +1323,16 @@ struct ContactsSplitView<Footer: View>: View {
         /// own glass. A clear item as wide as the list leaves pushes them there; it has no glass of
         /// its own. In the rail only that item stays, empty, keeping the title area's height.
         fileprivate func sidebarToolbar(
-            leading: CGFloat, search: some View, newRoom: some View, toggle: (some View)?, shown: Bool
+            leading: CGFloat, mode: Binding<Bool>?, search: some View, newRoom: some View, toggle: (some View)?, shown: Bool
         ) -> some View {
             toolbar {
                 ToolbarItem(placement: .navigation) {
-                    Color.clear.frame(width: shown ? leading : 0, height: 1).accessibilityHidden(true)
+                    if shown, let mode {
+                        SidebarModeSwitch(showsSessions: mode, compact: false, toolbar: true)
+                            .frame(width: max(62, leading - 8), alignment: .leading)
+                    } else {
+                        Color.clear.frame(width: shown ? leading : 0, height: 1).accessibilityHidden(true)
+                    }
                 }
                 .sharedBackgroundVisibility(.hidden)
                 if shown {

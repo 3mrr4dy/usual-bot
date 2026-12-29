@@ -171,6 +171,18 @@ enum BotChat {
             })
     }
 
+    /// Makes an independent session: listed, with no title of ours, and never the Bot Chat. Asking
+    /// again with the same `requestID` gets the same session, so a retry can't make a second.
+    static func createSession(profile: String, requestID: String, on channel: JSONRPCChannel) async throws -> Opened {
+        let created = try await channel.call(
+            "session.create",
+            params: [
+                "profile": .string(profile), "source": "tui", "hidden": false, "follow_profile_config": true,
+                "request_id": .string(requestID),
+            ])
+        return try opened(from: created)
+    }
+
     private static func storedID(_ result: JSONValue) -> String? {
         (result["stored_session_id"] ?? result["session_key"])?.stringValue?.nonBlank
     }

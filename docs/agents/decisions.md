@@ -1082,14 +1082,17 @@ read at Hermes `2bd378ed1b`.
   still counts in these cases: from `turn_started_at` when `session.info` says it
   (`adoptTurnStart`, with the sanity check rooms use), otherwise from when this device saw the
   start. Not derived from history, so another device's replies have none.
-- **"Steps" are tool calls,** as in the tool lines ("N earlier steps") and Bot-to-Bot talk: the
-  folded line counts calls only, and opened it lists thinking too.
 - **What's too short to matter is left out:** a reply under 5 s gets no line, thinking under 1 s
   isn't a step, and a step under 1 s shows no time (`ReplyTime.shortestReply`/`shortestStep`).
-- **It goes under the turn's last reply, as its own folded row,** not in a tool line: a reply can
-  have several tool lines between its messages, or none. A turn that ended with no reply (stopped
-  before saying anything, failed) has nothing to put it under, and the failure card says enough.
-  Only the Advanced view shows it, as what the Bot did on the way.
+- **Only a session of its own says it, in one line before the turn's answer,** in both views:
+  "Worked for 2m 14s", which opens onto the tools and takes their rows' place. Simple names the
+  tools; Advanced lists every step, thinking too. A turn with tools and no time says what it used.
+  One that ended with no reply has no time, and keeps the line where its steps were.
+- **A Bot's chat never says how long a reply took** (December 2026, the owner's call: it reads as
+  messages, not a log). Its finished tool calls have no row either: a small stack of their icons goes
+  beside the turn's last message, and opens onto them. The mark shows in both views, but Simple names
+  the tools and never what they were given or gave back. Interim messages stay messages, and a turn
+  with no reply keeps the mark where its steps were.
 - **Cached, and carried over a reload by the reply's words and time** (`ReturnPoint`), as the
   Stopped line is. A running turn's clock isn't cached: a relaunch can't follow it.
 - **A running reply's time is whole minutes** ("Working · 1m" … "59m", "1h", "1h 5m"), and nothing

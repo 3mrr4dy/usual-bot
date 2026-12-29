@@ -16,11 +16,11 @@ struct AgentAvatar: View {
 
     var body: some View {
         let size = Theme.zoomed(size, for: dynamicTypeSize)
-        let style = AvatarStyle(seed: contact.id, paletteCount: Theme.agentPalette.count)
+        let style = AvatarStyle(seed: contact.botID, paletteCount: Theme.agentPalette.count)
         let tint = contact.tintColor(style: style)
         ZStack {
             Circle().fill(Theme.pane)
-            if let picture = pictures?.data(for: contact.id).flatMap({ AvatarArt.picture($0, for: contact.id) }) {
+            if let picture = pictures?.data(for: contact.botID).flatMap({ AvatarArt.picture($0, for: contact.botID) }) {
                 picture
                     .resizable()
                     .interpolation(.high)

@@ -60,8 +60,8 @@ extension [TranscriptItem] {
 
 extension TranscriptItem {
     /// Whether a view leaves this out: tool activity in the Simple view, unless it's `kept`
-    /// (`unansweredFailures(running:)`).
-    func isHidden(showingTools: Bool, keeping kept: Set<Int>) -> Bool {
-        !showingTools && isToolActivity && !kept.contains(id)
+    /// (`unansweredFailures(running:)`). In both views, what a reply's mark tells (`ReplyToolsIndex.told`).
+    func isHidden(showingTools: Bool, keeping kept: Set<Int>, beside told: Set<Int> = []) -> Bool {
+        told.contains(id) || !showingTools && isToolActivity && !kept.contains(id)
     }
 }

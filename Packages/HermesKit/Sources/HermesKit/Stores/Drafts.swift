@@ -2,21 +2,31 @@ import Foundation
 import Observation
 import os
 
-/// A quote waiting above a message box: a message you're replying to, or words you picked from
-/// one, with what you said to it. The message box's `QuotedMessage`, as a draft keeps it.
+/// A quote waiting with a draft: a message you're replying to, above the message box with what you
+/// said to it, or words you picked from one, among your own. The message box's `QuotedMessage`, as a draft keeps it.
 public struct DraftQuote: Codable, Hashable, Sendable {
     public var author: String
     public var excerpt: String
     public var mention: String?
     public var lines: [String]
     public var note: String
+    /// Where it goes in the draft's text, in UTF-16; `nil` waits above the box, as does every quote
+    /// kept by an earlier version.
+    public var at: Int?
+    /// Tells it from another quote that shows the same few words.
+    public var twin: Int?
 
-    public init(author: String, excerpt: String, mention: String?, lines: [String], note: String) {
+    public init(
+        author: String, excerpt: String, mention: String?, lines: [String], note: String, at: Int? = nil,
+        twin: Int? = nil
+    ) {
         self.author = author
         self.excerpt = excerpt
         self.mention = mention
         self.lines = lines
         self.note = note
+        self.at = at
+        self.twin = twin
     }
 }
 
@@ -99,6 +109,9 @@ public final class Drafts {
             save()
         }
     }
+
+    /// The chats that hold messages to send.
+    var waiting: [Contact.ID] { Array(outboxes.keys) }
 
     /// The messages pinned in `id`, in the order you pinned them.
     public subscript(pins id: Contact.ID) -> [PinnedMessage] {

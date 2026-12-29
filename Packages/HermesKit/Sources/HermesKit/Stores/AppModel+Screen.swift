@@ -3,6 +3,8 @@ import Foundation
 extension AppModel {
     /// `contact`'s computer. Call `BotScreen.refresh()` to learn whether it has one.
     public func screen(for contact: Contact) -> BotScreen {
+        // A session has its Bot's own: New Session's ID stays the same whichever Bot it's with.
+        let contact = owner(of: contact)
         if let screen = screens[contact.id] { return screen }
         let profile = contact.details?.profile ?? contact.id
         #if DEBUG
@@ -22,15 +24,21 @@ extension AppModel {
         return screen
     }
 
-    /// Keeps the Bot's chat told whether its computer can be opened, for the "needs you" card.
+    /// Keeps the Bot's chat and its sessions told whether its computer can be opened, for the "needs you" card.
     private func wireHandoff(of screen: BotScreen, id: Contact.ID) {
-        screen.handoffChanged = { [weak self] ready in self?.threads[id]?.computerReady = ready }
-        threads[id]?.computerReady = screen.offersHandoff
+        let tell = { [weak self] (ready: Bool) in
+            guard let self else { return }
+            for (chat, thread) in threads where chat == id || (thread.isWorkspaceSession && thread.profile == id) {
+                thread.computerReady = ready
+            }
+        }
+        screen.handoffChanged = tell
+        tell(screen.offersHandoff)
     }
 
     /// A reply asked you to the Bot's computer: learn whether it has one to open, and a still.
     func lookAtComputer(of id: Contact.ID) {
-        guard let contact = contacts.first(where: { $0.id == id }), contact.kind == .agent else { return }
+        guard let contact = chatContact(id), contact.kind == .agent else { return }
         let screen = screen(for: contact)
         Task { await screen.refreshWithStill() }
     }

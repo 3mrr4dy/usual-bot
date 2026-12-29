@@ -38,7 +38,7 @@ struct AllowedSheet: View {
 
     var body: some View {
         SheetForm(
-            title: Text("What You've Allowed"), action: SheetAction(title: "Done") { dismiss() }
+            title: Text("Approvals"), action: SheetAction(title: "Done") { dismiss() }
         ) {
             Form { AllowedSections(list: list, thread: thread, agentName: agentName) }
         }
@@ -60,6 +60,9 @@ private struct AllowedSections: View {
     @Environment(\.gatewayOnline) private var isOnline
 
     var body: some View {
+        #if os(macOS)
+            CommandApprovalSections(list: list, thread: thread)
+        #endif
         if let thread { inThisChat(thread) }
         Section {
             switch list.phase {

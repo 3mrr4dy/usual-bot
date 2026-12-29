@@ -36,7 +36,7 @@ public enum OutboxStatus: Equatable, Sendable {
 extension ChatThread {
     /// Nothing can go now, but nothing's wrong with the chat: it's opening or reconnecting, and a
     /// message can wait for it.
-    public var canHold: Bool { !canSend && isCatchingUp }
+    public var canHold: Bool { !canSend && isCatchingUp && !isNewSession }
 
     /// The messages waiting to send, in the order they'll go.
     public var outbox: [QueuedMessage] { queue.filter { $0.outbox != nil } }

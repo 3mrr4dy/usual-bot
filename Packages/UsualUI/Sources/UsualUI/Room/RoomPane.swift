@@ -38,6 +38,7 @@ struct RoomPane: View {
     @State private var composerRooms = ComposerRooms()
     /// A reply asked for: the box takes the keyboard and shows which chip it went to.
     @State private var quoteAsk = QuoteAsk()
+    @State private var quoteTokens = QuoteTokens()
     @Environment(\.drafts) private var drafts
     @Environment(\.roomEditing) var roomEditing
     #if os(macOS)
@@ -86,11 +87,15 @@ struct RoomPane: View {
                             }
                             MessageBox(
                                 conversation: contact.id,
-                                text: Binding(get: { drafts?[contact.id] ?? "" }, set: { drafts?[contact.id] = $0 }),
+                                text: quoteTokens.field(
+                                    text: Binding(
+                                        get: { drafts?[contact.id] ?? "" }, set: { drafts?[contact.id] = $0 }),
+                                    quotes: Binding(get: { quotes }, set: { quotes = $0 })),
                                 placeholder: placeholder, isRunning: !room.working.isEmpty, canSend: room.canSend,
                                 stopLabel: String(localized: "Stop everyone in \(contact.name)"), mentions: mentions,
                                 attaching: attaching,
-                                quotes: Binding(get: { quotes }, set: { quotes = $0 }), commands: roomSkills,
+                                quotes: Binding(get: { quotes }, set: { quotes = $0 }), quoteTokens: quoteTokens,
+                                commands: roomSkills,
                                 unsent: Binding(get: { room.unsent }, set: { room.unsent = $0 }),
                                 approvalKeys: approvalKeys, send: room.send, stop: room.stop
                             )

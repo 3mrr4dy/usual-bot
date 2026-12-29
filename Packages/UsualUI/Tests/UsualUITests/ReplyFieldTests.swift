@@ -90,17 +90,25 @@ struct ReplyFieldTests {
         private let window = FocusWindow.make(width: 800, height: 240)
         private let host = NSHostingView(rootView: AnyView(EmptyView()))
 
-        private func pane() throws -> some View {
-            let model = AppModel.demo()
-            let contact = try #require(model.contacts.first { $0.id == "forge" })
-            let item = try #require(model.thread(for: contact).state.items.first)
-            return MessageText(content: .mine(words, size: 15))
-                .environment(\.quoteSelection, QuoteSelection(actions: MessageActions(), item: item))
+        private var pane: some View {
+            QuoteChips(quotes: .constant([QuotedMessage(author: "Forge", text: words)]))
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
 
-        private func show() throws {
-            host.rootView = AnyView(try pane())
+        /// A click on the waiting quote's words, which opens your reply to it.
+        private func clickTheQuote() {
+            let point = host.convert(CGPoint(x: 60, y: host.isFlipped ? 17 : host.bounds.height - 17), to: nil)
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                let event = NSEvent.mouseEvent(
+                    with: type, location: point, modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                    context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+                window.sendEvent(event)
+            }
+        }
+
+        private func show() {
+            host.rootView = AnyView(pane)
             window.contentView = host
             window.setFrameOrigin(NSPoint(x: 80, y: 80))
             window.makeKeyAndOrderFront(nil)
@@ -112,14 +120,6 @@ struct ReplyFieldTests {
         ) async throws {
             try await poll(
                 what, sourceLocation: sourceLocation, step: { host.layoutSubtreeIfNeeded() }, until: done)
-        }
-
-        private var text: SelectableTextView? {
-            func find(_ view: NSView) -> SelectableTextView? {
-                if let text = view as? SelectableTextView { return text }
-                return view.subviews.lazy.compactMap(find).first
-            }
-            return host.subviews.lazy.compactMap(find).first
         }
 
         private var popover: NSWindow? {
@@ -136,25 +136,19 @@ struct ReplyFieldTests {
         }
 
         @Test func aNarrowerWindowGivesTheOpenReplyANewPlacement() async throws {
-            try show()
-            try await wait("the message's words") { text != nil && (text?.bounds.width ?? 0) > 0 }
-            #expect(readers == 0, "a MessageText with no Reply open added a window-edges reader")
-            let view = try #require(text)
-            let range = (view.string as NSString).range(of: "on the right")
-            view.setSelectedRange(range)
-            try await wait("Reply over the selection") { view.button != nil }
-            view.replyToSelection(nil)
+            show()
+            try await wait("the quote's chip") { readers == 1 }
+            clickTheQuote()
             try await wait("the Reply popover") { popover != nil }
             let opened = try #require(popover)
             let width = opened.frame.width
-            let room = try #require(view.windowEdges)
+            let room = try #require(host.windowEdges)
             #expect(width > 0)
-            #expect(readers == 1, "Reply opened without a window-edges reader")
             #expect(opened.frame.maxX <= window.frame.maxX + 2, "opened at \(opened.frame) in \(window.frame)")
 
             window.setContentSize(NSSize(width: 320, height: 240))
             try await wait("the window to narrow") { (window.contentView?.bounds.width ?? 800) < 400 }
-            let narrowed = try #require(view.windowEdges)
+            let narrowed = try #require(host.windowEdges)
             #expect(narrowed.upperBound - narrowed.lowerBound < room.upperBound - room.lowerBound)
             // A 320 pt window is too narrow for the opening's 400 pt field, so today's rules
             // give a new width. The test waits for that width, not for a count of frames.

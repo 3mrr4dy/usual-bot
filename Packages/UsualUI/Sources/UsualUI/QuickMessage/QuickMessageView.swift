@@ -386,6 +386,7 @@ private struct QuickAnswer: View {
     let start: Int
     let agents: [Contact.ID: Contact]
     @AppStorage(AppPreferences.advancedViewKey) private var showsTools = false
+    @State private var replyTools = ReplyToolsCache()
 
     var body: some View {
         ScrollView {
@@ -409,20 +410,29 @@ private struct QuickAnswer: View {
         let items = thread.state.items
         // Another Bot's exchange folds here as in the chat, what it does inside it.
         let forABot = thread.state.isRunning && thread.turnIsForABot
+        let tools = replyTools.tools(in: thread, showsTools: showsTools)
         let rows = TranscriptView.rows(
             of: items, cardsAt: items.count, from: min(start, items.count), folding: BotExchange.all(in: items),
             showingTools: showsTools,
-            keeping: showsTools ? [] : items.unansweredFailures(running: thread.state.isRunning))
+            keeping: showsTools
+                ? [] : items.unansweredFailures(running: thread.state.isRunning).union(tools.standing),
+            beside: tools.told)
         ForEach(rows.filter { $0.items != nil }, id: \.id) { row in
             switch row {
             case .item(let index, _):
                 if let failure = thread.state.failure, failure.noticeID == items[index].id {
                     TurnFailureCard(thread: thread, failure: failure, agentName: contact.name)
+                } else if tools.standing.contains(items[index].id), let used = tools.marks[items[index].id] {
+                    ReplyToolsMark(tools: used)
+                } else if tools.standing.contains(items[index].id), let work = tools.works[items[index].id] {
+                    SessionWorkLine(work: work)
                 } else {
+                    if let work = tools.works[items[index].id] { SessionWorkLine(work: work) }
                     ItemView(
                         item: TranscriptView.shown(items, at: index), agentName: contact.name,
                         spokenTexts: TranscriptView.spokenTexts(in: items, at: index),
-                        isWriting: thread.state.isRunning && index == items.count - 1)
+                        isWriting: thread.state.isRunning && index == items.count - 1,
+                        used: tools.marks[items[index].id])
                 }
             case .exchange(let exchange, _):
                 let running = forABot && exchange.items.upperBound == items.count

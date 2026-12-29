@@ -66,7 +66,7 @@
 
         /// The menu leaves out what can't be done now; the buttons keep their places.
         private var call: Action? {
-            let can = isReady && !controls.calling
+            let can = isReady && !controls.calling && thread?.isNewSession != true
             guard can || look == .buttons else { return nil }
             return Action(
                 id: "voiceCall", title: "Call", name: Text("Voice Call"), systemImage: "waveform", tip: "Voice Call",
@@ -88,7 +88,7 @@
                 tip: "Computer",
                 working: thread?.state.isUsingComputer == true
                     ? Text("\(contact.name) is using its computer") : nil
-            ) { openWindow(id: "bot-screen", value: contact.id) }
+            ) { openWindow(id: "bot-screen", value: contact.botID) }
         }
 
         private var browser: Action? {

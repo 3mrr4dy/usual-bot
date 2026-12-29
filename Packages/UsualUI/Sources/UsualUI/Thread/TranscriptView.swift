@@ -5,6 +5,7 @@ import SwiftUI
 /// and system notices centred.
 struct TranscriptView: View, @MainActor Equatable {
     let thread: ChatThread
+    @Environment(\.chatControls) private var approvalControls
     let agentName: String
     var jump: MessageJump? = nil
     var jumped: () -> Void = {}
@@ -32,14 +33,17 @@ struct TranscriptView: View, @MainActor Equatable {
         @Environment(\.conversationSight) private var sight
     #endif
     @AppStorage(AppPreferences.advancedViewKey) private var showsTools = false
+    @State private var replyTools = ReplyToolsCache()
 
     var body: some View {
         let items = thread.state.items
+        let tools = self.tools
         // Found once: every row asks whether the line goes above it.
         let newLine = newLineID
         // Before the chat places its line, the page holds the one it opens at.
         let shown = TranscriptWindow.shown(
-            in: items, showingTools: showsTools, keeping: keptFailures, exchanges: exchanges)
+            in: items, showingTools: showsTools, keeping: keptFailures, beside: tools.told,
+            exchanges: exchanges)
         let start = window.start(
             in: items, including: target ?? newLine ?? ConversationOpening.opensAt(thread.openingLine, in: items),
             shown: shown, exchanges: exchanges)
@@ -48,7 +52,7 @@ struct TranscriptView: View, @MainActor Equatable {
         let kept = keptFailures
         let rows = Self.rows(
             of: items, cardsAt: cardsIndex, from: start, until: end < items.count ? end : nil, folding: exchanges,
-            showingTools: showsTools, keeping: kept)
+            showingTools: showsTools, keeping: kept, beside: tools.told)
         #if os(macOS)
             // A dropped line's message is gone: the divider is not drawn above a later one.
             let lineRow = Self.newLineRow(in: rows, items: items, line: newLine, from: start)
@@ -109,14 +113,17 @@ struct TranscriptView: View, @MainActor Equatable {
             }
             // A hidden line's date goes to the next line shown.
             let dates = DateLabels.labels(
-                for: showsTools ? items : items.filter { !$0.isHidden(showingTools: false, keeping: kept) })
+                for: showsTools && tools.told.isEmpty
+                    ? items
+                    : items.filter { !$0.isHidden(showingTools: showsTools, keeping: kept, beside: tools.told) })
             // One ForEach, so an item or card keeps its view (and what you typed in a card) as the
             // cards move.
             ForEach(rows, id: \.id) { row in
                 Group {
                     switch row {
                     case .item(let index, _):
-                        self.row(at: index, in: items, dates: dates, newLine: lineRow, keeping: kept)
+                        self.row(
+                            at: index, in: items, dates: dates, newLine: lineRow, keeping: kept, tools: tools)
                     case .exchange(let exchange, _): self.row(exchange, in: items, dates: dates, newLine: lineRow)
                     case .live: live
                     case .cards: cards
@@ -213,7 +220,7 @@ struct TranscriptView: View, @MainActor Equatable {
         window.go(
             to: target, in: items,
             shownAt: TranscriptWindow.shown(
-                in: items, showingTools: showsTools, keeping: kept, exchanges: exchanges),
+                in: items, showingTools: showsTools, keeping: kept, beside: tools.told, exchanges: exchanges),
             exchanges: exchanges)
     }
 
@@ -250,11 +257,12 @@ struct TranscriptView: View, @MainActor Equatable {
             // reaches the line here, not in `onChange`.
             if moment == .shownAgain, let lineID { window.reachOpening(lineID, in: items) }
             let shown = TranscriptWindow.shown(
-                in: items, showingTools: showsTools, keeping: keptFailures, exchanges: exchanges)
+                in: items, showingTools: showsTools, keeping: keptFailures, beside: tools.told,
+                exchanges: exchanges)
             let start = window.start(in: items, including: target ?? lineID, shown: shown, exchanges: exchanges)
             let rows = Self.rows(
                 of: items, cardsAt: cardsIndex, from: start, folding: exchanges, showingTools: showsTools,
-                keeping: keptFailures)
+                keeping: keptFailures, beside: tools.told)
             return ConversationOpening.Spot(row: Self.newLineRow(in: rows, items: items, line: lineID, from: start))
         #else
             let rows = Self.rows(
@@ -262,9 +270,10 @@ struct TranscriptView: View, @MainActor Equatable {
                 from: window.start(
                     in: items, including: target ?? lineID,
                     shown: TranscriptWindow.shown(
-                        in: items, showingTools: showsTools, keeping: keptFailures, exchanges: exchanges),
+                        in: items, showingTools: showsTools, keeping: keptFailures, beside: tools.told,
+                        exchanges: exchanges),
                     exchanges: exchanges),
-                folding: exchanges, showingTools: showsTools, keeping: keptFailures)
+                folding: exchanges, showingTools: showsTools, keeping: keptFailures, beside: tools.told)
             return ConversationOpening.Spot(row: Self.newLineRow(in: rows, items: items, line: lineID))
         #endif
     }
@@ -293,9 +302,12 @@ struct TranscriptView: View, @MainActor Equatable {
     /// The turn running now is one for another Bot: what it does shows inside its folded line.
     private var runsForABot: Bool { thread.state.isRunning && thread.turnIsForABot }
     private var cardsIndex: Int { Self.cardsIndex(in: items, after: cardsAfter) }
-    /// Failed background commands the Simple view shows though it hides tool activity.
+    /// What each finished turn did: beside a Bot's reply, or in a line before a session's answer.
+    private var tools: ReplyToolsIndex { replyTools.tools(in: thread, showsTools: showsTools) }
+    /// What the Simple view shows though it hides tool activity: failed background commands, and the
+    /// place of a turn's tools when it ended without a reply.
     private var keptFailures: Set<Int> {
-        showsTools ? [] : items.unansweredFailures(running: thread.state.isRunning)
+        showsTools ? [] : items.unansweredFailures(running: thread.state.isRunning).union(tools.standing)
     }
 
     /// A part of the transcript: an item, an exchange with another Bot folded into one line, the
@@ -351,12 +363,14 @@ struct TranscriptView: View, @MainActor Equatable {
     /// The items from `start` in order with the cards at `split`, each of `exchanges` as one row.
     /// What's live follows the newest message, so it sits above cards nothing has followed yet. The
     /// cards show wherever they sit, after the whole of an exchange they came in. Without
-    /// `showingTools`, tool activity outside an exchange gets no row, except what it `keeping`s.
+    /// `showingTools`, tool activity outside an exchange gets no row, except what it `keeping`s,
+    /// and what's told `beside` a reply gets none in either view.
     /// With an `end` (a window short of the newest) the items stop before it, and what's live and
     /// the cards, which go with the newest, aren't shown.
     nonisolated static func rows(
         of items: [TranscriptItem], cardsAt split: Int, from start: Int = 0, until end: Int? = nil,
-        folding exchanges: [BotExchange] = [], showingTools: Bool = true, keeping kept: Set<Int> = []
+        folding exchanges: [BotExchange] = [], showingTools: Bool = true, keeping kept: Set<Int> = [],
+        beside told: Set<Int> = []
     ) -> [Row] {
         var rows: [Row] = []
         var index = 0
@@ -365,7 +379,7 @@ struct TranscriptView: View, @MainActor Equatable {
                 rows.append(.exchange(exchange, id: items[index].id))
                 index = exchange.items.upperBound
             } else {
-                if !items[index].isHidden(showingTools: showingTools, keeping: kept) {
+                if !items[index].isHidden(showingTools: showingTools, keeping: kept, beside: told) {
                     rows.append(.item(index: index, id: items[index].id))
                 }
                 index += 1
@@ -398,7 +412,8 @@ struct TranscriptView: View, @MainActor Equatable {
     /// included, so it only gathers what the message shows: `ItemView` is built again when that
     /// differs.
     @ViewBuilder private func row(
-        at index: Int, in items: [TranscriptItem], dates: [Int: String], newLine: Int?, keeping kept: Set<Int>
+        at index: Int, in items: [TranscriptItem], dates: [Int: String], newLine: Int?, keeping kept: Set<Int>,
+        tools: ReplyToolsIndex
     ) -> some View {
         let item = items[index]
         if item.id == newLine { NewMessagesLine() }
@@ -408,40 +423,60 @@ struct TranscriptView: View, @MainActor Equatable {
             // The last turn's failure, with what to do about it, where its notice would be.
             TurnFailureCard(thread: thread, failure: failure, agentName: agentName)
                 .transition(item.arrival)
+        } else if tools.standing.contains(item.id), let used = tools.marks[item.id] {
+            // The turn ended without a message for them to go beside.
+            ReplyToolsMark(tools: used)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .transition(item.arrival)
+        } else if tools.standing.contains(item.id), let work = tools.works[item.id] {
+            SessionWorkLine(work: work).equatable().transition(item.arrival)
         } else {
+            let work = tools.works[item.id]
+            if let work { SessionWorkLine(work: work).equatable().transition(.settle) }
             let shown = Self.shown(items, at: index)
-            let joins = Self.joins(items, at: index, dates: dates, showingTools: showsTools, keeping: kept)
+            let joins = Self.joins(
+                items, at: index, dates: dates, showingTools: showsTools, keeping: kept,
+                beside: tools.told, partedAt: tools.lines)
             ItemView(
-                item: shown, agentName: agentName, joinsAbove: joins.above, joinsBelow: joins.below,
+                item: shown, agentName: agentName, joinsAbove: joins.above || Self.followsLine(work),
+                joinsBelow: joins.below,
                 spokenTexts: Self.spokenTexts(of: shown, in: items, at: index),
                 working: isLast ? working : nil,
-                isWriting: isLast && thread.state.isRunning
+                isWriting: isLast && thread.state.isRunning,
+                used: tools.marks[item.id]
             )
             .equatable()
             .transition(item.arrival)
             .accessibilityElement(children: .contain)
             .testFrame("item \(item.id)")
-            // How long the reply took and in how many steps: what the Bot did on the way, so it
-            // goes with tool activity when Settings hides that.
-            if showsTools, let time = thread.state.replyTimes[item.id] {
-                ReplyTimeLine(time: time).equatable().transition(.settle)
-            }
         }
     }
 
-    /// Whether a reply joins the replies shown either side of it: a date between them parts them,
-    /// and a hidden tool line doesn't.
+    /// On the Mac the line of a session's work stands as near its answer as two messages that join;
+    /// elsewhere joining also shapes the bubble's corners, which a line doesn't.
+    private static func followsLine(_ work: SessionWork?) -> Bool {
+        #if os(macOS)
+            work != nil
+        #else
+            false
+        #endif
+    }
+
+    /// Whether a reply joins the replies shown either side of it: a date between them parts them, as
+    /// does a line above one `partedAt`, and a hidden tool line doesn't.
     nonisolated static func joins(
         _ items: [TranscriptItem], at index: Int, dates: [Int: String], showingTools: Bool,
-        keeping kept: Set<Int> = []
+        keeping kept: Set<Int> = [], beside told: Set<Int> = [], partedAt lines: Set<Int> = []
     ) -> (above: Bool, below: Bool) {
         guard items[index].isReply else { return (false, false) }
-        func shown(_ item: TranscriptItem) -> Bool { !item.isHidden(showingTools: showingTools, keeping: kept) }
+        func shown(_ item: TranscriptItem) -> Bool {
+            !item.isHidden(showingTools: showingTools, keeping: kept, beside: told)
+        }
         let above = items[..<index].last(where: shown)
         let below = items[(index + 1)...].first(where: shown)
         return (
-            above?.isReply == true && dates[items[index].id] == nil,
-            below.map { $0.isReply && dates[$0.id] == nil } ?? false
+            above?.isReply == true && dates[items[index].id] == nil && !lines.contains(items[index].id),
+            below.map { $0.isReply && dates[$0.id] == nil && !lines.contains($0.id) } ?? false
         )
     }
 
@@ -496,7 +531,11 @@ struct TranscriptView: View, @MainActor Equatable {
         }
         ForEach(thread.approvals) { approval in
             ApprovalCard(
-                approval: approval, agentName: agentName, showsKeys: approval.id == thread.approvals.first?.id
+                approval: approval, agentName: agentName, showsKeys: approval.id == thread.approvals.first?.id,
+                settings: approvalControls.map { controls in { controls.showsAllowed = true } },
+                declineAndStop: thread.state.isRunning ? {
+                    if thread.answer(approval, with: .deny) != nil { thread.stop() }
+                } : nil
             ) { thread.answer(approval, with: $0) }
             .transition(.settle)
             #if os(macOS)
@@ -664,6 +703,8 @@ struct ItemView: View, Equatable {
     /// The reply is still coming in. Its dates, places, numbers and paths are found once it's
     /// done, not on each word.
     var isWriting = false
+    /// The tools behind it, for a Bot's reply.
+    var used: ReplyTools? = nil
     @Environment(\.highlightedItem) private var highlighted
     @Environment(\.editingFrom) private var editingFrom
     @Environment(\.waitingAsks) private var waitingAsks
@@ -676,7 +717,7 @@ struct ItemView: View, Equatable {
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.item == rhs.item && lhs.agentName == rhs.agentName && lhs.joinsAbove == rhs.joinsAbove
             && lhs.joinsBelow == rhs.joinsBelow && lhs.spokenTexts == rhs.spokenTexts && lhs.working == rhs.working
-            && lhs.author == rhs.author && lhs.isWriting == rhs.isWriting
+            && lhs.author == rhs.author && lhs.isWriting == rhs.isWriting && lhs.used == rhs.used
     }
 
     var body: some View {
@@ -731,7 +772,7 @@ struct ItemView: View, Equatable {
         case .assistant(let text):
             MessageRow(
                 item: item, text: text, author: agentName, agentName: agentName, isMine: false, readsAloud: true,
-                detectsText: !isWriting, isWriting: isWriting
+                detectsText: !isWriting, isWriting: isWriting, used: used
             ) {
                 let parts = MessageParts.stack(spacing: 8, endsWithCard: SplitReply.endsWithCard(text))
                 parts {
@@ -1042,7 +1083,7 @@ private struct ActivityLine: View {
     private static let liveSteps = 3
 }
 
-private struct StepRow: View {
+struct StepRow: View {
     let step: ToolStep
 
     var body: some View {

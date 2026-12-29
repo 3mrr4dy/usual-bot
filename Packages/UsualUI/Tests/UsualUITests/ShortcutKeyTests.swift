@@ -29,7 +29,7 @@
 
         @Test func persianCommandLettersMatchTheirLatinKey() throws {
             #expect(DictateKey.isKey(try key("d", "\u{06CC}", code: 2)))
-            #expect(SelectableTextView.isReplyKey(try key("l", "\u{0645}", code: 37)))
+            #expect(SelectableTextView.isQuoteKey(try key("l", "\u{0645}", code: 37)))
             #expect(PastedText.isUndo(try key("z", "\u{0638}", code: 6)))
             #expect(PastedAttachments.isPaste(try key("v", "\u{062F}", code: 9)))
             #expect(try key("c", "\u{0630}", code: 8).shortcutCharacters == "c")
@@ -67,7 +67,7 @@
         /// on Dvorak D sits at US H (4), L at US P (35), Z at US / (44), V at US . (47).
         @Test func latinLayoutsFollowTheLabelledKey() throws {
             #expect(DictateKey.isKey(try key("d", "d", code: 2)))
-            #expect(SelectableTextView.isReplyKey(try key("l", "l", code: 37)))
+            #expect(SelectableTextView.isQuoteKey(try key("l", "l", code: 37)))
             #expect(PastedText.isUndo(try key("z", "z", code: 6)))
 
             #expect(PastedText.isUndo(try key("z", "z", code: 13)))
@@ -76,8 +76,8 @@
 
             #expect(DictateKey.isKey(try key("d", "d", code: 4)))
             #expect(!DictateKey.isKey(try key("e", "e", code: 2)))
-            #expect(SelectableTextView.isReplyKey(try key("l", "l", code: 35)))
-            #expect(!SelectableTextView.isReplyKey(try key("n", "n", code: 37)))
+            #expect(SelectableTextView.isQuoteKey(try key("l", "l", code: 35)))
+            #expect(!SelectableTextView.isQuoteKey(try key("n", "n", code: 37)))
             #expect(PastedText.isUndo(try key("z", "z", code: 44)))
             #expect(!PastedText.isUndo(try key(";", ";", code: 6)))
             #expect(PastedAttachments.isPaste(try key("v", "v", code: 47)))
@@ -86,9 +86,9 @@
 
         /// Shortcuts keep their modifiers: ⌘⇧L isn't ⌘L, and ⌥⌘Z isn't ⌘Z, on any layout.
         @Test func otherModifiersStillCount() throws {
-            #expect(!SelectableTextView.isReplyKey(try key("l", "\u{0645}", code: 37, [.command, .shift])))
+            #expect(!SelectableTextView.isQuoteKey(try key("l", "\u{0645}", code: 37, [.command, .shift])))
             #expect(!PastedText.isUndo(try key("=", "\u{0638}", code: 6, [.command, .option])))
-            #expect(!SelectableTextView.isReplyKey(try key("\u{0645}", "\u{0645}", code: 37, [])))
+            #expect(!SelectableTextView.isQuoteKey(try key("\u{0645}", "\u{0645}", code: 37, [])))
         }
 
         /// Persian approval keys: the digit row types ۱ and ۲.

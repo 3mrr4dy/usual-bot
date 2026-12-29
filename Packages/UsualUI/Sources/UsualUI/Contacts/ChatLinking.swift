@@ -43,7 +43,8 @@ struct ChatLinkItems: View {
     @Environment(\.chatLinking) private var linking
 
     var body: some View {
-        if let linking {
+        // Links and windows of their own name Bot Chats and rooms, not sessions.
+        if let linking, !SessionRef.isSession(chat) {
             if let openWindow = linking.openWindow {
                 Button("Open in New Window", systemImage: "macwindow.badge.plus") { openWindow(chat) }
             }

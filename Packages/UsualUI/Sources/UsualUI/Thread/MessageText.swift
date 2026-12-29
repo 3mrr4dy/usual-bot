@@ -4,39 +4,26 @@
     import SwiftUI
 
     /// A message's words on the Mac, in one AppKit text view: a drag selects across paragraphs,
-    /// headings, list items and quotes, as in a web page. With words selected, Reply (its button,
-    /// the right-click menu or ⌘L) opens a field under them for what you say to them; Return quotes
-    /// them in your next message with your reply under the quote.
+    /// headings, list items and quotes, as in a web page. With words selected, Add to chat (its
+    /// button, the right-click menu or ⌘L) quotes them in the message box, at its cursor.
     struct MessageText: View {
         let content: MessageTextContent
         @Environment(\.quoteSelection) private var quoteSelection
         @State private var selection: SelectedWords?
-        /// The words whose Reply field is open.
-        @State private var replying: SelectedWords?
-        @State private var reply = ""
         /// The button's size once it's laid out: its words and their size vary.
-        @State private var buttonSize = CGSize(width: 90, height: ReplyButton.height)
-        @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+        @State private var buttonSize = CGSize(width: 90, height: AddToChatButton.height)
         private var foundWords = FoundWords()
         /// Where the first line sits, as last measured.
         @State private var baseline = FirstBaseline()
         /// The states of the pull requests and issues its links name, as they come.
         @State private var states: [TrackedLink: TrackedLinkStatus] = [:]
-        /// The window's edges, read again while Reply is open.
-        @State private var edges = WindowEdges()
 
         var body: some View {
-            let anchor = quoteSelection == nil || replying != nil ? nil : selection?.anchor
-            let button = anchor.map { ReplyButton.frame(over: $0, size: buttonSize) }
+            let anchor: CGPoint? = quoteSelection == nil ? nil : selection?.anchor
+            let button: CGRect? = anchor.map { AddToChatButton.frame(over: $0, size: buttonSize) }
             MessageTextView(
-                content: content, highlight: foundWords.highlight,
-                reply: quoteSelection == nil
-                    ? nil
-                    : { words in
-                        edges.hold(words.room)
-                        replying = words
-                    },
-                holding: replying != nil, button: button, baseline: baseline, states: states
+                content: content, highlight: foundWords.highlight, quote: quoteAction,
+                button: button, baseline: baseline, states: states
             ) { selection = $0 }
             .modifier(InlineLinkLookup(links: InlineLink.tracked(in: content), states: $states))
             // SwiftUI doesn't ask AppKit's view where its words sit: what lines up with the first
@@ -44,104 +31,96 @@
             .alignmentGuide(.firstTextBaseline) { baseline.offset ?? $0[.top] }
             .overlay {
                 if let selection, let button {
-                    ReplyButton {
-                        edges.hold(selection.room)
-                        replying = selection
-                    }
-                    .onGeometryChange(for: CGSize.self) {
-                        $0.size
-                    } action: {
-                        buttonSize = $0
-                    }
-                    .position(x: button.midX, y: button.midY)
-                    .transition(.opacity)
+                    AddToChatButton { add(selection) }
+                        .onGeometryChange(for: CGSize.self) {
+                            $0.size
+                        } action: {
+                            buttonSize = $0
+                        }
+                        .position(x: button.midX, y: button.midY)
+                        .transition(.opacity)
                 }
             }
-            .animation(.easeOut(duration: 0.12), value: selection)
-            // The edges are for the open Reply only: a chat of these would otherwise keep a
-            // window-resize observer on every message.
-            .background {
-                if replying != nil { WindowEdgesReader(room: edges).accessibilityHidden(true) }
-            }
-            .popover(item: $replying, attachmentAnchor: .rect(.rect(placement.anchor)), arrowEdge: .bottom) {
-                words in
-                ReplyField(excerpt: ReplyField.excerpt(of: words.text), note: $reply, width: placement.width) {
-                    quoteSelection?(words.text, reply)
-                    replying = nil
-                }
-            }
-            // Kept or not, the words are let go of, and the next Reply starts empty.
-            .onChange(of: replying) { old, new in
-                guard new == nil, let old else { return }
-                old.release()
-                reply = ""
-            }
+            // Fades in and out; it doesn't trail the selection as that grows.
+            .animation(.easeOut(duration: 0.16), value: selection == nil)
         }
 
-        private var placement: ReplyPopoverPlacement {
-            ReplyPopoverPlacement(
-                anchor: replying?.bounds ?? .zero, room: replying == nil ? nil : edges.room,
-                width: Theme.zoomed(ReplyPopoverPlacement.width, for: dynamicTypeSize))
+        private var quoteAction: ((SelectedWords) -> Void)? {
+            guard quoteSelection != nil else { return nil }
+            return { selection in add(selection) }
+        }
+
+        /// Puts the words in the message box, at its cursor, and lets go of them here.
+        private func add(_ words: SelectedWords) {
+            quoteSelection?(words.text, "")
+            words.release()
         }
     }
 
-    /// Words selected in a message, and where to show Reply: the selection's top, in the text
+    /// Words selected in a message, and where to show Add to chat: the selection's top, in the text
     /// view's coordinates.
-    struct SelectedWords: Equatable, Identifiable {
+    struct SelectedWords: Equatable {
         let text: String
         let anchor: CGPoint
-        /// Around the selected lines, for the Reply field to open under.
-        let bounds: CGRect
-        /// The window's left and right edges, for the Reply field to stay inside.
-        var room: ClosedRange<CGFloat>?
         /// Clears the selection.
         let release: () -> Void
 
-        var id: String { text }
-
         static func == (lhs: Self, rhs: Self) -> Bool {
-            lhs.text == rhs.text && lhs.anchor == rhs.anchor && lhs.bounds == rhs.bounds
+            lhs.text == rhs.text && lhs.anchor == rhs.anchor
         }
     }
 
-    /// A small pill over a selection, as in a coding agent's chat. Solid, with a hairline and a
-    /// soft shadow: as glass, the words under it showed through its own.
-    private struct ReplyButton: View {
+    /// A small pill over a selection, dark in light mode too, to stand off the message it's over.
+    /// Solid: as glass, the words under it showed through its own.
+    private struct AddToChatButton: View {
         let action: () -> Void
-        static let height: CGFloat = 30
+        static let height: CGFloat = 28
 
         /// Where it sits in the text view: centred over where the drag ended, just above the
         /// selection's first line, and not far past the text's leading edge.
         static func frame(over anchor: CGPoint, size: CGSize) -> CGRect {
             CGRect(
-                x: max(anchor.x - size.width / 2, -8), y: anchor.y - size.height - 4, width: size.width,
+                x: max(anchor.x - size.width / 2, -8), y: anchor.y - size.height - 5, width: size.width,
                 height: size.height)
         }
 
         var body: some View {
             Button(action: action) {
-                HStack(spacing: 6) {
-                    Text("Reply")
+                HStack(spacing: 8) {
+                    Text("Add to chat")
                     Text("⌘L")
-                        .foregroundStyle(Theme.secondaryInk)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 1)
-                        .background(.fill.tertiary, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                        .fontWeight(.regular)
+                        .foregroundStyle(Theme.ink.opacity(0.5))
                 }
-                .scaledFont(size: 13, weight: .medium)
-                .foregroundStyle(Theme.ink)
-                .padding(.leading, 12)
-                .padding(.trailing, 6)
+                .scaledFont(size: 12.5, weight: .medium)
+                .foregroundStyle(Theme.ink.opacity(0.9))
+                .padding(.horizontal, 12)
                 .zoomedFrame(height: Self.height)
-                .background(Theme.floating, in: Capsule())
-                .overlay(Capsule().strokeBorder(Theme.ink.opacity(0.12), lineWidth: 1))
-                .contentShape(Capsule())
             }
-            .buttonStyle(.clickable)
-            .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
+            .buttonStyle(AddToChatStyle())
+            .pointerStyle(.link)
             .fixedSize()
-            .accessibilityHint(Text("Reply to the selected words"))
-            .accessibilityLabel(Text("Reply"))
+            .environment(\.colorScheme, .dark)
+            .accessibilityHint(Text("Quotes the selected words in your message"))
+            .accessibilityLabel(Text("Add to chat"))
+        }
+    }
+
+    private struct AddToChatStyle: ButtonStyle {
+        @State private var isOver = false
+
+        func makeBody(configuration: Configuration) -> some View {
+            let light = configuration.isPressed ? 0.14 : isOver ? 0.08 : 0
+            configuration.label
+                .background {
+                    Capsule().fill(Theme.floating)
+                        .overlay(Capsule().fill(.white.opacity(light)))
+                        .overlay(Capsule().strokeBorder(.white.opacity(0.07), lineWidth: 1))
+                        .shadow(color: .black.opacity(0.14), radius: 8, y: 3)
+                }
+                .contentShape(Capsule())
+                .onHover { isOver = $0 }
+                .animation(.easeOut(duration: 0.15), value: light)
         }
     }
 
@@ -149,10 +128,8 @@
         let content: MessageTextContent
         /// Find's words, to mark in it.
         let highlight: FindHighlight?
-        let reply: ((SelectedWords) -> Void)?
-        /// The Reply field is open: the selection stays while you type in it.
-        let holding: Bool
-        /// Where Reply is drawn over the text.
+        let quote: ((SelectedWords) -> Void)?
+        /// Where Add to chat is drawn over the text.
         let button: CGRect?
         let baseline: FirstBaseline
         let states: [TrackedLink: TrackedLinkStatus]
@@ -163,8 +140,7 @@
         }
 
         func updateNSView(_ view: SelectableTextView, context: Context) {
-            view.reply = reply
-            view.holdsSelection = holding
+            view.quote = quote
             view.selected = selected
             view.button = button
             view.show(content)
@@ -190,12 +166,10 @@
     /// Selectable, never editable. Measures itself with a second layout manager on the same text,
     /// so sizing for SwiftUI doesn't disturb what's shown.
     final class SelectableTextView: NSTextView {
-        /// Opens the Reply field for the selected words; `nil` where messages can't be replied to.
-        var reply: ((SelectedWords) -> Void)?
-        /// While the Reply field is open, the selection stays as focus moves into it.
-        var holdsSelection = false
+        /// Quotes the selected words; `nil` where messages can't be replied to.
+        var quote: ((SelectedWords) -> Void)?
         var selected: (SelectedWords?) -> Void = { _ in }
-        /// Where Reply is drawn over this text, in its coordinates. The pointer there is the
+        /// Where Add to chat is drawn over this text, in its coordinates. The pointer there is the
         /// button's.
         var button: CGRect? {
             didSet { if button != oldValue { window?.invalidateCursorRects(for: self) } }
@@ -458,10 +432,10 @@
         }
 
         /// One selection in the conversation at a time: clicking elsewhere, or into the message
-        /// box, lets go of it. Typing a reply to it doesn't.
+        /// box, lets go of it.
         override func resignFirstResponder() -> Bool {
             let resigned = super.resignFirstResponder()
-            if resigned, !holdsSelection { setSelectedRange(NSRange(location: selectedRange().location, length: 0)) }
+            if resigned { setSelectedRange(NSRange(location: selectedRange().location, length: 0)) }
             if resigned { loseLinkFocus() }
             return resigned
         }
@@ -520,7 +494,7 @@
             Task { @MainActor in selected(words) }
         }
 
-        /// The selection, where Reply sits over it and the lines it covers.
+        /// The selection, and where Add to chat sits over it.
         private func currentWords() -> SelectedWords? {
             let range = selectedRange()
             guard range.length > 0, let layoutManager, let textContainer else { return nil }
@@ -535,7 +509,6 @@
             }
             return SelectedWords(
                 text: selectedWords, anchor: CGPoint(x: min(max(x, 0), self.bounds.width), y: bounds.minY),
-                bounds: bounds, room: windowEdges,
                 release: { [weak self] in
                     guard let self else { return }
                     setSelectedRange(NSRange(location: NSMaxRange(selectedRange()), length: 0))
@@ -543,28 +516,28 @@
         }
 
         /// ⌘L, with no other modifier.
-        static func isReplyKey(_ event: NSEvent) -> Bool {
+        static func isQuoteKey(_ event: NSEvent) -> Bool {
             event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command
                 && event.shortcutCharacters?.lowercased() == "l"
         }
 
-        /// Opens the Reply field under the selection.
-        @objc func replyToSelection(_ sender: Any?) {
-            guard let reply, let words = currentWords() else { return }
-            reply(words)
+        /// Quotes the selection in the message box.
+        @objc func quoteWords(_ sender: Any?) {
+            guard let quote, let words = currentWords() else { return }
+            quote(words)
         }
 
         override func performKeyEquivalent(with event: NSEvent) -> Bool {
-            if Self.isReplyKey(event), reply != nil,
+            if Self.isQuoteKey(event), quote != nil,
                 window?.firstResponder === self, selectedRange().length > 0
             {
-                replyToSelection(nil)
+                quoteWords(nil)
                 return true
             }
             return super.performKeyEquivalent(with: event)
         }
 
-        /// Right-clicking the selection offers Reply and the text's own commands; a link, Open Link
+        /// Right-clicking the selection offers Add to Chat and the text's own commands; a link, Open Link
         /// and Copy Link; a detected date, place, number or path, what it can do; anywhere else,
         /// the message's menu (React, Reply, Copy).
         override func menu(for event: NSEvent) -> NSMenu? {
@@ -579,11 +552,11 @@
             else { return nil }
             if selectionTouchesLink { Self.showWritten(selectedWords, in: menu) }
             Self.dropEditing(from: menu)
-            if reply != nil {
+            if quote != nil {
                 let item = NSMenuItem(
-                    title: String(localized: "Reply"), action: #selector(replyToSelection(_:)), keyEquivalent: "l")
+                    title: String(localized: "Add to Chat"), action: #selector(quoteWords(_:)), keyEquivalent: "l")
                 item.keyEquivalentModifierMask = .command
-                item.image = NSImage(systemSymbolName: "arrowshape.turn.up.left", accessibilityDescription: nil)
+                item.image = NSImage(systemSymbolName: "ellipsis.bubble", accessibilityDescription: nil)
                 item.target = self
                 menu.insertItem(item, at: 0)
                 menu.insertItem(.separator(), at: 1)
@@ -800,11 +773,11 @@
         // MARK: Pointer
 
         // A text view shows the I-beam all over itself, by a cursor rectangle and again each time
-        // the pointer moves. SwiftUI draws Reply and Jump to Latest over it and sets the
+        // the pointer moves. SwiftUI draws Add to chat and Jump to Latest over it and sets the
         // pointing hand only as the pointer arrives, so the I-beam came back while it moved across
         // them, or as the text scrolled under them.
 
-        /// With Reply or a `HandArea` over the text, the pointing hand there and the I-beam
+        /// With Add to chat or a `HandArea` over the text, the pointing hand there and the I-beam
         /// around it; `nil` without, when the text view's own I-beam is right.
         func pointerRects() -> [(rect: NSRect, cursor: NSCursor)]? {
             let text = seenRect
@@ -814,7 +787,7 @@
             return hands.map { ($0, .pointingHand) } + beams.map { ($0, .iBeam) }
         }
 
-        /// Reply, and every `HandArea` in this window, in this view's coordinates.
+        /// Add to chat, and every `HandArea` in this window, in this view's coordinates.
         private func handRects() -> [NSRect] {
             let floating = HandArea.all.allObjects.filter { $0.window === window && window != nil }
             return (button.map { [$0] } ?? []) + floating.map { convert($0.bounds, from: $0) }
@@ -887,7 +860,7 @@
             if isUnderHand(event) { NSCursor.pointingHand.set() } else { super.cursorUpdate(with: event) }
         }
 
-        /// Reply belongs to the text with the selection, and can reach over the text above
+        /// Add to chat belongs to the text with the selection, and can reach over the text above
         /// it; a `HandArea` can be over any text.
         private func isUnderHand(_ event: NSEvent) -> Bool {
             let owner = button == nil ? window?.firstResponder as? SelectableTextView : self

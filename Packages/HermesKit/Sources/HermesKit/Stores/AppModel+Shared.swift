@@ -76,7 +76,8 @@ extension AppModel {
     /// You sent `id` a message, from anywhere in the app: it moves up the share sheet, and the
     /// system hears of it (`messageSent`) to suggest it there.
     func noteSent(to id: Contact.ID) {
-        guard let gateway = gatewayList.activeAddress else { return }
+        // Sessions aren't offered in the share sheet.
+        guard !SessionRef.isSession(id), let gateway = gatewayList.activeAddress else { return }
         let key = ShareTargets.key(for: gateway)
         var ranking = shareRanking(for: key)
         ranking.record(id)

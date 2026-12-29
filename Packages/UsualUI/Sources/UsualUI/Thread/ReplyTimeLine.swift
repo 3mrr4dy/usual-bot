@@ -2,8 +2,7 @@ import Foundation
 import HermesKit
 import SwiftUI
 
-/// Words for how long a reply took: "6 steps · 46s", and "6 steps, 46 seconds" for VoiceOver, in
-/// the user's language.
+/// Words for how long a reply took: "46s", and "46 seconds" for VoiceOver, in the user's language.
 enum ReplyTimeWords {
     /// A time as the chat shows it: "46s", "1m 20s".
     static func shown(_ seconds: TimeInterval) -> String {
@@ -35,34 +34,6 @@ enum ReplyTimeWords {
             .formatted(.units(allowed: [.hours, .minutes], width: width, maximumUnitCount: 2))
     }
 
-    static func steps(_ count: Int) -> String {
-        String(AttributedString(localized: "^[\(count) step](inflect: true)").characters)
-    }
-
-    /// The folded line: the tool calls, then the whole reply's time. Steps are tool calls, as in
-    /// the tool lines and Bot-to-Bot talk; thinking shows only once it's opened.
-    static func line(_ time: ReplyTime) -> String {
-        let total = shown(time.seconds)
-        let calls = toolCalls(in: time)
-        return calls == 0 ? total : "\(steps(calls)) · \(total)"
-    }
-
-    static func spokenLine(_ time: ReplyTime) -> String {
-        let total = spoken(time.seconds)
-        let calls = toolCalls(in: time)
-        return calls == 0 ? total : "\(steps(calls)), \(total)"
-    }
-
-    static func toolCalls(in time: ReplyTime) -> Int {
-        time.steps.count(where: { if case .tool = $0.kind { true } else { false } })
-    }
-
-    /// A step's time, when it's long enough to matter.
-    static func step(_ step: ReplyTime.Step) -> String? {
-        guard let seconds = step.seconds, seconds >= ReplyTime.shortestStep else { return nil }
-        return shown(seconds)
-    }
-
     private static func format(_ seconds: TimeInterval, width: Duration.UnitsFormatStyle.UnitWidth)
         -> String
     {
@@ -71,65 +42,34 @@ enum ReplyTimeWords {
     }
 }
 
-/// Under a finished reply: how many steps it took and how long, folded. Opened, each step with
-/// its own time.
-struct ReplyTimeLine: View, Equatable {
-    let time: ReplyTime
+/// A finished turn in a session of its own, just before its answer: "Worked for 2m 14s". Opened, what
+/// it did on the way. A Bot's chat has `ReplyToolsMark` instead, and never says how long.
+struct SessionWorkLine: View, Equatable {
+    let work: SessionWork
+    #if os(macOS)
+        /// What a reply that joins nothing leaves above it (`ItemView`): the line is where the reply starts.
+        @Zoomed private var above: CGFloat = Theme.turnSpacing
+    #endif
 
-    nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.time == rhs.time }
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.work == rhs.work }
 
     var body: some View {
-        FoldedRow(symbol: "clock", opens: !time.steps.isEmpty) {
-            Text(ReplyTimeWords.line(time))
-                .lineLimit(1)
-                .accessibilityLabel(ReplyTimeWords.spokenLine(time))
+        FoldedRow(opens: work.tools != nil) {
+            HStack(spacing: 4) {
+                Text(verbatim: work.title).lineLimit(1)
+                // Short of room, the words are cut and what didn't work still shows.
+                if let note = work.note { Text(verbatim: "· " + note).lineLimit(1).layoutPriority(1) }
+            }
+            .monospacedDigit()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: work.spoken))
         } rows: {
-            ForEach(time.steps) { step in
-                ReplyStepRow(step: step)
-            }
+            if let tools = work.tools { ReplyToolsRows(tools: tools) }
         }
-    }
-}
-
-private struct ReplyStepRow: View {
-    let step: ReplyTime.Step
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(verb)
-                .foregroundStyle(Theme.secondaryInk)
-                .lineLimit(1)
-                .zoomedFrame(width: 52, alignment: .leading)
-            Text(subject)
-                .foregroundStyle(Theme.ink)
-                .lineLimit(2)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if step.failed {
-                Text("failed").foregroundStyle(Theme.danger)
-            } else if let time = ReplyTimeWords.step(step) {
-                Text(time)
-                    .foregroundStyle(Theme.secondaryInk)
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .accessibilityLabel(step.seconds.map(ReplyTimeWords.spoken) ?? time)
-            }
-        }
-        .scaledFont(size: 12.5, design: .monospaced)
-        .accessibilityElement(children: .combine)
-    }
-
-    private var verb: String {
-        switch step.kind {
-        case .tool(let name, _): ActivitySummary.verb(for: name)
-        case .thinking: String(localized: "think")
-        }
-    }
-
-    private var subject: String {
-        switch step.kind {
-        case .tool(let name, let context): context.isEmpty ? name : context
-        case .thinking: String(localized: "Thinking")
-        }
+        #if os(macOS)
+            .padding(.top, above)
+        #endif
+        .testFrame("sessionWork")
     }
 }
 

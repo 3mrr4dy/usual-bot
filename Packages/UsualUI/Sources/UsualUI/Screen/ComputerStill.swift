@@ -106,7 +106,7 @@ struct ComputerSection: View {
 
     private func open() {
         #if os(macOS)
-            openWindow(id: "bot-screen", value: contact.id)
+            openWindow(id: "bot-screen", value: contact.botID)
         #else
             showsComputer = true
         #endif

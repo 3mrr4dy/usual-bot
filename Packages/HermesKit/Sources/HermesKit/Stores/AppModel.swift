@@ -250,6 +250,10 @@ public final class AppModel {
     /// Kept only while some chat is opening; a later opening takes a later snapshot.
     @ObservationIgnored private(set) var earlyEvents: [String: [GatewayEvent]] = [:]
     @ObservationIgnored var threads: [Contact.ID: ChatThread] = [:]
+    /// The Bots' independent sessions (`AppModel+Sessions`).
+    @ObservationIgnored public private(set) lazy var sessions = makeSessionList()
+    /// The session being made, until the gateway answers.
+    @ObservationIgnored var pendingSession: (profile: String, request: String)?
     @ObservationIgnored var routineLists: [Contact.ID: RoutineList] = [:]
     /// The gateway's Hermes version, read once for what its cron routes take (`routineFeatures()`).
     @ObservationIgnored var routineFeatureRead: Task<RoutineFeatures?, Never>?
@@ -600,6 +604,7 @@ public final class AppModel {
             isDemo = true
             session = .signedIn(gateway)
             link = .online(.canonical)
+            sessions.reset()
             self.contacts = contacts
             self.threads = threads
             self.rooms = rooms
@@ -918,7 +923,8 @@ public final class AppModel {
         let thread = ChatThread(contactID: id, cached: cached, channel: { [weak self] in self?.channel })
         thread.isVisible = isShown(id)
         wireAlerts(of: thread, id: id)
-        thread.storedAnswer = { [weak self] taskID in await self?.storedAnswer(taskID: taskID, profile: id) }
+        let profile = thread.profile
+        thread.storedAnswer = { [weak self] taskID in await self?.storedAnswer(taskID: taskID, profile: profile) }
         thread.gateway = { [weak self] in self?.auth?.gateway }
         wireRestart(of: thread)
         thread.replayEpoch = replayEpoch
@@ -935,11 +941,12 @@ public final class AppModel {
             self?.attachChats()
         }
         thread.gatewayIsUnencrypted = { [weak self] in self?.auth?.gateway.isUnencrypted ?? true }
-        thread.chatOpened = { [weak self] sessionID in
-            guard let self, !self.isDemo, let auth = self.auth else { return }
+        // The plugin's chats are Bot Chats: it would push a session's replies as its Bot's.
+        thread.chatOpened = { [weak self, isSession = thread.isWorkspaceSession] sessionID in
+            guard let self, !isSession, !self.isDemo, let auth = self.auth else { return }
             Task { await UsualPlugin.noteChat(sessionID, on: auth) }
         }
-        thread.phoneToolStarted = { [weak self] in self?.phoneToolStarted(in: id) }
+        thread.phoneToolStarted = { [weak self] in self?.phoneToolStarted(in: profile) }
         thread.restoreOutbox(drafts[outbox: id])
         // Only while it's this gateway's chat: one let go of can still finish a send, and the
         // drafts loaded by then may be another gateway's, with a Bot of the same name.
@@ -947,20 +954,29 @@ public final class AppModel {
             guard let self, let thread, self.threads[id] === thread else { return }
             self.drafts[outbox: id] = outbox
         }
-        thread.computerReady = screens[id]?.offersHandoff ?? false
+        thread.computerReady = screens[thread.isWorkspaceSession ? thread.profile : id]?.offersHandoff ?? false
         thread.computerAsked = { [weak self] in self?.lookAtComputer(of: id) }
+        if thread.isNewSession {
+            thread.profile = newSessionProfile
+            thread.sessionStart = sessionStart
+            thread.showNewSession(starting: false)
+        }
         return thread
     }
 
     /// Gives each chat what it held to send, once the drafts it's kept with are read: chats from
     /// the offline cache are made before that.
     func restoreOutboxes() {
+        // A session isn't in the roster: one holding a message opens for it (`attachSessions`).
+        for id in drafts.waiting where threads[id] == nil && SessionRef(id: id) != nil {
+            threads[id] = makeThread(id, cached: nil)
+        }
         for (id, thread) in threads {
             thread.restoreOutbox(drafts[outbox: id])
         }
     }
 
-    private func wireAlerts(of thread: ChatThread, id: Contact.ID) {
+    func wireAlerts(of thread: ChatThread, id: Contact.ID) {
         thread.alert = { [weak self] in self?.heard($0, from: id) }
         thread.alertWithdrawn = { [weak self] in self?.alertWithdrawn?($0) }
         thread.messageSent = { [weak self] in self?.noteSent(to: id) }
@@ -984,7 +1000,9 @@ public final class AppModel {
     }
 
     private func heard(_ alert: AgentAlert, from id: Contact.ID) {
-        guard let contact = contacts.first(where: { $0.id == id }) else { return }
+        guard let contact = chatContact(id) else { return }
+        // A session follows its Bot's mute and level: it has none of its own.
+        guard !SessionRef.isSession(id) || push.allows(owner(of: contact).id, needsYou: alert.needsYou) else { return }
         // A snoozed chat that needs you comes back at once; `watchSnoozes` catches what no alert says.
         if alert.kind == .needsYou { snoozes.wake(id) }
         agentAlerted?(contact, alert)
@@ -1002,7 +1020,7 @@ public final class AppModel {
     }
 
     func attachVisibleChat() {
-        guard let visible = contacts.first(where: { $0.id == visibleContactID }),
+        guard let visible = visibleContactID.flatMap(chatContact),
             visible.kind == .agent, visible.chatID != nil
         else { return }
         openThread(for: visible)
@@ -1021,6 +1039,7 @@ public final class AppModel {
         guard case .online = link else { return }
         let chats = contacts.filter { $0.kind == .agent && ($0.chatID != nil || threads[$0.id] != nil) }
         if let visible = chats.first(where: { $0.id == visibleContactID }) { openThread(for: visible) }
+        attachSessions()
         // The rest start once it's done (`openEnded`), so it isn't queued behind them.
         guard !visibleChatIsOpening else { return }
         let others = chats.filter { $0.id != visibleContactID }
@@ -1060,7 +1079,7 @@ public final class AppModel {
 
     /// Finds or creates the agent's Bot Chat and loads it, once the link is online.
     public func openThread(for contact: Contact) {
-        guard case .online(let dialect) = link else { return }
+        guard case .online(let dialect) = link, canOpen(contact) else { return }
         thread(for: contact).open(knownID: contact.chatID, dialect: dialect)
     }
 
@@ -1235,7 +1254,7 @@ public final class AppModel {
     func saveCache(for gateway: GatewayAddress, later: Bool = false) {
         let built = Trace.begin("cache.save")
         let snapshot = OfflineCache.Snapshot(
-            contacts: contacts, threads: threads.filter { $0.value.phase == .ready }.mapValues(\.cacheEntry),
+            contacts: contacts, threads: threads.filter { $0.value.phase == .ready && !$0.value.isWorkspaceSession }.mapValues(\.cacheEntry),
             pictures: pictures.stored)
         guard snapshot != lastSaved else { return built.end(logging: false) }
         // On the main actor, every few seconds while something changes: worth seeing when it's slow.

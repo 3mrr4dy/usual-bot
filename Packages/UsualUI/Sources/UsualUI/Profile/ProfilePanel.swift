@@ -20,7 +20,7 @@ struct ProfilePanel: View {
             case .skills: "Skills"
             case .apps: "Apps"
             case .vault: "Vault"
-            case .allowed: "Allowed"
+            case .allowed: "Approvals"
             case .phone: "Phone"
             case .machine: "Machine"
             }

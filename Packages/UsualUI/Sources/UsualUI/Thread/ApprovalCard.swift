@@ -10,7 +10,10 @@ struct ApprovalCard: View {
     let agentName: String
     /// Mac: this card takes the message box's keys (`ApprovalKeys`), so its buttons show them.
     var showsKeys = false
+    var settings: (() -> Void)? = nil
+    var declineAndStop: (() -> Void)? = nil
     let answer: (ApprovalPrompt.Choice) -> Void
+    @State private var confirmsRule = false
     @AppStorage(AppPreferences.advancedViewKey) private var advanced = false
     @State private var showsCommand = false
 
@@ -38,6 +41,12 @@ struct ApprovalCard: View {
             }
         }
         .cardSurface()
+        .confirmationDialog("Always allow this?", isPresented: $confirmsRule, titleVisibility: .visible) {
+            Button("Always Allow", role: .destructive) { answer(.always) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(verbatim: approval.command + "\n" + explanation(.always))
+        }
         .accessibilityLabel(Text(verbatim: "\(heading): \(advanced ? approval.command : approval.plainDescription)"))
     }
 
@@ -81,28 +90,37 @@ struct ApprovalCard: View {
         let wider = order.filter(isWider).reversed()
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 8) {
-                if !wider.isEmpty { more(Array(wider)) }
+                if !wider.isEmpty || settings != nil || declineAndStop != nil { more(Array(wider)) }
                 Spacer(minLength: 16)
                 buttons(answers)
             }
             // iPhone: the two answers side by side, full width, and More under them.
             VStack(spacing: 8) {
                 HStack(spacing: 8) { buttons(answers, fill: true) }
-                if !wider.isEmpty { more(Array(wider)) }
+                if !wider.isEmpty || settings != nil || declineAndStop != nil { more(Array(wider)) }
             }
         }
+    }
+
+    private func choose(_ choice: ApprovalPrompt.Choice) {
+        if choice == .always { confirmsRule = true } else { answer(choice) }
     }
 
     private func more(_ choices: [ApprovalPrompt.Choice]) -> some View {
         Menu {
             ForEach(choices, id: \.self) { choice in
                 Button {
-                    answer(choice)
+                    choose(choice)
                 } label: {
                     Text(title(choice))
                     Text(verbatim: explanation(choice))
                 }
             }
+            if !choices.isEmpty && (settings != nil || declineAndStop != nil) { Divider() }
+            if let declineAndStop, approval.choices.contains(.deny) {
+                Button("Deny and Stop", systemImage: "stop.circle", action: declineAndStop)
+            }
+            if let settings { Button("Approval Settings", systemImage: "checkmark.shield", action: settings) }
         } label: {
             Text("More")
         }
@@ -134,6 +152,7 @@ struct ApprovalCard: View {
             // Always allow at the bottom, furthest from it.
             VStack(spacing: 8) { buttons(order.reversed(), fill: true) }
         }
+        if settings != nil || declineAndStop != nil { more([]) }
         let scopes = order.reversed().compactMap(scope)
         if !scopes.isEmpty {
             // What each wider allow covers, on both platforms, in place of a tooltip: iPhone has none.
@@ -153,7 +172,7 @@ struct ApprovalCard: View {
     private func buttons(_ choices: [ApprovalPrompt.Choice], fill: Bool = false) -> some View {
         ForEach(choices, id: \.self) { choice in
             let button = Button {
-                answer(choice)
+                choose(choice)
             } label: {
                 label(choice).frame(maxWidth: fill ? .infinity : nil)
             }

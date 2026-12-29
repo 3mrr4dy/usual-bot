@@ -7,6 +7,8 @@ import UniformTypeIdentifiers
 struct ThreadPane: View {
     let contact: Contact
     let members: [Contact]
+    /// A session's title, over its Bot's name in the header; `nil` for a Bot Chat.
+    var sessionTitle: String? = nil
     /// `nil` for contacts without a chat yet (rooms arrive in a later milestone).
     let thread: ChatThread?
     var open: () -> Void = {}
@@ -118,6 +120,7 @@ struct ThreadPane: View {
         // kept conversation and each of its messages on every switch. A conversation gets what
         // is its own chat's from `KeptTranscript`, and the message box below gets its contact.
         content
+            .environment(\.chatControls, controls)
             #if os(iOS)
                 // Flicked left, the conversation opens the profile (`ConversationScroll`).
                 .environment(\.showConversationDetails, toggleProfile)
@@ -136,7 +139,20 @@ struct ThreadPane: View {
                 hasAll: { [thread] in thread?.hasFullHistory ?? false }
             )
             .chatBars(chat: contact.id, measured: tookComposer, trailingButtons: trailingButtons) {
-                namePill
+                #if os(macOS)
+                    HStack(spacing: 8) {
+                        namePill
+                        if let thread, let allowRules, offersAllowed {
+                            CommandApprovalIndicator(thread: thread, list: allowRules.list(contact)) {
+                                controls.showsAllowed = true
+                            }
+                            // New Session keeps its ID as you change its Bot.
+                            .id([contact.id, contact.botID])
+                        }
+                    }
+                #else
+                    namePill
+                #endif
             } actions: {
                 #if os(iOS)
                     browserButton
@@ -161,7 +177,9 @@ struct ThreadPane: View {
                             thread: thread, chatID: contact.id, agentName: contact.name,
                             attachments: $attachments, attachmentNotice: $attachmentNotice, quotes: quotesBinding,
                             editing: $editing, confirm: { rewindRequest = $0 },
-                            inCall: calling, startCall: { calling = true }, callTray: callTray,
+                            inCall: calling,
+                            // A call talks in a chat that's there: New Session has none yet.
+                            startCall: thread.isNewSession ? nil : { calling = true }, callTray: callTray,
                             showAllowed: offersAllowed ? { controls.showsAllowed = true } : nil,
                             computerAsk: ComposerBar.onPhone ? computerAskCard : nil
                         )
@@ -412,7 +430,8 @@ struct ThreadPane: View {
                 item.id == thread.retryReply?.id ? thread.tryAgainUnavailable : thread.rewindUnavailable
             },
             edit: { item in
-                drafts?[quotes: contact.id] = []
+                // Words quoted in your draft wait with it (`InlineQuotes`).
+                drafts?[quotes: contact.id].removeAll { $0.at == nil }
                 editing = item.id
                 thread.prefill = ChatThread.editableText(of: item)
             },
@@ -429,18 +448,21 @@ struct ThreadPane: View {
                 editing = nil
                 Task { await thread.undo() }
             },
-            markUnread: readMarking.map { marking in { marking.markUnread(contact, $0) } },
+            markUnread: thread.isWorkspaceSession ? nil : readMarking.map { marking in { marking.markUnread(contact, $0) } },
             pins: MessagePins.kept(in: drafts, chat: contact.id) {
                 $0.isYours ? String(localized: "You") : contact.name
             },
-            copyLink: linking.map { linking in { linking.copy(contact.id, message: $0) } })
+            copyLink: thread.isWorkspaceSession ? nil : linking.map { linking in { linking.copy(contact.id, message: $0) } })
     }
 
     /// What a running reply is doing, for the line under the name, on the Mac's bar and in
     /// iPhone's pill. The conversation draws no working row.
     private var replyWords: WorkingRow.Words? {
         guard let thread, thread.state.isRunning else { return nil }
-        return WorkingRow.words(for: thread.state)
+        if thread.isStopping { return .init(text: String(localized: "Stopping…")) }
+        var words = WorkingRow.words(for: thread.state)
+        if !thread.isWorkspaceSession { words.since = nil }
+        return words
     }
 
     /// The name opens the profile, as a contact's name does in Messages.
@@ -450,8 +472,8 @@ struct ThreadPane: View {
         let reply = replyWords
         if let toggleProfile {
             NamePill(
-                contact: contact, members: members, note: note, workingSince: workingSince, reply: reply,
-                action: toggleProfile
+                contact: contact, members: members, title: sessionTitle, note: note, workingSince: workingSince,
+                reply: reply, action: toggleProfile
             )
             .accessibilityHint(Text("Shows routines and details"))
             #if os(macOS)
@@ -460,7 +482,8 @@ struct ThreadPane: View {
             #endif
         } else {
             let pill = NamePill(
-                contact: contact, members: members, note: note, workingSince: workingSince, reply: reply)
+                contact: contact, members: members, title: sessionTitle, note: note, workingSince: workingSince,
+                reply: reply)
             #if os(macOS)
                 // A chat's own window has no profile beside it, so the name opens what's there.
                 Menu {
@@ -566,7 +589,7 @@ struct ThreadPane: View {
 
     private func openComputer() {
         #if os(macOS)
-            openWindow(id: "bot-screen", value: contact.id)
+            openWindow(id: "bot-screen", value: contact.botID)
         #else
             showsComputer = true
         #endif
@@ -707,6 +730,8 @@ extension View {
 struct NamePill: View {
     let contact: Contact
     let members: [Contact]
+    /// A session's title, in place of its Bot's name, which goes under it.
+    var title: String? = nil
     /// The link's state, under the name once it has held a moment (`delayedLinkNote`).
     var note: LinkNote? = nil
     /// When the oldest of the commands the Bot left running started, while any run.
@@ -826,7 +851,7 @@ struct NamePill: View {
             // The name and its line share a leading edge, the line's mark under the name's first
             // letter, on iPhone's pill (beside the back button since #421) as on the Mac's bar.
             VStack(alignment: .leading, spacing: 0) {
-                Text(contact.name)
+                Text(title ?? contact.name)
                     .scaledFont(size: metrics.nameSize, weight: .semibold)
                     .foregroundStyle(Theme.ink)
                     .lineLimit(1)
@@ -846,7 +871,10 @@ struct NamePill: View {
                     case nil:
                         // The line is always there for a Bot, so its name doesn't move as a reply
                         // starts or ends.
-                        if let idle = Self.idleWords(contact.kind, members: members.count, onPhone: metrics.onPhone) {
+                        if let idle = title == nil
+                            ? Self.idleWords(contact.kind, members: members.count, onPhone: metrics.onPhone)
+                            : contact.name
+                        {
                             IdleNameLine(
                                 words: idle, mark: contact.kind == .agent ? .dot : .none, size: metrics.noteSize)
                         }
@@ -1073,9 +1101,10 @@ struct ChatMoreItems: View {
         #if os(macOS)
             ChatActions(contact: contact, thread: thread, controls: controls, look: .items)
             Divider()
-            ChatAlertsMenu(contact: contact)
+            // A session follows its Bot's alerts.
+            if !SessionRef.isSession(contact.id) { ChatAlertsMenu(contact: contact) }
             if offersAllowed {
-                Button("What You've Allowed", systemImage: "checkmark.shield") { controls.showsAllowed = true }
+                Button("Approvals", systemImage: "checkmark.shield") { controls.showsAllowed = true }
             }
             Divider()
             ChatCopyItems(contact: contact, thread: thread, controls: controls)

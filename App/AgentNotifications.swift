@@ -144,6 +144,8 @@ final class AgentNotifications: NSObject, UNUserNotificationCenterDelegate {
     /// Except a reply asking you to the Bot's computer in a chat set to notify only when it needs
     /// you: the gateway pushes it as a message, which that level holds back.
     private static func pushCovers(_ alert: AgentAlert, _ model: AppModel?, chat: Contact.ID) -> Bool {
+        // The plugin isn't told of sessions, so it pushes nothing for them.
+        if SessionRef.isSession(chat) { return false }
         guard [.message, .needsYou].contains(alert.kind), let model, model.push.isActive else { return false }
         if alert.isComputerAsk, !model.push.allows(chat, needsYou: false) { return false }
         return true

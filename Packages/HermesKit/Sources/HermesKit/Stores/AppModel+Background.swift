@@ -9,7 +9,9 @@ extension AppModel {
         lookAtIdle()
         guard isSignedIn else { return }
         let names = Dictionary(contacts.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
-        let visible = keyChatWindow.flatMap { windowChats[$0] } ?? visibleContactID
+        // The plugin knows Bot Chats and rooms: in a session, neither is open.
+        let visible = (keyChatWindow.flatMap { windowChats[$0] } ?? visibleContactID)
+            .flatMap { SessionRef.isSession($0) ? nil : $0 }
         Task { await push.report(visible: visible, names: names) }
         reportActivity()
     }

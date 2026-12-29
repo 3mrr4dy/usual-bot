@@ -1,9 +1,10 @@
 import HermesKit
 import SwiftUI
 
-/// A message you're replying to, or words you picked from one: shown above the message box, then
-/// sent as `>` quote lines, each with your answer to it under it, before the rest of your text. In
-/// a room the reply also @mentions the author, so only it answers.
+/// A message you're replying to is shown above the message box, then sent as `>` quote lines with
+/// your answer to it under it, before the rest of your text. Words you picked from one are among
+/// your own on the Mac (`InlineQuotes`) and go where you put them. In a room the reply also
+/// @mentions the author, so only it answers.
 struct QuotedMessage: Hashable {
     let author: String
     /// One line, for the chip above the message box.
@@ -11,20 +12,33 @@ struct QuotedMessage: Hashable {
     /// The room member to address; `nil` in a chat with one agent.
     var mention: String?
     /// The lines sent as the quote: the excerpt, or the words you selected.
-    private var quoted: [String]
+    private(set) var lines: [String]
     /// What you said to this quote alone; it goes under it.
     var note = ""
+    /// Where it goes among your words, in UTF-16; `nil` for one above the box.
+    var at: Int?
+    /// Tells it from another quote that shows the same few words (`InlineQuotes.token`).
+    var twin = 0
+
+    /// Picked, and waiting for the message box to put it at the cursor.
+    private static let toPlace = -1
+    var isUnplaced: Bool { at == Self.toPlace }
+    var isPlaced: Bool { at.map { $0 >= 0 } ?? false }
 
     /// Part of a message you selected, kept whole and line by line: you picked those words.
     init(author: String, selection: String, mention: String? = nil, note: String = "") {
         self.author = author
         self.mention = mention
         self.note = note.trimmingCharacters(in: .whitespacesAndNewlines)
-        quoted = selection.split(whereSeparator: \.isNewline)
+        lines = selection.split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
-        let flat = quoted.joined(separator: " ")
+        let flat = lines.joined(separator: " ")
         excerpt = flat.count > 200 ? String(flat.prefix(200)) + "…" : flat
+        #if os(macOS)
+            // With an answer of its own it goes above, over the answer.
+            if self.note.isEmpty { at = Self.toPlace }
+        #endif
     }
 
     init(author: String, text: String, mention: String? = nil) {
@@ -46,7 +60,7 @@ struct QuotedMessage: Hashable {
                 markdown: joined, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
             .map { String($0.characters) } ?? joined
         excerpt = flat.count > 200 ? String(flat.prefix(200)) + "…" : flat
-        quoted = [excerpt]
+        self.lines = [excerpt]
     }
 
     /// `lines` without their tables' rows (a header, its `|---|` line and the rows under it), and
@@ -100,13 +114,17 @@ struct QuotedMessage: Hashable {
         author = saved.author
         excerpt = saved.excerpt
         mention = saved.mention
-        quoted = saved.lines
+        lines = saved.lines
         note = saved.note
+        at = saved.at
+        twin = saved.twin ?? 0
     }
 
     /// As the conversation's draft keeps it, so it's still waiting when you come back.
     var saved: DraftQuote {
-        DraftQuote(author: author, excerpt: excerpt, mention: mention, lines: quoted, note: note)
+        DraftQuote(
+            author: author, excerpt: excerpt, mention: mention, lines: lines, note: note, at: at,
+            twin: twin == 0 ? nil : twin)
     }
 
     /// What you said, without the spaces around it: the chip's field edits `note` as you type.
@@ -114,13 +132,13 @@ struct QuotedMessage: Hashable {
 
     /// The same words from the same author, whatever you said to them.
     func isSameQuote(as other: QuotedMessage) -> Bool {
-        author == other.author && quoted == other.quoted && mention == other.mention
+        author == other.author && lines == other.lines && mention == other.mention
     }
 
     /// Its `>` lines, the author's name on the first, then your answer to it.
     fileprivate var block: String {
-        let lines = quoted.enumerated().map { index, line in index == 0 ? "> \(author): \(line)" : "> \(line)" }
-        return lines.joined(separator: "\n") + (reply.isEmpty ? "" : "\n\n" + reply)
+        let marked = lines.enumerated().map { index, line in index == 0 ? "> \(author): \(line)" : "> \(line)" }
+        return marked.joined(separator: "\n") + (reply.isEmpty ? "" : "\n\n" + reply)
     }
 
     /// A sent message in the order it reads: quotes, each run of `> ` lines on one line, and your
@@ -184,7 +202,8 @@ extension [QuotedMessage] {
     /// to them the second time replaces what you said the first.
     /// Says where it is now.
     @discardableResult mutating func add(_ quote: QuotedMessage) -> Int {
-        if let index = firstIndex(where: { $0.isSameQuote(as: quote) }) {
+        // One already in your text is another: you put this one somewhere else.
+        if let index = firstIndex(where: { $0.isSameQuote(as: quote) && !$0.isPlaced }) {
             if !quote.reply.isEmpty { self[index].note = quote.reply }
             return index
         }
@@ -195,14 +214,55 @@ extension [QuotedMessage] {
     /// You answered at least one quote, so there's a message even with the box empty.
     var hasReplies: Bool { contains { !$0.reply.isEmpty } }
 
-    /// Your message with the quotes in front, a blank line between them so each stays its own. In
-    /// a room it addresses each quoted member once.
+    /// Your message with its quotes, in full. Ones above the box go in front, a blank line between
+    /// them so each stays its own. One among your words that starts a line, or has several of its
+    /// own, is such a quote there; inside a sentence it's in quotation marks, so the sentence still
+    /// reads. In a room it addresses each quoted member once.
     func message(_ text: String) -> String {
         guard !isEmpty else { return text }
+        let placed = enumerated().filter(\.element.isPlaced)
+            .sorted { ($0.element.at ?? 0, $0.offset) < ($1.element.at ?? 0, $1.offset) }.map(\.element)
         var mentions: [String] = []
         for mention in compactMap(\.mention) where !mentions.contains(mention) { mentions.append(mention) }
-        let reply = (mentions.map { "@\($0)" } + (text.isEmpty ? [] : [text])).joined(separator: " ")
-        return (map(\.block) + (reply.isEmpty ? [] : [reply])).joined(separator: "\n\n")
+        let address = mentions.map { "@\($0)" }
+        let above = filter { !$0.isPlaced }.map(\.block)
+        guard !placed.isEmpty else {
+            let reply = (address + (text.isEmpty ? [] : [text])).joined(separator: " ")
+            return (above + (reply.isEmpty ? [] : [reply])).joined(separator: "\n\n")
+        }
+        var parts: [(words: String, isQuote: Bool)] = above.map { ($0, true) }
+        let all = text as NSString
+        var from = 0
+        var words = ""
+        var splits = false
+        func endWords() {
+            let trimmed = words.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty { parts.append((splits ? trimmed : words, false)) }
+            words = ""
+        }
+        for quote in placed {
+            let at = Swift.min(quote.at ?? 0, all.length)
+            words += all.substring(with: NSRange(location: from, length: at - from))
+            from = at
+            let line = words.split(separator: "\n", omittingEmptySubsequences: false).last ?? ""
+            if quote.lines.count > 1 || line.allSatisfy(\.isWhitespace) {
+                splits = true
+                endWords()
+                parts.append((quote.block, true))
+            } else {
+                words += "“\(quote.lines.first ?? "")”"
+            }
+        }
+        words += all.substring(from: from)
+        endWords()
+        if !address.isEmpty {
+            if let first = parts.firstIndex(where: { !$0.isQuote }) {
+                parts[first].words = (address + [parts[first].words]).joined(separator: " ")
+            } else {
+                parts.append((address.joined(separator: " "), false))
+            }
+        }
+        return parts.map(\.words).joined(separator: "\n\n")
     }
 }
 

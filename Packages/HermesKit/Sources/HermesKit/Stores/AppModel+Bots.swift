@@ -221,6 +221,8 @@ extension AppModel {
         for id in listed { renamedAgents[id] = nil }
         // A Bot just made here may not be listed yet.
         let known = Set(contacts.filter { $0.kind == .agent }.map(\.id)).union(threads.keys)
+            // A session's ID is no profile's, so it's never listed.
+            .filter { !SessionRef.isSession($0) }
             .subtracting(rosterHolds.added)
         var moved: Set<Contact.ID> = []
         for old in known.subtracting(listed) {

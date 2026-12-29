@@ -116,6 +116,8 @@ struct MessageRow<Content: View>: View {
     var detectsText = false
     /// A reply still coming in, which has no time yet.
     var isWriting = false
+    /// The tools behind a Bot's reply, shown beside its time and actions.
+    var used: ReplyTools? = nil
     @ViewBuilder let content: Content
 
     @Environment(\.messageActions) private var actions
@@ -248,6 +250,7 @@ struct MessageRow<Content: View>: View {
                 .alignmentGuide(.messageMiddle) { $0[explicit: .messageMiddle] ?? $0[VerticalAlignment.center] }
             if isReading { stopReadingPill.padding(.leading, bubbleInset) }
             if !item.reactions.isEmpty { reactionPills }
+            if let used, !marksInBar { toolsLine(used) }
         }
         // On each part of the message, so VoiceOver offers them wherever it lands.
         .accessibilityActions {
@@ -264,6 +267,31 @@ struct MessageRow<Content: View>: View {
             let found = DetectedTextFound(text: key.text, items: items)
             if detected != found { detected = found }
         }
+    }
+
+    // MARK: The tools behind a reply
+
+    /// Under a reply with a bar, the mark stands where the bar starts. Elsewhere it's on a line of its own.
+    private var marksInBar: Bool {
+        #if os(macOS)
+            actions != nil
+        #else
+            false
+        #endif
+    }
+
+    /// With the time, as in the Mac's bar: iPhone has no other place that shows it without a gesture.
+    private func toolsLine(_ used: ReplyTools) -> some View {
+        HStack(spacing: 5) {
+            if let date = item.date, !isWriting {
+                Text(DateLabels.time(of: date))
+                    .scaledFont(size: 11.5)
+                    .foregroundStyle(Theme.secondaryInk)
+                    .monospacedDigit()
+            }
+            ReplyToolsMark(tools: used)
+        }
+        .padding(.leading, bubbleInset + 8)
     }
 
     // MARK: Detected text
@@ -396,10 +424,14 @@ struct MessageRow<Content: View>: View {
 
         /// A reply's starts where the message ends, its first icon on the words' edge.
         private var placedBar: some View {
-            barSlot
-                .padding(.top, barGap)
-                .padding(.leading, isMine ? 0 : bubbleInset - barIconInset)
-                .alignmentGuide(.bottom) { $0[isMine ? .bottom : .top] }
+            HStack(spacing: 0) {
+                // There whether or not the pointer is, so the bar comes after it.
+                if let used, actions != nil { ReplyToolsMark(tools: used).padding(.leading, barIconInset) }
+                barSlot
+            }
+            .padding(.top, barGap)
+            .padding(.leading, isMine ? 0 : bubbleInset - barIconInset)
+            .alignmentGuide(.bottom) { $0[isMine ? .bottom : .top] }
         }
 
         /// How far beside the message, away from the bar, the pointer still counts as on it.

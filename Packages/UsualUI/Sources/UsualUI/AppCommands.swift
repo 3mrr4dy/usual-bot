@@ -273,7 +273,7 @@ struct ChatHistory: Equatable {
                     } else {
                         Menu("Notifications") {}.disabled(true)
                     }
-                    Button("What You've Allowed") { showAllowed?.open() }
+                    Button("Approvals") { showAllowed?.open() }
                         .disabled(showAllowed == nil)
                     Divider()
                     // Where Safari keeps Stop, on the same key.

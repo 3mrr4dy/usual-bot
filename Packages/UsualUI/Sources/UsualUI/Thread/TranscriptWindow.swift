@@ -356,14 +356,15 @@ struct TranscriptWindow: Equatable {
 extension TranscriptWindow {
     /// Shown-row test for a chat: Simple view hides tools, and a folded exchange counts once.
     static func shown(
-        in items: [TranscriptItem], showingTools: Bool, keeping kept: Set<Int>, exchanges: [BotExchange]
+        in items: [TranscriptItem], showingTools: Bool, keeping kept: Set<Int>, beside told: Set<Int> = [],
+        exchanges: [BotExchange]
     ) -> (Int) -> Bool {
         { index in
             guard items.indices.contains(index) else { return false }
             if let exchange = exchanges.first(where: { $0.items.contains(index) }) {
                 return exchange.items.lowerBound == index
             }
-            return !items[index].isHidden(showingTools: showingTools, keeping: kept)
+            return !items[index].isHidden(showingTools: showingTools, keeping: kept, beside: told)
         }
     }
 

@@ -236,9 +236,7 @@ struct ContactList: View {
                         .padding(.bottom, 4)
                         .transition(.move(edge: .top).combined(with: .opacity))
                     }
-                    if let waiting = shownWaiting {
-                        WaitingEntryRow(entry: waiting, compact: compact).padding(.bottom, 4)
-                    }
+                    // The Mac footer already exposes these requests without a second strip.
                     if isFiltering, !compact { filterBar }
                     ForEach(visible) { block in
                         blockView(block, byID: byID, isFirst: block.id == visible.first?.id)

@@ -61,7 +61,7 @@ extension ChatThread {
                 return nil
             })
         guard let channel = channel(),
-            let result = try? await channel.call("bot_delivery.list", params: ["profile": .string(contactID)]),
+            let result = try? await channel.call("bot_delivery.list", params: ["profile": .string(profile)]),
             case .array(let rows) = result["deliveries"]
         else { return }
         botDeliveries = rows.compactMap(BotDelivery.init)

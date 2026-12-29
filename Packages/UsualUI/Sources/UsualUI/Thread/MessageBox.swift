@@ -27,8 +27,11 @@ struct MessageBox: View {
     var mentions: [Mention] = []
     /// Chats only: files waiting to go with the message.
     var attaching: AttachmentSending?
-    /// Messages you're replying to and words you added from them, quoted in front of yours.
+    /// Messages you're replying to, quoted in front of yours, and words you added from them.
     var quotes: Binding<[QuotedMessage]>?
+    /// Mac: words you add go among yours in `text`, which this made (`QuoteTokens.field`). Without
+    /// it they wait above the box too.
+    var quoteTokens: QuoteTokens?
     /// Chats only: you're editing your last message; Send replaces it.
     var editing: Binding<Bool>?
     /// What the box says while you edit, when it isn't your last message.
@@ -64,6 +67,7 @@ struct MessageBox: View {
     #if os(macOS)
         @AppStorage(AppPreferences.commandReturnKey) private var commandReturn = false
         @State private var input = TypingFocus.Input()
+        @State private var quoteField = QuoteField()
         @Environment(\.messageBoxTakesTyping) private var takesTypingHere
         /// The terminal drawer's shell, when focused, takes the keys it's typed and pasted itself.
         @State private var shellHasFocus = false
@@ -588,6 +592,10 @@ struct MessageBox: View {
                 if new > old { focused = true }
             }
             .onChange(of: quoteAsk.count) { focused = true }
+            #if os(macOS)
+                // Initial too: words can be added before the chat's box is there.
+                .onChange(of: quoteToPlaceIn, initial: true) { _, chat in if chat != nil { placeQuotes() } }
+            #endif
             // Initial too: the box can be filled before the chat opens.
             .onChange(of: commands?.prefill, initial: true) { takePrefill() }
             // Left for the window you're at, which may come to the front after it was set.
@@ -642,7 +650,7 @@ struct MessageBox: View {
                     pick: pick)
             }
             VStack(alignment: .leading, spacing: 4) {
-                if let quotes, !quotes.wrappedValue.isEmpty { QuoteChips(quotes: quotes).id(conversation) }
+                if let chips, !chips.wrappedValue.isEmpty { QuoteChips(quotes: chips).id(conversation) }
                 if editing?.wrappedValue == true {
                     ReplyChip(
                         text: editingLabel ?? String(localized: "Editing your last message"),
@@ -1031,7 +1039,7 @@ struct MessageBox: View {
 
     private var fieldPrompt: String {
         transcribing || dictation.isActive
-            ? "" : quotes?.wrappedValue.isEmpty == false ? String(localized: "Reply") : placeholder
+            ? "" : chips?.wrappedValue.isEmpty == false ? String(localized: "Reply") : placeholder
     }
 
     private var field: some View {
@@ -1046,6 +1054,7 @@ struct MessageBox: View {
                 // Wrapping lines are 18 pt and Return lines 19, so the eight-line clip can show a
                 // strip of a ninth wrapped line. Keep the clip eight whole lines of this field.
                 .macMessageWholeLines()
+                .quotePills(quoteField, text: $text, quotes: quotes?.wrappedValue ?? []) { focused = true }
             #endif
             // The Mac's take is ink, as after Stop. The bar draws its words over the field.
             .animation(nil) {
@@ -1102,6 +1111,19 @@ struct MessageBox: View {
                 else { return .ignored }
                 return .handled
             }
+            #if os(macOS)
+                // The key then deletes what's selected.
+                .onKeyPress(keys: [.delete, .deleteForward], phases: [.down, .repeat]) { press in
+                    if !press.modifiers.contains(.command) {
+                        quoteField.selectBeside(forward: press.key == .deleteForward)
+                    }
+                    return .ignored
+                }
+                .onKeyPress(keys: [.downArrow], phases: .down) { press in
+                    guard press.modifiers.contains(.option), menu.isEmpty else { return .ignored }
+                    return quoteField.openAtCaret() ? .handled : .ignored
+                }
+            #endif
             .onKeyPress(.downArrow) { moveHighlight(by: 1) }
             .onKeyPress(.upArrow) { moveHighlight(by: -1) }
             .onKeyPress(.tab) { pickHighlighted() }
@@ -1549,7 +1571,34 @@ struct MessageBox: View {
     private var isEmpty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     /// No words of yours, in the box or under a quote: answers to quotes send on their own.
-    private var hasNothingToSay: Bool { isEmpty && quotes?.wrappedValue.hasReplies != true }
+    private var hasNothingToSay: Bool {
+        said.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && quotes?.wrappedValue.hasReplies != true
+    }
+
+    /// Your own words in the box, without the quotes among them.
+    private var said: String {
+        InlineQuotes.read(text, known: quotes?.wrappedValue.filter(\.isPlaced) ?? []).text
+    }
+
+    /// The quotes shown above the box.
+    private var chips: Binding<[QuotedMessage]>? { quoteTokens == nil ? quotes : quotes?.aboveTheBox }
+
+    #if os(macOS)
+        /// The conversation, while words you just picked wait to go in its box.
+        private var quoteToPlaceIn: Contact.ID? {
+            guard quoteTokens != nil, editing?.wrappedValue != true,
+                quotes?.wrappedValue.contains(where: \.isUnplaced) == true
+            else { return nil }
+            return conversation
+        }
+
+        private func placeQuotes() {
+            guard let quotes, let quoteTokens else { return }
+            let picked = quotes.wrappedValue.filter(\.isUnplaced)
+            quotes.wrappedValue.removeAll(where: \.isUnplaced)
+            quoteField.insert(quoteTokens.hold(picked, beside: quotes.wrappedValue), in: $text) { focused = true }
+        }
+    #endif
 
     /// New text for the box with the cursor after it, so you type on where the pick or prefill
     /// ended (the field would otherwise keep the old cursor, mid-word).
@@ -1606,22 +1655,23 @@ struct MessageBox: View {
             attaching.attachments = []
             longPaste.forgetUndo()
             longPaste.expect("")
-            let message = PastedText.inline(quoted.message(text), pastes)
+            let message = PastedText.inline(quoted.message(said), pastes)
             text = ""
             if queueing, let queue { queue(message) } else { send(message) }
-            quotes?.wrappedValue = []
+            quotes?.wrappedValue.removeAll(where: quoted.contains)
             putKeyboardAway()
             return
         }
         if let attaching, !attaching.attachments.isEmpty, editing?.wrappedValue != true {
             // Text and files leave together once every file is up; a failure keeps both here.
             let draft = text
+            let words = said
             let files = attaching.attachments
             putKeyboardAway()
             Task {
                 // Notes on marked-up pictures go as text: the Bot reads them with the numbered pins. A
                 // voice note's words go after them, once the Bot's speech-to-text has them.
-                let noted = PictureNotes.message(quoted.message(draft), with: files)
+                let noted = PictureNotes.message(quoted.message(words), with: files)
                 guard await attaching.send(await voiceNotes.message(noted, with: files), files) else { return }
                 if text == draft { text = "" }
                 // Quotes added while the files went up wait for the next message.
@@ -1631,10 +1681,10 @@ struct MessageBox: View {
             return
         }
         // Emptied before it goes: sending an edit ends it, and the box is then your draft's again.
-        let message = quoted.message(text)
+        let message = quoted.message(said)
         text = ""
         if queueing, let queue { queue(message) } else { send(message) }
-        quotes?.wrappedValue = []
+        quotes?.wrappedValue.removeAll(where: quoted.contains)
         putKeyboardAway()
     }
 

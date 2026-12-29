@@ -87,6 +87,7 @@ extension AppModel {
     /// A chat changed elsewhere, perhaps read there. Where Hermes names the chats, only what shows
     /// them is read again (`SessionsChange.reads`); otherwise everything, as before Hermes 1.0.
     func sessionsChanged(_ payload: JSONValue) {
+        sessionListChanged(payload)
         let reads = SessionsChange(payload).reads(bots: (contacts + hiddenBots).filter { $0.kind == .agent })
         guard let reads else {
             readSync.somethingChanged()

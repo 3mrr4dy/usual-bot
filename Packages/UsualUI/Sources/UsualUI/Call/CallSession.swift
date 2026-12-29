@@ -96,7 +96,7 @@ final class CallSession {
     /// A call on `engine` as it is: for tests and `CallShow`, which mustn't reach a microphone.
     init(engine: any CallEngine) {
         picksEngine = false
-        profile = engine.thread.contactID
+        profile = engine.thread.profile
         call = engine
     }
 

@@ -57,7 +57,7 @@ extension AppModel {
         let deadline = ContinuousClock.now + limit
         var loadedAt: ContinuousClock.Instant?
         while ContinuousClock.now < deadline, !Task.isCancelled {
-            if let contact = contacts.first(where: { $0.id == chat }) {
+            if let contact = chatContact(chat) {
                 switch contact.kind {
                 case .agent:
                     let chatThread = self.thread(for: contact)

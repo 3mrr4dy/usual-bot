@@ -188,6 +188,8 @@ extension AppModel {
         // A send under way stops with the link, rather than finishing against the next gateway.
         for thread in threads.values { thread.detach() }
         threads = [:]
+        sessions.reset()
+        pendingSession = nil
         routineLists = [:]
         routineFeatureRead = nil
         runningRoutines.clear()

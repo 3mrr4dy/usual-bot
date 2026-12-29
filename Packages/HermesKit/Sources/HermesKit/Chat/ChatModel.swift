@@ -262,7 +262,7 @@ extension ChatThread {
             if global {
                 // The agent's own config; without `profile` the gateway's main profile would change.
                 params["scope"] = "global"
-                params["profile"] = .string(contactID)
+                params["profile"] = .string(profile)
             }
             do {
                 let result = try await channel.call("config.set", params: .object(params))
@@ -285,7 +285,7 @@ extension ChatThread {
             return .failed(String(localized: "This Bot isn't connected."))
         }
         var params: [String: JSONValue] = [
-            "name": .string(contactID), "model": .string(model.name), "provider": .string(model.provider),
+            "name": .string(profile), "model": .string(model.name), "provider": .string(model.provider),
         ]
         if confirmed { params["confirm_expensive_model"] = true }
         do {
@@ -313,7 +313,7 @@ extension ChatThread {
                 "config.set",
                 params: [
                     "session_id": .string(sessionID), "key": "reasoning", "value": .string(level.rawValue),
-                    "scope": "global", "profile": .string(contactID),
+                    "scope": "global", "profile": .string(profile),
                 ])
             state.addNotice(String(localized: "This Bot now thinks at \(level.rawValue) by default."))
         } catch {

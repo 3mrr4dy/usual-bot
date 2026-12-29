@@ -74,6 +74,17 @@ struct DraftsTests {
         #expect(relaunched[quotes: "forge"] == [quote])
         #expect(relaunched[quotes: "scribe"].isEmpty)
 
+        // One among your words comes back in its place.
+        let placed = DraftQuote(
+            author: "Forge", excerpt: "ads", mention: nil, lines: ["ads"], note: "", at: 4, twin: 1)
+        relaunched["forge"] = "Why ?"
+        relaunched[quotes: "forge"] = [placed]
+        relaunched.save()
+        let again = Drafts(directory: directory)
+        again.load(for: testGateway)
+        #expect(again[quotes: "forge"] == [placed])
+        relaunched["forge"] = ""
+
         relaunched[quotes: "forge"] = []
         relaunched.save()
         #expect((try? FileManager.default.contentsOfDirectory(atPath: directory.path))?.isEmpty != false)

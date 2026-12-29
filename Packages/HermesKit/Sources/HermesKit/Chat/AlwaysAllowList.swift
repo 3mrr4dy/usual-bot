@@ -33,6 +33,8 @@ public final class AlwaysAllowList {
 
     /// The Hermes profile the rules belong to.
     public let profile: String
+    public let commandApproval = CommandApproval()
+    @ObservationIgnored var channel: @MainActor () -> JSONRPCChannel? = { nil }
     public private(set) var rules: [Rule] = []
     public private(set) var phase: Phase = .loading
     /// The last removal that didn't go through, in words.
