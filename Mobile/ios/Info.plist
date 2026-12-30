@@ -25,6 +25,22 @@
 	<array>
 		<dict>
 			<key>UIApplicationShortcutItemType</key>
+			<string>newSession</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>New Session</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>square.and.pencil</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>bots</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Bots</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>bubble.left.and.bubble.right</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
 			<string>reload</string>
 			<key>UIApplicationShortcutItemTitle</key>
 			<string>Reload</string>

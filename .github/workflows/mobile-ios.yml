@@ -7,6 +7,9 @@ on:
     paths:
       - 'Mobile/ios/**'
       - 'Mobile/shared/**'
+      - 'Packages/HermesKit/**'
+      - 'Packages/UsualUI/**'
+      - '.xcode-version'
       - '.github/workflows/mobile-ios.yml'
 
 permissions:
@@ -20,7 +23,7 @@ jobs:
   build:
     name: Build for iPhone and launch on Simulator
     runs-on: macos-26
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -28,9 +31,18 @@ jobs:
           sparse-checkout: |
             Mobile/ios
             Mobile/shared
+            Packages/HermesKit
+            Packages/UsualUI
+      - name: Prefer the repository Xcode when installed
+        run: |
+          developer="/Applications/Xcode_$(cat .xcode-version).app/Contents/Developer"
+          if [[ -d "$developer" ]]; then
+            echo "DEVELOPER_DIR=$developer" >> "$GITHUB_ENV"
+          fi
       - name: Verify project and server address rules
         run: |
           xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
           bash Mobile/ios/check.sh
       - name: Build an unsigned arm64 iPhone package
         run: bash Mobile/ios/ci.sh device

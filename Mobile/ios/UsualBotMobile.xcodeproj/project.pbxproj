@@ -5,6 +5,8 @@
 	};
 	objectVersion = 77;
 	objects = {
+		5B0C00000000000000000101 /* HermesKit in Frameworks */ = {isa = PBXBuildFile; productRef = 5B0C00000000000000000201 /* HermesKit */; };
+		5B0C00000000000000000102 /* UsualUI in Frameworks */ = {isa = PBXBuildFile; productRef = 5B0C00000000000000000202 /* UsualUI */; };
 		5B0C00000000000000000001 /* Project object */ = {
 			isa = PBXProject;
 			attributes = {
@@ -20,6 +22,10 @@
 			);
 			mainGroup = 5B0C00000000000000000002;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				5B0C00000000000000000501 /* XCLocalSwiftPackageReference "../../Packages/HermesKit" */,
+				5B0C00000000000000000502 /* XCLocalSwiftPackageReference "../../Packages/UsualUI" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 5B0C00000000000000000003 /* Products */;
 			projectDirPath = "";
@@ -86,6 +92,10 @@
 				5B0C00000000000000000004 /* App */,
 			);
 			name = UsualBotMobile;
+			packageProductDependencies = (
+				5B0C00000000000000000201 /* HermesKit */,
+				5B0C00000000000000000202 /* UsualUI */,
+			);
 			productName = UsualBotMobile;
 			productReference = 5B0C00000000000000000007 /* UsualBotMobile.app */;
 			productType = "com.apple.product-type.application";
@@ -101,6 +111,8 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				5B0C00000000000000000101 /* HermesKit in Frameworks */,
+				5B0C00000000000000000102 /* UsualUI in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -147,7 +159,7 @@
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Save a picture from a chat to Photos.";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				MARKETING_VERSION = 0.1.0;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -175,7 +187,7 @@
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Save a picture from a chat to Photos.";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				MARKETING_VERSION = 0.1.0;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -204,6 +216,24 @@
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
+		};
+		5B0C00000000000000000501 /* XCLocalSwiftPackageReference "../../Packages/HermesKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = "../../Packages/HermesKit";
+		};
+		5B0C00000000000000000502 /* XCLocalSwiftPackageReference "../../Packages/UsualUI" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = "../../Packages/UsualUI";
+		};
+		5B0C00000000000000000201 /* HermesKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 5B0C00000000000000000501 /* XCLocalSwiftPackageReference "../../Packages/HermesKit" */;
+			productName = HermesKit;
+		};
+		5B0C00000000000000000202 /* UsualUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 5B0C00000000000000000502 /* XCLocalSwiftPackageReference "../../Packages/UsualUI" */;
+			productName = UsualUI;
 		};
 	};
 	rootObject = 5B0C00000000000000000001 /* Project object */;

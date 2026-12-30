@@ -142,6 +142,13 @@ public struct RootView<ConnectOptions: View, GatewayMenu: View>: View {
                     // The gateway menu's items, such as Tailscale, live on Settings' Gateway page.
                     SettingsView(model: model, connectionControls: AnyView(gatewayMenu()))
                 }
+                // The Home Screen's actions show what they open (`ContactsSplitView`).
+                .onReceive(NotificationCenter.default.publisher(for: .usualBotOpenSessions)) { _ in
+                    showsSettings = false
+                }
+                .onReceive(NotificationCenter.default.publisher(for: .usualBotOpenBots)) { _ in
+                    showsSettings = false
+                }
                 .overlay(alignment: .topTrailing) {
                     if case .signedOut = model.session, !model.isRestoring {
                         // 8 pt from the top, so it centres on Back's row in the first-run screens.
@@ -323,7 +330,8 @@ public struct RootView<ConnectOptions: View, GatewayMenu: View>: View {
     #endif
 
     #if os(iOS)
-        /// A toolbar item, which the bar draws in glass; the gateway's state is its dot.
+        /// In the lists' bottom bar, which draws its glass (`PhoneInboxBar`); the gateway's state is
+        /// its dot. Held down, it goes straight to the connection and what waits on you.
         private var phoneSettingsButton: some View {
             Button(action: showSettings) {
                 Image(systemName: "gearshape")
@@ -346,6 +354,15 @@ public struct RootView<ConnectOptions: View, GatewayMenu: View>: View {
                             .zoomedFrame(width: 8, height: 8)
                             .offset(x: 3, y: 3)
                     }
+            }
+            .contextMenu {
+                Section(model.link.statusText) {
+                    if model.link.offersTryAgain {
+                        Button("Try Again", systemImage: "arrow.clockwise") { model.reconnect() }
+                    }
+                    Button("Waiting on you", systemImage: "tray") { model.requestedWaiting = true }
+                    Button("Settings", systemImage: "gearshape", action: showSettings)
+                }
             }
             .accessibilityLabel(Text("Settings"))
             .accessibilityValue(Text(phoneSettingsValue))
@@ -433,7 +450,8 @@ struct ContactsSplitView<Footer: View>: View {
     var update: AppUpdate?
     /// Each Bot's subscription limits, for rooms' warnings.
     var planLimits: PlanLimitOverview?
-    /// Mac: the sidebar's Sessions side (`SessionListView`); `nil` hides the switch to it.
+    /// The Mac sidebar's Sessions side (`SessionListView`) and iPhone's Sessions tab
+    /// (`PhoneSessionList`); `nil` hides the switch to it.
     var sessions: AppModel?
     /// Below the list; told whether the sidebar is the narrow window's rail.
     @ViewBuilder let footer: (_ compact: Bool) -> Footer
@@ -482,14 +500,18 @@ struct ContactsSplitView<Footer: View>: View {
         @State private var trayPopUpShown = false
         /// The open chat, reopened at the next launch.
         @AppStorage(AppModel.selectedContactKey) private var botSelection: Contact.ID?
-        /// The sidebar is on Sessions, which keeps its own open chat (`SessionList.selectedID`).
-        @AppStorage(AppModel.showsSessionsKey) private var sessionsSide = false
         /// The sessions open as tabs. Another gateway's window starts with none.
         @State private var sessionTabs = SessionTabs()
     #else
-        @State private var selection: Contact.ID?
+        /// The chat open in each tab. None shows its list, so Sessions can't use
+        /// `SessionList.selectedID` alone: that is New Session when nothing is chosen.
+        @State private var botSelection: Contact.ID?
+        @State private var phoneSession: Contact.ID?
         @State private var showsProfile = false
+        @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
+    /// The Mac's sidebar, or the iPhone's tab bar, is on Sessions, which keeps its own open chat.
+    @AppStorage(AppModel.showsSessionsKey) private var sessionsSide = false
     /// Whether you're at the window. Not state the body reads: as that, every ⌘-Tab away and back
     /// ran the whole window's body before its next frame.
     @State private var looking = Unobserved(false)
@@ -510,9 +532,9 @@ struct ContactsSplitView<Footer: View>: View {
     @State private var findingTask: Task<Void, Never>?
     @State private var findingContact: Contact.ID?
 
-    #if os(macOS)
-        private var showsSessions: Bool { sessions != nil && sessionsSide }
+    private var showsSessions: Bool { sessions != nil && sessionsSide }
 
+    #if os(macOS)
         /// The chat open on the side shown. Opening one, from wherever, goes to its side.
         private var selection: Contact.ID? {
             get { showsSessions ? sessions?.sessions.selectedID : botSelection }
@@ -520,6 +542,24 @@ struct ContactsSplitView<Footer: View>: View {
                 if let newValue, let sessions, SessionRef.isSession(newValue) {
                     sessions.sessions.selectedID = newValue
                     sessionsSide = true
+                } else {
+                    botSelection = newValue
+                    sessionsSide = false
+                }
+            }
+        }
+    #else
+        /// The chat open in the tab shown. Opening one, from wherever, goes to its tab; none goes
+        /// back to the tab's list.
+        private var selection: Contact.ID? {
+            get { showsSessions ? phoneSession : botSelection }
+            nonmutating set {
+                if let newValue, let sessions, SessionRef.isSession(newValue) {
+                    phoneSession = newValue
+                    sessions.sessions.selectedID = newValue
+                    sessionsSide = true
+                } else if newValue == nil, showsSessions {
+                    phoneSession = nil
                 } else {
                     botSelection = newValue
                     sessionsSide = false
@@ -536,14 +576,10 @@ struct ContactsSplitView<Footer: View>: View {
 
     /// A Bot renamed on the gateway keeps its chat open under its new ID.
     private func followRename() {
-        #if os(macOS)
-            // Set by itself: a rename doesn't leave Sessions.
-            if let botSelection, currentID(botSelection) != botSelection {
-                self.botSelection = currentID(botSelection)
-            }
-        #else
-            if let selection, currentID(selection) != selection { self.selection = currentID(selection) }
-        #endif
+        // Set by itself: a rename doesn't leave Sessions.
+        if let botSelection, currentID(botSelection) != botSelection {
+            self.botSelection = currentID(botSelection)
+        }
     }
 
     var body: some View {
@@ -620,10 +656,10 @@ struct ContactsSplitView<Footer: View>: View {
                 let id = currentID(requested)
                 #if os(iOS)
                     // A notification for a Bot that isn't listed leaves the Chats list showing.
-                    if (contacts + hiddenBots).contains(where: { $0.id == id }) {
+                    if (contacts + hiddenBots).contains(where: { $0.id == id }) || chatContact(id) != nil {
                         selection = id
                     } else {
-                        selection = nil
+                        showBots()
                     }
                 #else
                     selection = id
@@ -636,6 +672,15 @@ struct ContactsSplitView<Footer: View>: View {
                 show(requested)
             }
             #if os(iOS)
+                // The app icon's actions, posted by the app.
+                .onReceive(NotificationCenter.default.publisher(for: .usualBotOpenSessions)) { _ in
+                    selection = SessionRef.newID
+                }
+                .onReceive(NotificationCenter.default.publisher(for: .usualBotOpenBots)) { _ in showBots() }
+                // New Session's first message made a session: its chat takes the page's place.
+                .onChange(of: sessions?.sessions.selectedID) { old, now in
+                    if let old, let now, phoneSession == old { phoneSession = now }
+                }
                 .alert(
                     "Can't Open the Link",
                     isPresented: Binding(get: { linkNotice != nil }, set: { if !$0 { dismissLinkNotice() } })
@@ -721,7 +766,13 @@ struct ContactsSplitView<Footer: View>: View {
 
     /// The list's selection, where picking the chat already open opens it again (`ChatPicking`).
     private var picking: Binding<Contact.ID?> {
-        ChatPicking.binding(Binding(get: { selection }, set: { selection = $0 })) { id in
+        #if os(macOS)
+            let open = Binding(get: { selection }, set: { selection = $0 })
+        #else
+            // The Bots tab's own: its list may clear it while Sessions shows.
+            let open = $botSelection
+        #endif
+        return ChatPicking.binding(open) { id in
             select(looking.value ? id : nil)
             if let contact = chatContact(id) { thread(contact)?.openedAgain() }
         }
@@ -741,7 +792,7 @@ struct ContactsSplitView<Footer: View>: View {
                     .zIndex(1)
                 SessionTabbedPane(
                     model: sessions, tabs: sessionTabs, isShown: showsSessions, select: { selection = $0 },
-                    detail: detailPane
+                    detail: detailPane(of: selection)
                 )
                 .onPreferenceChange(TrayPopUpShown.self) { trayPopUpShown = $0 }
                 .zIndex(trayPopUpShown ? 2 : 0)
@@ -814,36 +865,83 @@ struct ContactsSplitView<Footer: View>: View {
                 }
             }
         #else
+            Group {
+                if let sessions {
+                    TabView(selection: $sessionsSide) {
+                        Tab("Bots", systemImage: "bubble.left.and.bubble.right", value: false) { phoneBots }
+                        Tab("Sessions", systemImage: "square.stack", value: true) { phoneSessions(sessions) }
+                    }
+                } else {
+                    phoneBots
+                }
+            }
+            .delayedLinkNote(linkStatus.note(), into: $listLinkNote)
+            .animation(.smooth(duration: 0.2), value: listLinkNote)
+        #endif
+    }
+
+    #if os(iOS)
+        private var phoneBots: some View {
             NavigationSplitView {
                 sidebar(compact: false)
                     .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 380)
-                    .searchable(text: $query)
-                    // Shown nowhere on the list, but kept as the back button's label and VoiceOver's name.
-                    .navigationTitle("Chats")
-                    .navigationBarTitleDisplayMode(.inline)
+                    .phoneInboxBar(search: $query, prompt: "Search") { footer(false) } new: { newButton }
+                    .navigationTitle("Bots")
+                    .navigationBarTitleDisplayMode(.large)
                     .toolbar {
-                        ToolbarItem(placement: .topBarLeading) { footer(false) }
-                        // Always there, so the title never shows; `.toolbar(removing: .title)` would
-                        // take this item away too. Brings its own glass, as the chat's name does.
-                        ToolbarItem(placement: .principal) {
-                            if let listLinkNote {
-                                LinkPill(note: listLinkNote, action: settings)
-                            } else {
-                                Color.clear.frame(width: 1, height: 1).accessibilityHidden(true)
-                            }
-                        }
-                        .sharedBackgroundVisibility(.hidden)
+                        phoneToolbar
                         ToolbarItem(placement: .topBarTrailing) { unreadMenu }
-                        ToolbarItem(placement: .topBarTrailing) { newButton }
                     }
-                    .delayedLinkNote(linkStatus.note(), into: $listLinkNote)
-                    .animation(.smooth(duration: 0.2), value: listLinkNote)
             } detail: {
                 // A stack of its own, so a chat can push its agent's profile.
-                NavigationStack { detailPane }
+                NavigationStack { detailPane(of: botSelection) }
             }
-        #endif
-    }
+            .toolbarVisibility(tabBar(besides: botSelection), for: .tabBar)
+        }
+
+        private func phoneSessions(_ model: AppModel) -> some View {
+            // The column is set here, not by the list's selection: New Session has no row to select.
+            NavigationSplitView(
+                preferredCompactColumn: Binding(
+                    get: { phoneSession == nil ? .sidebar : .detail },
+                    set: { if $0 == .sidebar { phoneSession = nil } })
+            ) {
+                PhoneSessionList(
+                    model: model, isShown: sessionsSide,
+                    selection: Binding(get: { phoneSession }, set: { selection = $0 })
+                ) { footer(false) }
+                .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 380)
+                .navigationTitle("Sessions")
+                .navigationBarTitleDisplayMode(.large)
+                .toolbar { phoneToolbar }
+            } detail: {
+                NavigationStack { detailPane(of: phoneSession) }
+            }
+            .toolbarVisibility(tabBar(besides: phoneSession), for: .tabBar)
+            // The whole tab, not its list: changes on the gateway are read while a session covers it.
+            .onAppear { model.sessions.isShown = true }
+            .onDisappear { model.sessions.isShown = false }
+        }
+
+        /// The link's trouble, in the title's place while there is any.
+        @ToolbarContentBuilder private var phoneToolbar: some ToolbarContent {
+            if let listLinkNote {
+                // Brings its own glass, as the chat's name does.
+                ToolbarItem(placement: .principal) { LinkPill(note: listLinkNote, action: settings) }
+                    .sharedBackgroundVisibility(.hidden)
+            }
+        }
+
+        /// An open chat has the whole iPhone, its message box at the bottom.
+        private func tabBar(besides open: Contact.ID?) -> Visibility {
+            open != nil && sizeClass == .compact ? .hidden : .automatic
+        }
+
+        private func showBots() {
+            botSelection = nil
+            sessionsSide = false
+        }
+    #endif
 
     /// The sidebar's list: the Bots and rooms, or on the Mac's other side the sessions.
     @ViewBuilder private func chatList(compact: Bool) -> some View {
@@ -1121,15 +1219,15 @@ struct ContactsSplitView<Footer: View>: View {
     #endif
 
     /// The chat, with word of a message search or a link is loading it for.
-    private var detailPane: some View {
-        let shown = contacts.first { $0.id == selection }
+    private func detailPane(of open: Contact.ID?) -> some View {
         #if os(macOS)
+            let shown = contacts.first { $0.id == open }
             let notice = finding ?? linkNotice.map(FindingNotice.State.unavailable)
         #else
             // iPhone may be at the list, where the chat's column isn't: its alert says it instead.
-            let notice = finding
+            let notice = open == selection ? finding : nil
         #endif
-        return detail.findingNotice(notice, dismiss: dismissNotice)
+        return detail(of: open).findingNotice(notice, dismiss: dismissNotice)
             #if os(macOS)
                 // Help › Mark a Slow Moment's word that it's noted, where the finding notice shows.
                 .diagnosticsNote(markedMoments)
@@ -1149,8 +1247,8 @@ struct ContactsSplitView<Footer: View>: View {
         dismissLinkNotice()
     }
 
-    @ViewBuilder private var detail: some View {
-        if let contact = contacts.first(where: { $0.id == selection }), let room = room(contact) {
+    @ViewBuilder private func detail(of open: Contact.ID?) -> some View {
+        if let contact = contacts.first(where: { $0.id == open }), let room = room(contact) {
             RoomPane(
                 contact: contact, members: members(of: contact), room: room,
                 agents: Dictionary(
@@ -1159,7 +1257,7 @@ struct ContactsSplitView<Footer: View>: View {
                 hidden: Set(hiddenBots.map(\.id)),
                 skills: skills, planLimits: planLimits, jump: jump(in: contact), jumped: { jump = nil },
                 requestedFile: requestedFile, openedRequestedFile: openedRequestedFile)
-        } else if let contact = chatContact(selection) {
+        } else if let contact = chatContact(open) {
             #if os(macOS)
                 if let sessions, contact.id == SessionRef.newID, let draft = thread(contact) {
                     SessionLanding(model: sessions, contact: contact, thread: draft) { selection = $0 }
@@ -1169,15 +1267,11 @@ struct ContactsSplitView<Footer: View>: View {
                     }
                 }
             #else
-                let panel = profile(contact) { showsProfile = false }
-                chat(contact, toggleProfile: panel.map { _ in { showsProfile.toggle() } }, showsProfile: $showsProfile)
-                    // Pushed from the chat, as in Grok's phone app. Not an inspector: its content
-                    // sits in the chat's navigation stack, so its toolbar joins the chat's bar.
-                    .navigationDestination(
-                        isPresented: Binding(get: { showsProfile && panel != nil }, set: { showsProfile = $0 })
-                    ) {
-                        panel
-                    }
+                if let sessions, contact.id == SessionRef.newID, let draft = thread(contact) {
+                    PhoneSessionLanding(model: sessions, contact: contact, thread: draft, open: { selection = $0 })
+                } else {
+                    phoneChat(contact)
+                }
             #endif
         } else {
             #if os(macOS)
@@ -1191,6 +1285,25 @@ struct ContactsSplitView<Footer: View>: View {
             #endif
         }
     }
+
+    #if os(iOS)
+        private func phoneChat(_ contact: Contact) -> some View {
+            let panel = profile(contact) { showsProfile = false }
+            return chat(
+                contact, toggleProfile: panel.map { _ in { showsProfile.toggle() } }, showsProfile: $showsProfile
+            )
+            // Pushed from the chat, as in Grok's phone app. Not an inspector: its content
+            // sits in the chat's navigation stack, so its toolbar joins the chat's bar.
+            .navigationDestination(
+                isPresented: Binding(
+                    // The other tab's chat has its own.
+                    get: { showsProfile && panel != nil && contact.id == selection },
+                    set: { if contact.id == selection { showsProfile = $0 } })
+            ) {
+                panel
+            }
+        }
+    #endif
 
     /// A Bot's chat, and the file it has open beside it.
     private func chat(_ contact: Contact, toggleProfile: (() -> Void)?, showsProfile: Binding<Bool>) -> some View {
@@ -1374,6 +1487,14 @@ struct ContactsSplitView<Footer: View>: View {
         return ContactList.members(of: contact, in: byID)
     }
 }
+
+#if os(iOS)
+    extension Notification.Name {
+        /// The Home Screen actions, by name so the app and this package needn't share a type.
+        fileprivate static let usualBotOpenSessions = Notification.Name("UsualBotOpenSessions")
+        fileprivate static let usualBotOpenBots = Notification.Name("UsualBotOpenBots")
+    }
+#endif
 
 #if os(macOS)
     /// A box, so writing it doesn't update the view.

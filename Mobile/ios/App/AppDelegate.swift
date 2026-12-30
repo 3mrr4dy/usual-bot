@@ -13,23 +13,20 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window.rootViewController = root
         window.makeKeyAndVisible()
         self.window = window
-        if options.shortcutItem?.type == "server" { root.changeServer() }
+        if let item = options.shortcutItem { _ = root.perform(item.type) }
     }
 
-    // The page fills the screen, so these live on the app's icon: touch and hold it.
     func windowScene(
         _ scene: UIWindowScene, performActionFor item: UIApplicationShortcutItem,
         completionHandler: @escaping (Bool) -> Void
     ) {
-        if item.type == "server" { root.changeServer() } else { root.conversation?.reload() }
-        completionHandler(true)
+        completionHandler(root.perform(item.type))
     }
 
-    func sceneWillEnterForeground(_ scene: UIScene) { root.conversation?.returned() }
-    func sceneDidEnterBackground(_ scene: UIScene) { root.conversation?.remember() }
+    func sceneWillEnterForeground(_ scene: UIScene) { root.conversation?.foreground(true) }
+    func sceneDidEnterBackground(_ scene: UIScene) { root.conversation?.foreground(false) }
 }
 
-/// Shows the setup screen until there's an address, then the conversation.
 final class RootController: UIViewController {
     private(set) var conversation: ConversationController?
     private let savedAddress = "ServerAddress"
@@ -37,7 +34,15 @@ final class RootController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
-        // Checked again on every start, so an edited preference can't widen what's allowed.
+        #if DEBUG && targetEnvironment(simulator)
+            if let screen = ProcessInfo.processInfo.environment["USUALBOT_DEMO"] {
+                let demo = ConversationController(demo: ())
+                conversation = demo
+                embed(demo)
+                if screen == "NewSession" { demo.shortcut("newSession") }
+                return
+            }
+        #endif
         if let saved = UserDefaults.standard.string(forKey: savedAddress), let address = try? ServerAddress(saved) {
             show(address)
         } else {
@@ -47,7 +52,16 @@ final class RootController: UIViewController {
         }
     }
 
-    override var childForStatusBarStyle: UIViewController? { children.last }
+    func perform(_ action: String) -> Bool {
+        guard let conversation else { return false }
+        switch action {
+        case "bots", "newSession": conversation.shortcut(action)
+        case "server": changeServer()
+        case "reload": conversation.retry()
+        default: return false
+        }
+        return true
+    }
 
     func changeServer() {
         guard let conversation, presentedViewController == nil else { return }
@@ -60,15 +74,9 @@ final class RootController: UIViewController {
     }
 
     private func use(_ address: ServerAddress) {
-        guard let previous = conversation else {
-            UserDefaults.standard.set(address.origin, forKey: savedAddress)
-            return show(address)
-        }
-        previous.leave { [weak self] in
-            guard let self else { return }
-            UserDefaults.standard.set(address.origin, forKey: savedAddress)
-            show(address)
-        }
+        conversation?.leave()
+        UserDefaults.standard.set(address.origin, forKey: savedAddress)
+        show(address)
     }
 
     private func show(_ address: ServerAddress) {
@@ -89,6 +97,5 @@ final class RootController: UIViewController {
         child.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(child.view)
         child.didMove(toParent: self)
-        setNeedsStatusBarAppearanceUpdate()
     }
 }
