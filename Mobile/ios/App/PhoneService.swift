@@ -33,20 +33,30 @@ final class PhoneService: NSObject, HTTPTransport, URLSessionTaskDelegate, Senda
 
     @MainActor
     func migrate() async {
-        let key = "NativeLoginMigrated"
-        guard UserDefaults.standard.string(forKey: key) != server.origin,
+        // Import each origin once. An explicit logout or a switch back to a
+        // previous host must never silently replay the old WebKit login.
+        let key = "NativeLoginMigratedOrigins"
+        let done = UserDefaults.standard.stringArray(forKey: key) ?? []
+        guard !done.contains(server.origin),
             let base = URL(string: server.origin + "/") else { return }
         let cookies = await WKWebsiteDataStore.default().httpCookieStore.allCookies()
+        guard !Task.isCancelled else { return }
         for cookie in cookies where cookie.isSecure && cookie.domain.lowercased() == base.host?.lowercased() {
-            guard cookie.name.contains("hermes_session_") || cookie.name.contains("hermes_webapp_signin") else { continue }
+            guard Self.isSignIn(cookie) else { continue }
             HTTPCookieStorage.shared.setCookie(cookie)
         }
-        UserDefaults.standard.set(server.origin, forKey: key)
+        UserDefaults.standard.set(done + [server.origin], forKey: key)
+    }
+
+    private static func isSignIn(_ cookie: HTTPCookie) -> Bool {
+        let name = cookie.name.replacingOccurrences(of: #"^__(Host|Secure)-"#, with: "", options: .regularExpression)
+        return name.hasPrefix("hermes_session_") || name == "hermes_webapp_signin"
+            || name.hasPrefix("hermes_webapp_signin_")
     }
 
     func clearSignIn() {
         guard let base = URL(string: server.origin + "/") else { return }
-        for cookie in HTTPCookieStorage.shared.cookies(for: base) ?? [] where cookie.domain == base.host {
+        for cookie in HTTPCookieStorage.shared.cookies(for: base) ?? [] where cookie.domain == base.host && Self.isSignIn(cookie) {
             HTTPCookieStorage.shared.deleteCookie(cookie)
         }
     }
@@ -96,7 +106,8 @@ final class PhoneService: NSObject, HTTPTransport, URLSessionTaskDelegate, Senda
         let decoder = JSONDecoder()
         let account = try decoder.decode(Account.self, from: await request("/api/auth/me"))
         let deployment = try decoder.decode(Deployment.self, from: await request("/api/app"))
-        guard let route = deployment.gateways.first(where: { $0.signedIn }),
+        let routes = deployment.gateways.filter(\.signedIn)
+        guard routes.count == 1, let route = routes.first,
             route.id.range(of: "^[a-zA-Z0-9_-]{1,128}$", options: .regularExpression) != nil
         else { throw Failure.wrongServer }
         let transport = PhoneService(server: server, gatewayID: route.id)

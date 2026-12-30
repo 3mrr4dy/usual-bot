@@ -95,6 +95,13 @@ public final class ChatThread {
     public internal(set) var terminalBackend: TerminalBackend?
     /// The models this chat can switch to; loaded by `loadModels()`.
     public internal(set) var modelProviders: [ModelProvider] = []
+    /// Thinking levels come from the catalog alone, as on the web. The Mac takes a silent one to mean
+    /// every level, as Hermes's own menu does.
+    #if os(iOS)
+        @ObservationIgnored var offersOnlyDeclaredLevels = true
+    #else
+        @ObservationIgnored var offersOnlyDeclaredLevels = false
+    #endif
     /// When `modelProviders` last came from the gateway.
     @ObservationIgnored var modelsLoadedAt: Date?
     /// Your last message is being taken back (`undo()`, `edit(_:)`).
@@ -277,6 +284,9 @@ public final class ChatThread {
     /// Goes up each time a turn ends, when an inline widget reads its page again: its agent may
     /// have rewritten it (`ChatThread+Widgets.swift`).
     public private(set) var turnsEnded = 0
+    /// A live turn confirmed by the gateway. A stream going quiet, a reload
+    /// and a queued message being withdrawn never count as a successful reply.
+    public private(set) var lastConfirmedTurn: Int?
     private var stoppingTurn: Int?
     public var isStopping: Bool { stoppingTurn == turnsEnded && state.isRunning }
     /// The running turn is a widget's prompt, which you're looking at the widget for: its reply
@@ -893,7 +903,11 @@ public final class ChatThread {
         // A queued message taken back sends one too, with no status: no turn ended.
         if event.type == "message.complete", event.payload["status"] != nil || event.payload["outcome"] != "cancelled" {
             widgetTurnRunning = false
+            let confirmed = wasRunning && stoppingTurn != turnsEnded && !forABot
+                && event.payload["status"] == "complete" && event.payload["outcome"] != "cancelled"
+                && state.failure == nil && !state.isRunning
             turnsEnded += 1
+            lastConfirmedTurn = confirmed ? turnsEnded : nil
             stoppingTurn = nil
             stopFailure = nil
         }

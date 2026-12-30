@@ -68,7 +68,7 @@ extension AppModel {
         return Contact(
             id: id, name: bot?.name ?? profile, tint: bot?.tint, unreadCount: thread?.unreadCount ?? 0,
             activity: thread?.activity ?? .idle, chatID: ref?.storedID,
-            details: bot?.details ?? AgentDetails(profile: profile), picture: bot?.picture)
+            details: bot?.details ?? AgentDetails(profile: profile), picture: bot?.picture, shape: bot?.shape)
     }
 
     /// A Bot, a room or a session, by its chat's ID.
@@ -152,6 +152,10 @@ extension AppModel {
         if let files = sessions.newSessionFiles.removeValue(forKey: old) {
             sessions.newSessionFiles[new, default: []] += files
         }
+        if let settings = sessions.startSettings.removeValue(forKey: old) {
+            settings.profile = new
+            sessions.startSettings[new] = settings
+        }
         if sessionMarks.draftBot == old { sessionMarks.draftBot = new }
         if sessions.chosenProfile == old {
             sessions.chosenProfile = new
@@ -205,6 +209,8 @@ extension AppModel {
         }
         let words = drafts[box]
         let quotes = drafts[quotes: box]
+        let settings = sessions.startSettings[profile]
+        let choice = settings?.choice
         draft.showNewSession(starting: true)
         let thread: ChatThread
         do {
@@ -214,6 +220,19 @@ extension AppModel {
             draft.state.addNotice(String(localized: "Couldn't start the session: \(Self.describe(error))"))
             return false
         }
+        // The model you picked goes on it before the message does. The words stay in New Session's box
+        // until then, so quitting or changing gateway meanwhile keeps them.
+        var problem: String?
+        if let settings, let choice, !choice.isEmpty {
+            problem = await apply(choice, from: settings, to: thread)
+            // Another gateway's drafts are in the box by now.
+            guard threads[box] === draft, threads[thread.contactID] === thread else { return false }
+            settings.reset()
+            // You opened it from the list and wrote there first.
+            if problem == nil, thread.lastSent != nil {
+                problem = String(localized: "You've written in this session meanwhile.")
+            }
+        }
         // What you added while it started goes on in the session's own box.
         let waiting = drafts[box]
         // With files, the message has the box's words among others: a quote's, a voice note's.
@@ -221,7 +240,10 @@ extension AppModel {
         if waiting.hasPrefix(sent), text.contains(sent.trimmingCharacters(in: .whitespacesAndNewlines)) {
             drafts[box] = ""
             let added = waiting.dropFirst(sent.count).trimmingCharacters(in: .whitespacesAndNewlines)
-            if !added.isEmpty { drafts[thread.contactID] = added }
+            if !added.isEmpty {
+                let own = drafts[thread.contactID]
+                drafts[thread.contactID] = own.nonBlank == nil ? added : own + "\n\n" + added
+            }
             if !files.isEmpty { drafts[quotes: box].removeAll(where: quotes.contains) }
         }
         // Out of New Session before they go up, which can take a while: it's another draft by then.
@@ -232,7 +254,12 @@ extension AppModel {
         draft.showNewSession(starting: false)
         // Unless you've gone to another session meanwhile.
         if sessions.selectedID == SessionRef.newID { sessions.selectedID = thread.contactID }
-        guard await thread.send(text, attachments: files) else {
+        if let problem {
+            thread.state.addNotice(
+                String(localized: "\(problem) Your message wasn't sent. It's in the message box."))
+        }
+        let isSent = problem == nil ? await thread.send(text, attachments: files) : false
+        guard isSent else {
             // The session is there, so what didn't go waits in its own box, not New Session's.
             let newer = drafts[thread.contactID]
             drafts[thread.contactID] = newer.nonBlank == nil ? text : text + "\n\n" + newer

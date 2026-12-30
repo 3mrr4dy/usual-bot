@@ -2,9 +2,10 @@
     import HermesKit
     import SwiftUI
 
-    /// New Session on iPhone: which Bot it's with in the navigation bar, its picture over one quiet
-    /// line in the empty space, and the message box at the bottom, as in any chat. Nothing is made on the gateway
-    /// until the first message goes (`AppModel.startSession`); then `open` is told the new session.
+    /// New Session on iPhone: the tool profile in the navigation bar, one quiet
+    /// line in the empty space, and at the bottom the message box, as in any chat, under the model the
+    /// session will run on. Nothing is made on the gateway until the first message goes
+    /// (`AppModel.startSession`); then `open` is told the new session.
     struct PhoneSessionLanding: View {
         let model: AppModel
         /// The draft session's contact (`SessionRef.newID`), as `AppModel.sessionContact` gives it.
@@ -18,8 +19,9 @@
         /// page opens when it's back.
         @State private var awaitsSession = false
         @State private var isShown = false
-        /// The mark and the question have come in.
+        /// The question has come in.
         @State private var hasArrived = false
+        @State private var showsModels = false
         @Environment(\.drafts) private var drafts
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -33,14 +35,66 @@
         }
 
         private var isStarting: Bool { thread.phase != .ready }
+        private var settings: StartSettings { model.startSettings(for: model.newSessionProfile) }
 
         var body: some View {
+            page
+                .sheet(isPresented: $showsModels) {
+                    PhoneStartModelSheet(settings: settings, botName: contact.name)
+                }
+                // Asked once the session is made, before its first message goes.
+                .alert(
+                    "Switch to \(ModelControls.short(settings.confirming?.model ?? ""))?",
+                    // The buttons answer: the system can put the alert away before it tells them.
+                    isPresented: Binding(get: { settings.confirming != nil }, set: { _ in }),
+                    presenting: settings.confirming
+                ) { [settings] _ in
+                    Button("Switch") { settings.answerConfirmation(true) }
+                    Button("Don't Switch", role: .cancel) { settings.answerConfirmation(false) }
+                } message: { asked in
+                    Text(verbatim: asked.message)
+                }
+                // The Bot's models, read before there's a session, and again when the link is back.
+                .task(id: catalogOwner) { await settings.load() }
+                #if DEBUG && targetEnvironment(simulator)
+                    .task {
+                        if ProcessInfo.processInfo.environment["USUALBOT_DEMO"] == "Model" {
+                            try? await Task.sleep(for: .milliseconds(500))
+                            if !Task.isCancelled { showsModels = true }
+                        }
+                    }
+                #endif
+                .onChange(of: isStarting) { _, starting in
+                    if starting { showsModels = false }
+                }
+                .onAppear { model.sessions.asksAboutModels = true }
+                .onDisappear {
+                    model.sessions.asksAboutModels = false
+                    // Nobody is here to say yes: the message waits in the session it was for.
+                    settings.answerConfirmation(false)
+                }
+        }
+
+        private var catalogOwner: [String] {
+            [
+                model.activeGateway.map { "\($0.id)" } ?? "", model.newSessionProfile,
+                "\(model.link.isOnline)",
+            ]
+        }
+
+        private var page: some View {
             scene
                 .chatBars(chat: contact.id) {
                     PhoneSessionBotMenu(model: model, contact: contact, isStarting: isStarting)
                 } bottom: {
                     VStack(spacing: 0) {
                         status
+                        PhoneStartModelButton(settings: settings, saved: contact.details?.model) {
+                            showsModels = true
+                        }
+                        .disabled(isStarting)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.bottom, 8)
                         composer
                     }
                     .inConversationColumn(margin: ThreadPane.composerMargin)
@@ -107,12 +161,12 @@
             }
         }
 
-        /// The Bot's picture over one quiet line. The Bot's name is in the bar.
+        /// Keep sessions neutral. The profile in the bar supplies the tools.
         private var greeting: some View {
-            VStack(spacing: 16) {
-                AgentAvatar(contact: contact, size: 52, showsStatus: false)
-                    .id(contact.botID)
-                    .transition(reduceMotion ? .opacity : .scale(scale: 0.8).combined(with: .opacity))
+            VStack(spacing: 14) {
+                Image(systemName: "square.and.pencil")
+                    .font(.system(size: 28, weight: .regular))
+                    .foregroundStyle(Theme.secondaryInk)
                     .accessibilityHidden(true)
                 Text("What are you working on?")
                     .scaledFont(size: 22, weight: .medium)
@@ -121,7 +175,6 @@
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
             }
-            .animation(.smooth(duration: 0.3), value: contact.botID)
             // It steps back while its session is made.
             .opacity(hasArrived ? (isStarting ? 0.45 : 1) : 0)
             .scaleEffect(hasArrived || reduceMotion ? 1 : 0.96)
@@ -206,8 +259,7 @@
         }
     }
 
-    /// Which Bot a new session is with, where a chat has its name, and the model it starts on. With
-    /// one Bot it's only the name. Another model can be picked once there's a session to set it in.
+    /// Which Bot a new session is with, where a chat has its name. With one Bot it's only the name.
     private struct PhoneSessionBotMenu: View {
         let model: AppModel
         let contact: Contact
@@ -223,7 +275,7 @@
             Group {
                 if bots.count > 1 {
                     Menu {
-                        Picker("Bot", selection: choice(among: bots)) {
+                        Picker("Tool profile", selection: choice(among: bots)) {
                             ForEach(bots) { bot in
                                 row(bot).tag(Self.profile(bot))
                             }
@@ -234,8 +286,8 @@
                     }
                     .buttonStyle(.plain)
                     .disabled(isStarting)
-                    .accessibilityLabel(Text("Bot: \(contact.name)"))
-                    .accessibilityHint(Text("Which Bot this session is with"))
+                    .accessibilityLabel(Text("Tool profile: \(contact.name)"))
+                    .accessibilityHint(Text("Choose the tools and permissions for this session"))
                 } else {
                     pill(choosable: false)
                         .accessibilityElement(children: .combine)
@@ -268,18 +320,11 @@
 
         private func pill(choosable: Bool) -> some View {
             UpToWidth(maximum: room ?? .infinity) {
-                HStack(spacing: 8) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(verbatim: contact.name)
-                            .scaledFont(size: 16, weight: .semibold)
-                            .foregroundStyle(Theme.ink)
-                        if let name = Self.modelName(contact) {
-                            Text(verbatim: name)
-                                .scaledFont(size: 12)
-                                .foregroundStyle(Theme.secondaryInk)
-                        }
-                    }
-                    .lineLimit(1)
+                HStack(spacing: 6) {
+                    Text(verbatim: contact.name)
+                        .scaledFont(size: 16, weight: .semibold)
+                        .foregroundStyle(Theme.ink)
+                        .lineLimit(1)
                     if choosable {
                         Image(systemName: "chevron.down")
                             .scaledFont(size: 11, weight: .semibold)

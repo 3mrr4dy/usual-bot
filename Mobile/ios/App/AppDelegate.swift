@@ -25,6 +25,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func sceneWillEnterForeground(_ scene: UIScene) { root.conversation?.foreground(true) }
     func sceneDidEnterBackground(_ scene: UIScene) { root.conversation?.foreground(false) }
+    func sceneWillResignActive(_ scene: UIScene) { root.conversation?.shield.resignActive() }
+    func sceneDidBecomeActive(_ scene: UIScene) { root.conversation?.shield.becameActive() }
 }
 
 final class RootController: UIViewController {
@@ -39,7 +41,7 @@ final class RootController: UIViewController {
                 let demo = ConversationController(demo: ())
                 conversation = demo
                 embed(demo)
-                if screen == "NewSession" { demo.shortcut("newSession") }
+                if screen == "NewSession" || screen == "Model" { demo.shortcut("newSession") }
                 return
             }
         #endif
@@ -64,13 +66,19 @@ final class RootController: UIViewController {
     }
 
     func changeServer() {
-        guard let conversation, presentedViewController == nil else { return }
+        guard let conversation, !conversation.shield.isLocked else { return }
+        var host: UIViewController = self
+        while let next = host.presentedViewController { host = next }
+        guard !(host is UINavigationController && host.children.first is SetupController) else { return }
         let setup = SetupController(current: conversation.server)
-        setup.chosen = { [weak self] address in
-            self?.dismiss(animated: true)
-            if address != conversation.server { self?.use(address) }
+        setup.chosen = { [weak self, weak host] address in
+            if address == conversation.server {
+                host?.dismiss(animated: true)
+            } else {
+                self?.dismiss(animated: true) { self?.use(address) }
+            }
         }
-        present(UINavigationController(rootViewController: setup), animated: true)
+        host.present(UINavigationController(rootViewController: setup), animated: true)
     }
 
     private func use(_ address: ServerAddress) {

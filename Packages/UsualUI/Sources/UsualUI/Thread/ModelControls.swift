@@ -24,6 +24,8 @@ enum ModelControls {
         case .xhigh: String(localized: "Extra high")
         case .max: String(localized: "Max")
         case .ultra: String(localized: "Ultra")
+        case .persistent: String(localized: "Persistent")
+        case .enabled: String(localized: "On")
         }
     }
 }

@@ -1,4 +1,5 @@
 #if os(iOS)
+import CryptoKit
 import Foundation
 
 /// A phone attached to a single authenticated deployment. The deployment owns
@@ -9,10 +10,16 @@ extension AppModel {
         transport: any HTTPTransport, session: URLSession
     ) async throws -> AppModel {
         guard address.baseURL.scheme == "https", !account.isEmpty else { throw GatewayError.signInRequired }
+        // Two accounts may share an HTTPS origin. Never display or send a draft
+        // restored from another account, even briefly while the roster loads.
+        let scope = SHA256.hash(data: try JSONEncoder().encode([address.baseURL.absoluteString, provider, account]))
+            .map { String(format: "%02x", $0) }.joined()
+        guard let defaults = UserDefaults(suiteName: "phone." + scope) else { throw GatewayError.signInRequired }
         let store = PhoneSessionStore()
         let model = AppModel(
-            tokenStore: store, http: transport, defaults: .standard,
-            cache: OfflineCache(), draftsDirectory: Drafts.deviceDirectory,
+            tokenStore: store, http: transport, defaults: defaults,
+            cache: OfflineCache(directory: URL.cachesDirectory.appending(path: "UsualBot/" + scope)),
+            draftsDirectory: Drafts.deviceDirectory.appending(path: scope),
             lockStore: KeychainAppLockStore(),
             makeSocket: { url in URLSessionWebSocket(url: url, session: session) },
             makeScreenSocket: { url in URLSessionScreenSocket(url: url, session: session) })

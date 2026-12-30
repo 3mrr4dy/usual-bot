@@ -21,6 +21,9 @@ public struct Contact: Identifiable, Hashable, Sendable, Codable {
     /// Hex colour such as `#6E7BFF` from the profile's `ui_meta['hermes-bots'].color`.
     /// `nil` means the client picks a stable colour from the contact's ID.
     public var tint: String?
+    /// The name of the glyph shape chosen for it on the web (`ui_meta['hermes-bots'].usualShape`). One
+    /// this version doesn't draw counts as none.
+    public var shape: String?
     public var preview: String?
     public var lastActive: Date?
     public var unreadCount: Int
@@ -49,7 +52,7 @@ public struct Contact: Identifiable, Hashable, Sendable, Codable {
 
     private enum CodingKeys: String, CodingKey {
         case id, name, kind, tint, preview, lastActive, unreadCount, activity, isPinned, chatID, details, picture
-        case sectionID, sectionName
+        case sectionID, sectionName, shape
     }
 
     /// Where it sorts by time: its newest message, or coming back from a snooze if that's later.
@@ -81,7 +84,8 @@ public struct Contact: Identifiable, Hashable, Sendable, Codable {
         details: AgentDetails? = nil,
         picture: Picture? = nil,
         sectionID: String? = nil,
-        sectionName: String? = nil
+        sectionName: String? = nil,
+        shape: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -97,6 +101,7 @@ public struct Contact: Identifiable, Hashable, Sendable, Codable {
         self.picture = picture
         self.sectionID = sectionID
         self.sectionName = sectionName
+        self.shape = shape
     }
 
     /// An agent's own picture (uploaded or generated in the official app) as the roster reports it.

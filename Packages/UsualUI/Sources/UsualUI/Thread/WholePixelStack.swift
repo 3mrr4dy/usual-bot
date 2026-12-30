@@ -225,9 +225,9 @@ final class RowAnchor: Sendable {
 
     /// The pin was lost since this was last asked.
     func takeLost() -> Bool {
-        placed.withLock {
-            defer { $0.lost = false }
-            return $0.lost
+        placed.withLock { value in
+            defer { value.lost = false }
+            return value.lost
         }
     }
 
@@ -258,9 +258,9 @@ final class RowAnchor: Sendable {
 
     /// What the first layout of the opening's own load did, once.
     func takeLanding() -> Landing? {
-        placed.withLock {
-            defer { $0.landing = nil }
-            return $0.landing
+        placed.withLock { value in
+            defer { value.landing = nil }
+            return value.landing
         }
     }
 
@@ -485,9 +485,9 @@ final class RowAnchor: Sendable {
         /// Tests: the highest the stack itself was put, in the hosting view, since this was last taken.
         func noteOrigin(_ y: CGFloat) { placed.withLock { $0.highestOrigin = min($0.highestOrigin ?? y, y) } }
         func takeHighestOrigin() -> CGFloat? {
-            placed.withLock {
-                defer { $0.highestOrigin = nil }
-                return $0.highestOrigin
+            placed.withLock { value in
+                defer { value.highestOrigin = nil }
+                return value.highestOrigin
             }
         }
 
@@ -506,9 +506,9 @@ final class RowAnchor: Sendable {
 
     /// How far the rows have moved down since this was last asked.
     func takeShift() -> CGFloat {
-        placed.withLock {
-            defer { $0.shift = 0 }
-            return $0.shift
+        placed.withLock { value in
+            defer { value.shift = 0 }
+            return value.shift
         }
     }
 }

@@ -326,6 +326,6 @@ extension Contact {
         return Contact(
             id: id, name: name, kind: kind, tint: tint, preview: preview, lastActive: lastActive,
             unreadCount: unreadCount, activity: activity, isPinned: isPinned, chatID: chatID, details: details,
-            picture: picture, sectionID: sectionID, sectionName: sectionName)
+            picture: picture, sectionID: sectionID, sectionName: sectionName, shape: shape)
     }
 }

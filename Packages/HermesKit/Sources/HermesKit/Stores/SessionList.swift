@@ -61,6 +61,11 @@ public final class SessionList {
     /// Files waiting in New Session, by the Bot they were added for. Only while the app runs, as in
     /// any chat's box.
     var newSessionFiles: [String: [Attachment]] = [:]
+    /// The model and thinking picked for the next session, by the Bot's profile. Each is observed
+    /// by itself; this only keeps them (`AppModel.startSettings`).
+    @ObservationIgnored var startSettings: [String: StartSettings] = [:]
+    /// New Session is on screen and can ask about a pricier model.
+    @ObservationIgnored public var asksAboutModels = false
     /// A Bot has more sessions than were read.
     public var hasMore: Bool { !longer.isEmpty }
     private var longer: Set<String> = []
@@ -292,6 +297,9 @@ public final class SessionList {
         copiesMissing = nil
         copying = []
         newSessionFiles = [:]
+        // A start waiting for a yes gets its no, and stops there.
+        for settings in startSettings.values { settings.answerConfirmation(false) }
+        startSettings = [:]
         longer = []
         pages = 1
         rows = []

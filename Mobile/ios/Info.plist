@@ -4,6 +4,20 @@
 <dict>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Unlock your chats with Face ID when you enable the app lock.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Turn your dictation into message text, on this iPhone when possible.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Let the Bots you choose read your calendars and add events.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Let the Bots you choose read, add and complete reminders.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>Let the Bots you choose look up people in your contacts.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Share your location with the Bots you choose while the app is open.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Connect to your Hermes server when it is on your local network.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
@@ -57,6 +71,7 @@
 		</dict>
 	</array>
 	<key>UILaunchScreen</key>
-	<dict/>
+	<dict>
+	</dict>
 </dict>
 </plist>

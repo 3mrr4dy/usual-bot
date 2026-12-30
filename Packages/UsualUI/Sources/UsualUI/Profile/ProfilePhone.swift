@@ -88,8 +88,11 @@
                     ModelButton(
                         thread: thread, model: model, agentName: agentName, agentDefault: agentDefault,
                         picking: picking, asRow: true)
-                    if thread.takesReasoning(model) {
-                        thinking(model)
+                    switch thread.thinking(of: model) {
+                    case .none: EmptyView()
+                    case .managed: thinkingRow(String(localized: "Managed by provider"))
+                    case .fixed(let level): thinkingRow(name(of: level, in: model))
+                    case .choice(let levels): thinking(model, levels: levels)
                     }
                     if let usage = thread.usage, let context = usage.context {
                         NavigationLink {
@@ -121,11 +124,27 @@
             }
         }
 
-        private func thinking(_ model: ChatModel) -> some View {
-            Menu {
+        /// Nothing to pick: the provider decides, or the model takes one level.
+        private func thinkingRow(_ value: String) -> some View {
+            LabeledContent {
+                Text(verbatim: value).foregroundStyle(Theme.secondaryInk)
+            } label: {
+                ProfileRowLabel(title: "Thinking", systemName: "brain", color: .purple)
+            }
+        }
+
+        /// A level in the provider's own words when it has them.
+        private func name(of level: ReasoningLevel, in model: ChatModel) -> String {
+            thread.reasoningLabel(of: level, for: model) ?? ModelControls.name(of: level)
+        }
+
+        private func thinking(_ model: ChatModel, levels: [ReasoningLevel]) -> some View {
+            let shown =
+                thread.shownReasoning(model).map { name(of: $0, in: model) } ?? ModelControls.levelName(nil)
+            return Menu {
                 Picker("Thinking", selection: level(model)) {
-                    ForEach(thread.reasoningLevels(for: model), id: \.self) { level in
-                        Text(ModelControls.name(of: level)).tag(Optional(level))
+                    ForEach(levels, id: \.self) { level in
+                        Text(verbatim: name(of: level, in: model)).tag(Optional(level))
                     }
                 }
                 if thread.shownReasoning(model) != nil {
@@ -137,13 +156,13 @@
                 }
             } label: {
                 LabeledContent {
-                    MenuValue(text: ModelControls.levelName(thread.shownReasoning(model)))
+                    MenuValue(text: shown)
                 } label: {
                     ProfileRowLabel(title: "Thinking", systemName: "brain", color: .purple)
                 }
             }
             .accessibilityLabel(Text("Thinking"))
-            .accessibilityValue(Text(ModelControls.levelName(thread.shownReasoning(model))))
+            .accessibilityValue(Text(verbatim: shown))
             .accessibilityHint(Text("How hard the Bot thinks in this chat"))
         }
 

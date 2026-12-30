@@ -5,7 +5,11 @@ public struct ChatModel: Equatable, Sendable {
     public var name: String
     public var provider: String
     /// `nil` while the gateway hasn't said, or when the chat uses the provider's default.
-    public var reasoning: ReasoningLevel?
+    public var reasoning: ReasoningLevel? {
+        didSet { wire = nil }
+    }
+    /// The level Hermes really sends for `reasoning`, when it says so.
+    private(set) var wire: ReasoningLevel?
 
     public init(name: String, provider: String, reasoning: ReasoningLevel? = nil) {
         self.name = name
@@ -19,6 +23,7 @@ public struct ChatModel: Equatable, Sendable {
         self.init(
             name: name, provider: info["provider"]?.stringValue ?? "",
             reasoning: info["reasoning_effort"]?.stringValue.flatMap(ReasoningLevel.init(rawValue:)))
+        wire = info["reasoning_effort_wire"]?.stringValue.flatMap(ReasoningLevel.init(rawValue:))
     }
 }
 
@@ -26,6 +31,18 @@ public struct ChatModel: Equatable, Sendable {
 public enum ReasoningLevel: String, CaseIterable, Sendable {
     case off = "none"
     case minimal, low, medium, high, xhigh, max, ultra
+    /// Only where a model's catalog entry offers it.
+    case persistent
+    /// Thinking that's only on or off: the provider sets how hard.
+    case enabled
+
+    /// Hermes's own ladder, which a silent catalog is taken to mean. Not `persistent` or `enabled`.
+    public static let allCases: [ReasoningLevel] = [.off, .minimal, .low, .medium, .high, .xhigh, .max, .ultra]
+    /// Every level there is, lowest first.
+    static let ladder = allCases + [.persistent, .enabled]
+
+    /// What `config.set` takes. Hermes knows no "on": it turns a level into the provider's toggle.
+    var setting: String { self == .enabled ? ReasoningLevel.medium.rawValue : rawValue }
 
     /// What Hermes sends for this level on a model that takes only `allowed`, so the app shows and
     /// sends the same: the level itself when allowed, else the nearest weaker one, else the weakest.
@@ -37,7 +54,7 @@ public enum ReasoningLevel: String, CaseIterable, Sendable {
     }
 
     /// Where the level sits on the ladder, lowest first.
-    private var rank: Int { Self.allCases.firstIndex(of: self) ?? 0 }
+    private var rank: Int { Self.ladder.firstIndex(of: self) ?? 0 }
 }
 
 /// One provider in the gateway's model catalog (`model.options`), with the models it offers.
@@ -56,8 +73,13 @@ public struct ModelProvider: Identifiable, Equatable, Sendable {
     /// The login's subscription limits, when the gateway has them (`usage.windows`). A provider
     /// with several logins reports each one apart (`usage.accounts`); the app doesn't show those.
     public let limits: [PlanLimit]
+    /// The same row read as only what it declares.
+    private let row: StartProvider?
 
     public var id: String { slug }
+
+    /// What the gateway really offers here, where silence isn't taken to mean every level.
+    public var offered: StartProvider { row ?? StartProvider(self) }
 
     /// Whether `model` takes a reasoning level. Hermes assumes so when its catalog is silent.
     public func reasons(_ model: String) -> Bool { !withoutReasoning.contains(model) }
@@ -88,7 +110,8 @@ public struct ModelProvider: Identifiable, Equatable, Sendable {
                 if entry["can_disable_reasoning"]?.boolValue == false { withoutOff.insert(model) }
                 // Off is governed by `can_disable_reasoning`; a list naming no known level means all.
                 let levels = Self.strings(entry["reasoning_efforts"])
-                    .compactMap { ReasoningLevel(rawValue: $0.lowercased()) }.filter { $0 != .off }
+                    .compactMap { ReasoningLevel(rawValue: $0.lowercased()) }
+                    .filter { $0 != .off && ReasoningLevel.allCases.contains($0) }
                 if !levels.isEmpty { declared[model] = levels }
             }
         }
@@ -96,11 +119,13 @@ public struct ModelProvider: Identifiable, Equatable, Sendable {
         declaredLevels = declared
         self.withoutOff = withoutOff
         limits = PlanLimit.all(in: row)
+        self.row = StartProvider(row: row)
     }
 
     init(
         slug: String, name: String, models: [String], withoutReasoning: Set<String> = [],
-        declaredLevels: [String: [ReasoningLevel]] = [:], withoutOff: Set<String> = [], limits: [PlanLimit] = []
+        declaredLevels: [String: [ReasoningLevel]] = [:], withoutOff: Set<String> = [], limits: [PlanLimit] = [],
+        row: StartProvider? = nil
     ) {
         self.slug = slug
         self.name = name
@@ -109,6 +134,7 @@ public struct ModelProvider: Identifiable, Equatable, Sendable {
         self.declaredLevels = declaredLevels
         self.withoutOff = withoutOff
         self.limits = limits
+        self.row = row
     }
 
     /// Model IDs are plain strings on current gateways and `{id, name}` objects on older ones.
@@ -169,15 +195,38 @@ extension ChatThread {
         return modelProviders.first { $0.slug == model.provider }?.limits.isEmpty == false
     }
 
-    /// The thinking levels `model` takes, from the catalog; every level until it has loaded.
+    /// What the catalog really says about how hard `model` thinks; nothing until it has loaded.
+    public func thinking(of model: ChatModel) -> StartThinking {
+        modelProviders.first { $0.slug == model.provider }?.offered.thinking(of: model.name) ?? .none
+    }
+
+    /// The provider's own word for a level, when the catalog has one.
+    public func reasoningLabel(of level: ReasoningLevel, for model: ChatModel) -> String? {
+        modelProviders.first { $0.slug == model.provider }?.offered.label(of: level, for: model.name)
+    }
+
+    /// The thinking levels `model` takes, from the catalog. When it doesn't say, every level, or none
+    /// with `offersOnlyDeclaredLevels`.
     public func reasoningLevels(for model: ChatModel) -> [ReasoningLevel] {
-        modelProviders.first { $0.slug == model.provider }?.levels(for: model.name) ?? ReasoningLevel.allCases
+        if offersOnlyDeclaredLevels {
+            return modelProviders.first { $0.slug == model.provider }?.offered.levels(for: model.name) ?? []
+        }
+        return modelProviders.first { $0.slug == model.provider }?.levels(for: model.name) ?? ReasoningLevel.allCases
     }
 
     /// This chat's thinking level as the model takes it: a saved level it doesn't take reads as
     /// the one Hermes sends instead.
     public func shownReasoning(_ model: ChatModel) -> ReasoningLevel? {
-        model.reasoning?.nearest(in: reasoningLevels(for: model))
+        let levels = reasoningLevels(for: model)
+        guard offersOnlyDeclaredLevels else {
+            return model.reasoning.flatMap { ReasoningLevel.allCases.contains($0) ? $0.nearest(in: levels) : nil }
+        }
+        guard let current = model.wire ?? model.reasoning else {
+            let provider = modelProviders.first { $0.slug == model.provider }?.offered
+            return provider?.defaultLevel(of: model.name) ?? (levels.count == 1 ? levels[0] : nil)
+        }
+        if levels.contains(.enabled) { return current == .off ? .off : .enabled }
+        return current.nearest(in: levels)
     }
 
     /// Switches this chat (only this chat: the agent's default stays) to `name` from `provider`.
@@ -227,7 +276,7 @@ extension ChatThread {
             do {
                 _ = try await channel.call(
                     "config.set",
-                    params: ["session_id": .string(sessionID), "key": "reasoning", "value": .string(level.rawValue)])
+                    params: ["session_id": .string(sessionID), "key": "reasoning", "value": .string(level.setting)])
             } catch {
                 model = before
                 state.addNotice(String(localized: "Couldn't change thinking: \(AppModel.describe(error))"))
@@ -253,8 +302,10 @@ extension ChatThread {
             return
         }
         // A level the model doesn't take goes as the one Hermes would send; other words go as typed.
-        let asked = ReasoningLevel(rawValue: typed.lowercased())
-        let value = model.flatMap { asked?.nearest(in: reasoningLevels(for: $0)) }?.rawValue ?? typed
+        let asked = ReasoningLevel(rawValue: typed.lowercased()).flatMap { level in
+            offersOnlyDeclaredLevels || ReasoningLevel.allCases.contains(level) ? level : nil
+        }
+        let value = model.flatMap { asked?.nearest(in: reasoningLevels(for: $0)) }?.setting ?? typed
         Task {
             var params: [String: JSONValue] = [
                 "session_id": .string(sessionID), "key": "reasoning", "value": .string(value),
@@ -312,7 +363,7 @@ extension ChatThread {
             _ = try await channel.call(
                 "config.set",
                 params: [
-                    "session_id": .string(sessionID), "key": "reasoning", "value": .string(level.rawValue),
+                    "session_id": .string(sessionID), "key": "reasoning", "value": .string(level.setting),
                     "scope": "global", "profile": .string(profile),
                 ])
             state.addNotice(String(localized: "This Bot now thinks at \(level.rawValue) by default."))

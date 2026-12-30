@@ -82,7 +82,12 @@ enum ModelChoices {
             providers.filter { $0.slug == current.provider } + providers.filter { $0.slug != current.provider }
         return ordered.compactMap { provider in
             // The chat's model may sit outside an aggregator's shortlist.
-            var names = provider.models
+            #if os(iOS)
+                // All that a chat can run on, the shortlist first.
+                var names = provider.offered.models
+            #else
+                var names = provider.models
+            #endif
             if provider.slug == current.provider, !names.contains(current.name) { names.insert(current.name, at: 0) }
             let matching = names.filter { name in
                 let haystack = "\(name) \(provider.name)".lowercased()

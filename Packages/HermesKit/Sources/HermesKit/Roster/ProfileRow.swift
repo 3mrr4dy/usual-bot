@@ -31,6 +31,7 @@ struct ProfileRow: Decodable, Sendable {
         let pinned: Bool?
         /// `photo` for an uploaded or generated picture, `shape` for one of the app's drawn faces.
         let imageKind: String?
+        let usualShape: String?
         /// The sidebar section this Bot is filed under. The name rides along so another client that
         /// has never seen the section can rebuild it.
         let sectionId: String?
@@ -43,12 +44,13 @@ struct ProfileRow: Decodable, Sendable {
             hidden = try? container.decodeIfPresent(Bool.self, forKey: .hidden)
             pinned = try? container.decodeIfPresent(Bool.self, forKey: .pinned)
             imageKind = try? container.decodeIfPresent(String.self, forKey: .imageKind)
+            usualShape = try? container.decodeIfPresent(String.self, forKey: .usualShape)
             sectionId = try? container.decodeIfPresent(String.self, forKey: .sectionId)
             sectionName = try? container.decodeIfPresent(String.self, forKey: .sectionName)
         }
 
         private enum CodingKeys: String, CodingKey {
-            case title, color, hidden, pinned, imageKind, sectionId, sectionName
+            case title, color, hidden, pinned, imageKind, usualShape, sectionId, sectionName
         }
     }
 
@@ -139,7 +141,8 @@ extension Contact {
                     revision: profile.uiMetaRevisions?["hermes-bots"] ?? 0, isPhoto: profile.bot?.imageKind == "photo")
                 : nil,
             sectionID: profile.bot?.sectionId?.nonBlank,
-            sectionName: profile.bot?.sectionName?.trimmingCharacters(in: .whitespacesAndNewlines).nonBlank)
+            sectionName: profile.bot?.sectionName?.trimmingCharacters(in: .whitespacesAndNewlines).nonBlank,
+            shape: profile.bot?.usualShape?.nonBlank)
     }
 
     /// Previews are the start of the last message, usually Markdown, cut at 80 characters by the

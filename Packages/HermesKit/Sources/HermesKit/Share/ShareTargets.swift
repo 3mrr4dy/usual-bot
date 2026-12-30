@@ -31,7 +31,8 @@ public struct ShareTargets: Codable, Equatable, Sendable {
         Contact(
             id: contact.id, name: contact.name, kind: contact.kind, tint: contact.tint, isPinned: contact.isPinned,
             chatID: contact.chatID,
-            details: contact.kind == .agent ? AgentDetails(profile: contact.details?.profile ?? contact.id) : nil)
+            details: contact.kind == .agent ? AgentDetails(profile: contact.details?.profile ?? contact.id) : nil,
+            shape: contact.shape)
     }
 
     // MARK: - Suggestions

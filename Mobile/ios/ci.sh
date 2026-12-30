@@ -13,7 +13,7 @@ trap 'rm -rf "$work"' EXIT
 mkdir -p "$out"
 xcodebuild -quiet -project Mobile/ios/UsualBotMobile.xcodeproj -scheme UsualBotMobile \
   -sdk "$sdk" -configuration "$config" -destination "$destination" -derivedDataPath "$work/derived" \
-  ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION="${GITHUB_RUN_NUMBER:-1}" build
+  ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION="$((100 + ${GITHUB_RUN_NUMBER:-1}))" build
 app="$work/derived/Build/Products/$config-$sdk/UsualBotMobile.app"
 bundle=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
 test "$bundle" = dev.usualbot.local.UsualBotMobile
@@ -61,8 +61,12 @@ sleep 4
 kill -0 "$pid"
 xcrun simctl io "$udid" screenshot "$out/First-launch.png"
 test -s "$out/First-launch.png"
-for screen in Bots NewSession Conversation; do
+for screen in Bots NewSession Model Conversation Assistant; do
   xcrun simctl terminate "$udid" "$bundle"
+  case "$screen" in
+    Model|Assistant) xcrun simctl ui "$udid" appearance dark ;;
+    *) xcrun simctl ui "$udid" appearance light ;;
+  esac
   launched=$(SIMCTL_CHILD_USUALBOT_DEMO="$screen" xcrun simctl launch "$udid" "$bundle")
   sleep 4
   kill -0 "${launched##* }"

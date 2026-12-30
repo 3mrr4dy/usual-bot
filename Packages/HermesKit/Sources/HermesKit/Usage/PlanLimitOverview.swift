@@ -108,7 +108,7 @@ public final class PlanLimitOverview {
         let limits = zip(a.limits, b.limits).map { a, b in a.usedPercent >= b.usedPercent ? a : b }
         return ModelProvider(
             slug: a.slug, name: a.name, models: a.models, withoutReasoning: a.withoutReasoning,
-            declaredLevels: a.declaredLevels, withoutOff: a.withoutOff, limits: limits)
+            declaredLevels: a.declaredLevels, withoutOff: a.withoutOff, limits: limits, row: a.offered)
     }
 
     /// The fullest limit near or past its end among `members`, with every member it stops.

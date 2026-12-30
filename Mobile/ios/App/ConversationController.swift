@@ -9,6 +9,7 @@ import UsualUI
 final class ConversationController: UIHostingController<PhoneWorkspace> {
     let server: ServerAddress
     private let state: PhoneState
+    var shield: PhoneShield { state.shield }
     var changeServer: (() -> Void)? {
         didSet { state.changeServer = changeServer }
     }
@@ -22,10 +23,15 @@ final class ConversationController: UIHostingController<PhoneWorkspace> {
     #if DEBUG && targetEnvironment(simulator)
         convenience init(demo: Void) {
             self.init(server: try! ServerAddress("https://preview.example.ts.net"))
-            state.model = .demo()
-            if ProcessInfo.processInfo.environment["USUALBOT_DEMO"] == "Conversation" {
-                state.model?.requestedContactID = state.model?.sidebarContacts.first?.id
+            let model = AppModel.demo()
+            let screen = ProcessInfo.processInfo.environment["USUALBOT_DEMO"]
+            if screen == "Conversation" {
+                model.requestedContactID = model.sidebarContacts.first?.id
+            } else if screen == "Assistant", let home = model.gateways.last {
+                model.switchTo(home.id)
+                model.requestedContactID = model.sidebarContacts.first(where: \.isMainBot)?.id
             }
+            state.model = model
         }
     #endif
 
@@ -33,14 +39,25 @@ final class ConversationController: UIHostingController<PhoneWorkspace> {
     func shortcut(_ name: String) { state.shortcut(name) }
     func leave() { state.leave() }
     func retry() { state.retry() }
-    func foreground(_ active: Bool) { state.model?.setForeground(active) }
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        shield.attach(to: view.window)
+    }
+
+    func foreground(_ active: Bool) {
+        state.model?.setForeground(active)
+        if !active { shield.background() }
+    }
 }
 
 @MainActor @Observable
 final class PhoneState {
     let service: PhoneService
     let presenter = SignInSheet()
-    var model: AppModel?
+    let shield = PhoneShield()
+    var model: AppModel? {
+        didSet { shield.bind(model?.lock) }
+    }
     var changeServer: (() -> Void)?
     var connecting = true
     var needsSignIn = false
@@ -58,6 +75,10 @@ final class PhoneState {
 
     func shortcut(_ item: String) {
         guard connected else { queued = item; return }
+        if let lock = model?.lock, lock.isLocked {
+            lock.afterUnlock { [weak self] in self?.shortcut(item) }
+            return
+        }
         queued = nil
         NotificationCenter.default.post(
             name: Notification.Name(item == "newSession" ? "UsualBotOpenSessions" : "UsualBotOpenBots"),
@@ -74,7 +95,7 @@ final class PhoneState {
         connected = false
         let old = model
         model = nil
-        old?.signOut()
+        if old?.isSignedIn == true { old?.signOut() }
         service.clearSignIn()
     }
 

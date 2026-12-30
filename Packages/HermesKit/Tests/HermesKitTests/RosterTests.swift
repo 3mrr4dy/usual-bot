@@ -51,6 +51,23 @@ struct RosterTests {
         #expect(ops.lastActive == nil)
     }
 
+    @Test(arguments: [("\"drop\"", "drop"), ("\"\"", nil), ("7", nil), ("null", nil)] as [(String, String?)])
+    func aShapeChosenOnTheWebComesWithTheBot(sent: String, shape: String?) throws {
+        let json = ##"{"name":"default","ui_meta":{"hermes-bots":{"color":"#6E7BFF","usualShape":\##(sent)}}}"##
+        let contact = Contact(profile: try JSONDecoder.gateway.decode(ProfileRow.self, from: Data(json.utf8)))
+        #expect(contact.shape == shape)
+        #expect(contact.tint == "#6E7BFF")
+    }
+
+    @Test func aRosterKeptBeforeShapesStillLoads() throws {
+        let old =
+            #"{"id":"ops","name":"Ops","kind":{"agent":{}},"unreadCount":0,"activity":{"idle":{}},"isPinned":false}"#
+        var contact = try JSONDecoder().decode(Contact.self, from: Data(old.utf8))
+        #expect(contact.shape == nil)
+        contact.shape = "arch"
+        #expect(try JSONDecoder().decode(Contact.self, from: JSONEncoder().encode(contact)) == contact)
+    }
+
     @Test func untitledProfilesGetFriendlyNames() {
         #expect(Contact.friendlyName(forProfile: "default") == "Hermes")
         #expect(Contact.friendlyName(forProfile: "job-scout") == "Job Scout")
